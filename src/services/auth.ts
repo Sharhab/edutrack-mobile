@@ -1,0 +1,98 @@
+import { apiRequest } from "@/api/client";
+import type { AuthenticatedUser, UserRole } from "@/types/roles";
+
+type LoginResponse = {
+  token: string;
+  user: {
+    _id?: string;
+    id?: string;
+    schoolId?: string | null;
+    studentId?: string;
+    firstName?: string;
+    lastName?: string;
+    name?: string;
+    email?: string;
+    role: UserRole;
+    mustChangePassword?: boolean;
+  };
+};
+
+export type LoginInput =
+  | { role: "student"; tenantSlug: string; admissionNumber: string; password: string }
+  | { role: "teacher"; tenantSlug: string; employeeId: string; password: string }
+  | { role: "super_admin" | "school_admin" | "parent"; email: string; password: string };
+
+export type AuthSession = {
+  token: string;
+  user: AuthenticatedUser & { mustChangePassword: boolean };
+};
+
+function normalizeSession(result: LoginResponse): AuthSession {
+  if (!result?.token || !result.user?.role) {
+    throw new Error("The server returned an incomplete login response.");
+  }
+
+  return {
+    token: result.token,
+    user: {
+      id: String(result.user.id ?? result.user._id ?? ""),
+      role: result.user.role,
+      schoolId: result.user.schoolId ? String(result.user.schoolId) : null,
+      firstName: result.user.firstName,
+      lastName: result.user.lastName,
+      email: result.user.email,
+      mustChangePassword: Boolean(result.user.mustChangePassword),
+    },
+  };
+}
+
+export async function login(input: LoginInput): Promise<AuthSession> {
+  let result: LoginResponse;
+
+  if (input.role === "student") {
+    result = await apiRequest<LoginResponse>("/auth/student-login", {
+      method: "POST",
+      body: {
+        tenantSlug: input.tenantSlug.trim(),
+        admissionNumber: input.admissionNumber.trim(),
+        password: input.password,
+      },
+    });
+  } else if (input.role === "teacher") {
+    result = await apiRequest<LoginResponse>("/auth/login", {
+      method: "POST",
+      body: {
+        identifier: input.employeeId.trim(),
+        tenantSlug: input.tenantSlug.trim(),
+        password: input.password,
+      },
+    });
+  } else {
+    result = await apiRequest<LoginResponse>("/auth/login", {
+      method: "POST",
+      body: { identifier: input.email.trim().toLowerCase(), password: input.password },
+    });
+  }
+
+  return normalizeSession(result);
+}
+
+export async function getCurrentUser(token: string): Promise<AuthenticatedUser> {
+  const user = await apiRequest<Record<string, unknown>>("/auth/me", { token });
+  const role = user.role as UserRole;
+
+  if (!role) throw new Error("The server did not return the signed-in user's role.");
+
+  return {
+    id: String(user._id ?? user.id ?? ""),
+    role,
+    schoolId: user.schoolId ? String(user.schoolId) : null,
+    firstName: typeof user.firstName === "string" ? user.firstName : undefined,
+    lastName: typeof user.lastName === "string" ? user.lastName : undefined,
+    email: typeof user.email === "string" ? user.email : undefined,
+  };
+}
+
+export async function logout(token: string): Promise<void> {
+  await apiRequest("/auth/logout", { method: "POST", token });
+}
