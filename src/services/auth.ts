@@ -74,6 +74,10 @@ export async function login(input: LoginInput): Promise<AuthSession> {
     });
   }
 
+  if (input.role !== "student" && result.user?.role !== input.role) {
+    throw new Error("These credentials belong to a different account type. Choose the correct role and try again.");
+  }
+
   return normalizeSession(result);
 }
 
