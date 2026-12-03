@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { AuthenticatedUser } from "@/types/roles";
 import { getCurrentUser, login as performLogin, logout as performLogout, type AuthSession, type LoginInput } from "@/services/auth";
-import { sessionStorage } from "@/services/session";
+import { sessionStorage, subscribeToSessionInvalidation } from "@/services/session";
 
 type AuthContextValue = {
   user: (AuthenticatedUser & { mustChangePassword?: boolean }) | null;
@@ -25,6 +25,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthContextValue["user"]>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  useEffect(() => subscribeToSessionInvalidation(() => setUser(null)), []);
+
   useEffect(() => {
     let active = true;
 
@@ -35,8 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const currentUser = await getCurrentUser(token);
         if (active) setUser(currentUser);
       } catch {
-        // Keep the refresh token on network errors; definitive refresh rejection
-        // is handled by the API client and clears both credentials.
+        // Keep credentials during temporary network loss. Definitive refresh
+        // rejection is handled by the API client and invalidates the session.
       } finally {
         if (active) setIsLoading(false);
       }
