@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Pressable,
@@ -75,6 +76,7 @@ function listFrom(data: DashboardPayload): Array<{ title: string; subtitle: stri
 }
 
 export function RoleDashboardScreen({ role, title }: Props) {
+  const router = useRouter();
   const { user, signOut, isOfflineSession } = useAuth();
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -138,9 +140,14 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Text style={styles.brand}>EduTrack</Text>
           <Text style={styles.eyebrow}>{humanize(role)}</Text>
         </View>
-        <Pressable onPress={() => void signOut()} style={styles.signOut}>
-          <Text style={styles.signOutText}>Sign out</Text>
-        </Pressable>
+        <View style={styles.topActions}>
+          <Pressable onPress={() => router.push("./notifications" as never)} style={styles.notificationButton}>
+            <Text style={styles.notificationText}>Alerts</Text>
+          </Pressable>
+          <Pressable onPress={() => void signOut()} style={styles.signOut}>
+            <Text style={styles.signOutText}>Sign out</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.hero}>
@@ -234,6 +241,9 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { color: "#0B6E99", fontSize: 18, fontWeight: "900", letterSpacing: 0.5 },
   eyebrow: { color: "#64748B", fontSize: 11, fontWeight: "700", marginTop: 3, textTransform: "uppercase" },
+  topActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  notificationButton: { backgroundColor: "#DCEFF7", paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
+  notificationText: { color: "#075985", fontSize: 12, fontWeight: "800" },
   signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   signOutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
   hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 22 },
