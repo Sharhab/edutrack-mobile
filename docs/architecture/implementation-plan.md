@@ -17,15 +17,19 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Shared role dashboard loader and account-scoped offline cache.
    - [x] Connect all five dashboard/profile API endpoints.
    - [x] Notification inbox with mark-read actions and offline cache.
-   - [x] School admin student/teacher/class read-only directory.
+   - [x] School admin student/teacher/class directory and role-protected routes.
    - [x] Super admin tenant list and status overview.
-   - [ ] Full create/edit workflows, school profile/settings and expanded tenant controls.
+   - [x] Student enrollment with optional parent linking and one-time login credential reveal.
+   - [x] Teacher creation with class assignment and one-time credential reveal.
+   - [x] Class creation and class directory.
+   - [ ] Full edit/delete workflows, school profile/settings and expanded tenant controls.
 
 3. **Offline foundation**
    - [x] SQLite database bootstrap and versioned schema migration.
    - [x] Account/school partitioning and expiring resource cache.
    - [x] Attendance-register draft outbox with unique operation IDs.
    - [x] Client sync worker with retry, conflict and completion states.
+   - [x] Manual teacher-triggered synchronization of saved attendance registers.
    - [ ] Backend idempotent mobile-sync PR #7 reviewed, merged and deployed.
    - [ ] Background connectivity-triggered synchronization and conflict-resolution UI.
    - [x] Clear account cache and credentials on logout/account switch.
