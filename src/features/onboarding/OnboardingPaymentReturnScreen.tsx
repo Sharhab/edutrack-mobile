@@ -9,16 +9,19 @@ export function OnboardingPaymentReturnScreen() {
   const router = useRouter();
   const [status, setStatus] = useState<"checking" | "success" | "pending">("checking");
   const [message, setMessage] = useState("Verifying your school subscription payment with Paystack…");
+  const [portalUrl, setPortalUrl] = useState("");
 
   const verify = useCallback(async () => {
     setStatus("checking");
     setMessage("Verifying your school subscription payment with Paystack…");
     try {
       const pending = await sessionStorage.getPendingOnboarding();
-      const reference = String(params.reference ?? params.trxref ?? pending ?? "").trim();
+      const reference = String(params.reference ?? params.trxref ?? pending?.reference ?? "").trim();
       if (!reference) throw new Error("No payment reference was found. Return to school registration and check the payment status.");
       await apiRequest(`/onboarding/paystack/verify/${encodeURIComponent(reference)}`);
       await sessionStorage.clearPendingOnboarding();
+      const loginUrl = pending?.slug ? `https://${pending.slug}.edutrack.cloud/login` : "";
+      setPortalUrl(loginUrl);
       setStatus("success");
       setMessage("Your subscription payment has been verified. Your school portal is ready. Sign in with the school administrator email and password used during registration.");
     } catch (cause) {
@@ -40,6 +43,7 @@ export function OnboardingPaymentReturnScreen() {
           </View>
         )}
         <Text style={styles.message}>{message}</Text>
+        {!!portalUrl && <Text style={styles.portal}>{portalUrl}</Text>}
         {status === "pending" && <Pressable onPress={() => void verify()} style={styles.secondary}><Text style={styles.secondaryText}>Verify payment again</Text></Pressable>}
         <Pressable onPress={() => router.replace("/(auth)/sign-in")} style={styles.primary}><Text style={styles.primaryText}>Continue to sign in</Text></Pressable>
         <Text style={styles.note}>EduTrack activates paid subscriptions only after the payment provider confirms the transaction.</Text>
@@ -57,6 +61,7 @@ const styles = StyleSheet.create({
   successIcon: { backgroundColor: "#DCFCE7" },
   pendingIcon: { backgroundColor: "#FEF3C7" },
   iconText: { color: "#166534", fontSize: 28, fontWeight: "900" },
+  portal: { color: "#075985", fontSize: 12, fontWeight: "900", textAlign: "center", marginTop: 10 },
   message: { color: "#475569", fontSize: 13, lineHeight: 20, textAlign: "center" },
   primary: { backgroundColor: "#0B6E99", borderRadius: 11, padding: 15, alignItems: "center", marginTop: 22 },
   primaryText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
