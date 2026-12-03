@@ -106,7 +106,7 @@ export function SchoolDirectoryScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>School directory</Text>
-      <Text style={styles.subtitle}>Browse and manage your school's students, teachers, parents and classes.</Text>
+      <Text style={styles.subtitle}>Browse and manage your school&apos;s students, teachers, parents and classes.</Text>
       <View style={styles.tabs}>
         {(["students", "teachers", "parents", "classes"] as DirectoryType[]).map((value) => (
           <Pressable key={value} onPress={() => { setType(value); setQuery(""); }}>
