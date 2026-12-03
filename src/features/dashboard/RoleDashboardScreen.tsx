@@ -143,6 +143,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Add teacher", href: "./add-teacher" },
       { label: "Add parent", href: "./add-parent" },
       { label: "Classes", href: "./classes" },
+      { label: "Form Master assignments", href: "./form-master" },
       { label: "Subjects", href: "./subjects" },
       { label: "Academic periods", href: "./academic-periods" },
       { label: "Trait assessment", href: "./traits" },
