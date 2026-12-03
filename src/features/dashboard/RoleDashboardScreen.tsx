@@ -128,6 +128,35 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const items = data ? listFrom(data) : [];
   const profile = data && role === "student" ? data : null;
   const firstName = user?.firstName || "there";
+  const shortcuts: Array<{ label: string; href: string }> = [];
+  if (role === "school_admin") {
+    shortcuts.push(
+      { label: "CBT exams", href: "./exams" },
+      { label: "Finance", href: "./finance" },
+      { label: "Directory", href: "./directory" },
+      { label: "Enroll student", href: "./enroll-student" },
+      { label: "Add teacher", href: "./add-teacher" },
+    );
+  } else if (role === "teacher") {
+    shortcuts.push(
+      { label: "Attendance", href: "./attendance" },
+      { label: "Timetable", href: "./timetable" },
+    );
+  } else if (role === "student") {
+    shortcuts.push(
+      { label: "Timetable", href: "./timetable" },
+      { label: "Results", href: "./results" },
+      { label: "CBT exams", href: "./exams" },
+    );
+  } else if (role === "parent") {
+    shortcuts.push(
+      { label: "Fees", href: "./finance" },
+      { label: "Timetable", href: "./timetable" },
+      { label: "Results", href: "./results" },
+    );
+  } else if (role === "super_admin") {
+    shortcuts.push({ label: "Schools", href: "./schools" });
+  }
 
   return (
     <ScrollView
@@ -141,60 +170,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Text style={styles.eyebrow}>{humanize(role)}</Text>
         </View>
         <View style={styles.topActions}>
-          {role === "super_admin" && (
-            <Pressable onPress={() => router.push("./schools" as never)} style={styles.notificationButton}>
-              <Text style={styles.notificationText}>Schools</Text>
-            </Pressable>
-          )}
-          {role === "school_admin" && (
-            <>
-              <Pressable onPress={() => router.push("./exams" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>CBT exams</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push("./finance" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>Finance</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push("./directory" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>Directory</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push("./enroll-student" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>Enroll student</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push("./add-teacher" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>Add teacher</Text>
-              </Pressable>
-            </>
-          )}
-          {role === "teacher" && (
-            <>
-              <Pressable onPress={() => router.push("./attendance" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>Attendance</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push("./timetable" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>Timetable</Text>
-              </Pressable>
-            </>
-          )}
-          {role === "parent" && (
-            <Pressable onPress={() => router.push("./finance" as never)} style={styles.notificationButton}>
-              <Text style={styles.notificationText}>Fees</Text>
-            </Pressable>
-          )}
-          {(role === "parent" || role === "student") && (
-            <>
-              <Pressable onPress={() => router.push("./timetable" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>Timetable</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push("./results" as never)} style={styles.notificationButton}>
-                <Text style={styles.notificationText}>Results</Text>
-              </Pressable>
-              {role === "student" && (
-                <Pressable onPress={() => router.push("./exams" as never)} style={styles.notificationButton}>
-                  <Text style={styles.notificationText}>CBT exams</Text>
-                </Pressable>
-              )}
-            </>
-          )}
           <Pressable onPress={() => router.push("./notifications" as never)} style={styles.notificationButton}>
             <Text style={styles.notificationText}>Alerts</Text>
           </Pressable>
@@ -215,6 +190,19 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
         )}
       </View>
+
+      {shortcuts.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Quick access</Text>
+          <View style={styles.shortcuts}>
+            {shortcuts.map((item) => (
+              <Pressable key={item.label} onPress={() => router.push(item.href as never)} style={styles.shortcut}>
+                <Text style={styles.shortcutText}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
 
       {loading && !data ? (
         <View style={styles.loading}><ActivityIndicator size="large" color="#0B6E99" /><Text style={styles.muted}>Loading your workspace…</Text></View>
@@ -298,9 +286,9 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { color: "#0B6E99", fontSize: 18, fontWeight: "900", letterSpacing: 0.5 },
   eyebrow: { color: "#64748B", fontSize: 11, fontWeight: "700", marginTop: 3, textTransform: "uppercase" },
-  topActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  notificationButton: { backgroundColor: "#DCEFF7", paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
-  notificationText: { color: "#075985", fontSize: 12, fontWeight: "800" },
+  topActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  notificationButton: { backgroundColor: "#DCEFF7", paddingHorizontal: 9, paddingVertical: 8, borderRadius: 9 },
+  notificationText: { color: "#075985", fontSize: 10, fontWeight: "800" },
   signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   signOutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
   hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 22 },
@@ -311,6 +299,9 @@ const styles = StyleSheet.create({
   offlineText: { color: "#8A4B08", fontSize: 11, fontWeight: "800" },
   section: { marginTop: 25 },
   sectionTitle: { color: "#142B3A", fontSize: 17, fontWeight: "900", marginBottom: 12 },
+  shortcuts: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
+  shortcut: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 11, paddingHorizontal: 14, paddingVertical: 12 },
+  shortcutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   statCard: { width: "48%", flexGrow: 1, minHeight: 92, backgroundColor: "#FFFFFF", borderRadius: 15, padding: 15, borderWidth: 1, borderColor: "#E2EAF0" },
   statValue: { color: "#0B6E99", fontSize: 23, fontWeight: "900" },
