@@ -126,3 +126,14 @@ export async function revokeDeviceSession(token: string, sessionId: string): Pro
     token,
   });
 }
+
+export async function changePassword(
+  token: string,
+  input: { currentPassword: string; newPassword: string },
+): Promise<void> {
+  await apiRequest("/auth/change-password", {
+    method: "POST",
+    body: input,
+    token,
+  });
+}
