@@ -94,6 +94,11 @@ export function AdminExamsScreen() {
               <Text style={styles.resultsText}>View attempts and results</Text>
             </Pressable>
             {exam.status === "draft" && (
+              <Pressable onPress={() => router.push(`/(admin)/exams/${exam._id}/edit` as never)} style={styles.secondaryAction}>
+                <Text style={styles.secondaryText}>Edit draft</Text>
+              </Pressable>
+            )}
+            {exam.status === "draft" && (
               <Pressable disabled={busyId === exam._id} onPress={() => void changeStatus(exam, "publish")} style={styles.primaryAction}>
                 <Text style={styles.primaryText}>{busyId === exam._id ? "Updating…" : "Publish"}</Text>
               </Pressable>
