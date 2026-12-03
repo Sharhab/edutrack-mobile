@@ -55,6 +55,8 @@ const fields: Record<DirectoryType, Field[]> = {
     { key: "occupation", label: "Occupation" },
     { key: "relationshipToStudent", label: "Relationship to student" },
     { key: "address", label: "Address", multiline: true },
+    { key: "studentIds", label: "Linked student IDs (comma separated)" },
+    { key: "isActive", label: "Account active (true or false)" },
   ],
   classes: [
     { key: "name", label: "Class name" },
@@ -93,6 +95,7 @@ function initialForm(item: DirectoryItem, type: DirectoryType): Record<string, s
   const account = related(item.userId);
   const classId = related(item.classId);
   const classIds = Array.isArray(item.classIds) ? item.classIds.map((v) => String(related(v)._id ?? v)).join(", ") : "";
+  const studentIds = Array.isArray(item.studentIds) ? item.studentIds.map((v) => String(related(v)._id ?? v)).join(", ") : "";
   const source: Record<string, unknown> = {
     ...item,
     firstName: item.firstName ?? account.firstName,
@@ -262,7 +265,7 @@ export function SchoolDirectoryScreen() {
       <Modal visible={Boolean(editing)} animationType="slide" onRequestClose={() => setEditing(null)}>
         <ScrollView style={styles.modalScreen} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
           <Text style={styles.brand}>EduTrack</Text>
-          <Text style={styles.title}>Edit {type.slice(0, -1)}</Text>
+          <Text style={styles.title}>Edit {({ students: "student", teachers: "teacher", parents: "parent", classes: "class" } as Record<DirectoryType, string>)[type]}</Text>
           <Text style={styles.subtitle}>Changes are saved to your school's records.</Text>
           {fields[type].map((field) => (
             <View key={field.key}>
@@ -277,7 +280,7 @@ export function SchoolDirectoryScreen() {
               />
             </View>
           ))}
-          {type === "parents" && <Text style={styles.hint}>Email and linked students are not editable here. Use the parent account management workflow for those changes.</Text>}
+          {type === "parents" && <Text style={styles.hint}>Email cannot be changed here. Linked student IDs must belong to this school.</Text>}
           {!!error && <Text style={styles.error}>{error}</Text>}
           <Pressable disabled={saving} onPress={() => void saveEdit()} style={[styles.saveButton, saving && styles.disabled]}>
             {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.saveText}>Save changes</Text>}
