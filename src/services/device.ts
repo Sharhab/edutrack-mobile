@@ -16,7 +16,7 @@ async function getOrCreateDeviceId(): Promise<string> {
 
 export async function getMobileDeviceHeaders(): Promise<Record<string, string>> {
   const rawDeviceName = Device.deviceName ?? Device.modelName ?? "EduTrack mobile device";
-  const deviceName = rawDeviceName.replace(/[^\\x20-\\x7E]/g, "").slice(0, 120) || "EduTrack mobile device";
+  const deviceName = rawDeviceName.replace(/[^\x20-\x7E]/g, "").slice(0, 120) || "EduTrack mobile device";
   return {
     "X-Client-Type": "mobile",
     "X-Device-Id": await getOrCreateDeviceId(),
