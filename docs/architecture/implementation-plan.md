@@ -65,9 +65,11 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Secure parent invoice listing, Paystack checkout handoff and online verification flow.
    - [x] School admin fee-plan creation, class assignment, invoice generation and manual payment recording.
    - [x] Super-admin subscription creation/editing and manual payment records.
-   - [x] Implement Paystack return route, callback URL and online parent fee collection flow.\n   - [ ] Validate provider redirects, deep-link recovery and payment reconciliation on physical devices.
+   - [x] Implement Paystack return route, callback URL and online parent fee collection flow.
+   - [ ] Validate provider redirects, deep-link recovery and payment reconciliation on physical devices.
    - [x] Fee plan creation, class assignment, invoice listing and manual payment recording.
-   - [x] Parent and school-admin receipt PDF generation, print and share.\n   - [ ] Validate receipt ownership, reconciliation and print/share behavior on physical devices.
+   - [x] Parent and school-admin receipt PDF generation, print and share.
+   - [ ] Validate receipt ownership, reconciliation and print/share behavior on physical devices.
    - [x] Super-admin subscription create/edit, manual payment records and tenant access/plan controls.
    - [x] Configure the `edutrack://payment-return` callback contract and return screen.
    - Payment processing remains online and is never placed in the offline outbox.
@@ -90,7 +92,8 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Push tap routing to the authenticated role inbox.
    - [ ] Delivery receipt handling.
    - [ ] Accessibility, localization, offline conflict UX and performance review.
-   - [x] Configure EAS development, preview and production build profiles.\n   - [ ] Complete privacy review, physical-device builds and store readiness.
+   - [x] Configure EAS development, preview and production build profiles.
+   - [ ] Complete privacy review, physical-device builds and store readiness.
 
 ## Existing API contracts used
 
