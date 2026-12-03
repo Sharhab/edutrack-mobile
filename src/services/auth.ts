@@ -1,5 +1,5 @@
 import { apiRequest } from "@/api/client";
-import type { AuthenticatedUser, UserRole } from "@/types/roles";
+import { USER_ROLES, type AuthenticatedUser, type UserRole } from "@/types/roles";
 
 type LoginResponse = {
   token: string;
@@ -30,15 +30,22 @@ export type AuthSession = {
 };
 
 function normalizeSession(result: LoginResponse): AuthSession {
-  if (!result?.token || !result.refreshToken || !result.user?.role) {
+  if (!result?.token?.trim() || !result.refreshToken?.trim()) {
     throw new Error("The server returned an incomplete mobile session. Please update the EduTrack API and try again.");
+  }
+  if (!result.user?.role || !USER_ROLES.includes(result.user.role)) {
+    throw new Error("The server returned an unsupported account role. Sign in again or contact your school administrator.");
+  }
+  const userId = String(result.user.id ?? result.user._id ?? "").trim();
+  if (!userId) {
+    throw new Error("The server returned a session without a valid account ID.");
   }
 
   return {
     token: result.token,
     refreshToken: result.refreshToken,
     user: {
-      id: String(result.user.id ?? result.user._id ?? ""),
+      id: userId,
       role: result.user.role,
       schoolId: result.user.schoolId ? String(result.user.schoolId) : null,
       ...(result.user.studentId ? { studentId: String(result.user.studentId) } : {}),
@@ -78,7 +85,7 @@ export async function login(input: LoginInput): Promise<AuthSession> {
     });
   }
 
-  if (input.role !== "student" && result.user?.role !== input.role) {
+  if (result.user?.role !== input.role) {
     throw new Error("These credentials belong to a different account type. Choose the correct role and try again.");
   }
 
@@ -87,11 +94,15 @@ export async function login(input: LoginInput): Promise<AuthSession> {
 
 export async function getCurrentUser(token: string): Promise<AuthenticatedUser & { mustChangePassword?: boolean }> {
   const user = await apiRequest<Record<string, unknown>>("/auth/me", { token });
-  const role = user.role as UserRole;
-  if (!role) throw new Error("The server did not return the signed-in user's role.");
+  const role = user.role;
+  if (typeof role !== "string" || !USER_ROLES.includes(role as UserRole)) {
+    throw new Error("The server did not return a supported signed-in account role.");
+  }
+  const userId = String(user._id ?? user.id ?? "").trim();
+  if (!userId) throw new Error("The server did not return a valid signed-in account ID.");
 
   return {
-    id: String(user._id ?? user.id ?? ""),
+    id: userId,
     role,
     schoolId: user.schoolId ? String(user.schoolId) : null,
     ...(user.studentId ? { studentId: String(user.studentId) } : {}),
