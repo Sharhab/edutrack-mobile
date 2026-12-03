@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
@@ -26,6 +27,8 @@ const newQuestion = (): Question => ({
 
 export function AdminExamCreateScreen() {
   const { user } = useAuth();
+  const params = useLocalSearchParams<{ examId?: string }>();
+  const examId = typeof params.examId === "string" ? params.examId : undefined;
   const [classes, setClasses] = useState<Item[]>([]);
   const [subjects, setSubjects] = useState<Item[]>([]);
   const [sessions, setSessions] = useState<Item[]>([]);
@@ -49,6 +52,7 @@ export function AdminExamCreateScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [examLoaded, setExamLoaded] = useState(false);
 
   const availableSubjects = useMemo(() => subjects.filter((item) =>
     !item.classIds?.length || item.classIds.some((id) => String(id) === classId)
@@ -87,6 +91,57 @@ export function AdminExamCreateScreen() {
 
   useEffect(() => { void loadOptions(); }, [loadOptions]);
 
+  useEffect(() => {
+    if (loading || !examId || examLoaded) return;
+    let active = true;
+    async function loadDraft() {
+      try {
+        const token = await sessionStorage.getToken();
+        if (!token) throw new Error("Please sign in again.");
+        const exam = await apiRequest<{
+          title: string;
+          instructions?: string;
+          classId: string;
+          subjectId: string;
+          sessionId: string;
+          termId: string;
+          assessmentKey?: string;
+          questions: Array<{ text: string; options: string[]; correctOptionIndex: number; marks: number }>;
+          durationMinutes: number;
+          startsAt: string;
+          endsAt: string;
+          shuffleQuestions?: boolean;
+          shuffleOptions?: boolean;
+        }>(`/cbt/exams/${encodeURIComponent(examId)}/edit`, { token });
+        if (!active) return;
+        setTitle(exam.title);
+        setInstructions(exam.instructions ?? "");
+        setClassId(String(exam.classId));
+        setSubjectId(String(exam.subjectId));
+        setSessionId(String(exam.sessionId));
+        setTermId(String(exam.termId));
+        setAssessmentKey(exam.assessmentKey ?? "");
+        setQuestions(exam.questions.map((question) => ({
+          text: question.text,
+          options: [...question.options],
+          correctOptionIndex: question.correctOptionIndex,
+          marks: String(question.marks),
+        })));
+        setDurationMinutes(String(exam.durationMinutes));
+        setStartsAt(new Date(exam.startsAt).toISOString());
+        setEndsAt(new Date(exam.endsAt).toISOString());
+        setShuffleQuestions(Boolean(exam.shuffleQuestions));
+        setShuffleOptions(Boolean(exam.shuffleOptions));
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Unable to load draft examination.");
+      } finally {
+        if (active) setExamLoaded(true);
+      }
+    }
+    void loadDraft();
+    return () => { active = false; };
+  }, [loading, examId, examLoaded]);
+
   const loadScheme = useCallback(async () => {
     if (!classId) return;
     setLoadingScheme(true);
@@ -101,7 +156,7 @@ export function AdminExamCreateScreen() {
       );
       const enabled = (result.scheme?.components ?? []).filter((item) => item.enabled);
       setComponents(enabled);
-      setAssessmentKey(enabled[0]?.key ?? "");
+      setAssessmentKey((current) => enabled.some((item) => item.key === current) ? current : enabled[0]?.key ?? "");
       if (!enabled.length) setError("No enabled assessment components are configured for this class.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load assessment components.");
@@ -139,7 +194,7 @@ export function AdminExamCreateScreen() {
     }));
   }
 
-  async function createExam() {
+  async function saveExam() {
     setError("");
     setMessage("");
     const duration = Number(durationMinutes);
@@ -171,8 +226,8 @@ export function AdminExamCreateScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      await apiRequest("/cbt/exams", {
-        method: "POST",
+      await apiRequest(examId ? `/cbt/exams/${encodeURIComponent(examId)}` : "/cbt/exams", {
+        method: examId ? "PUT" : "POST",
         token,
         body: {
           title: title.trim(),
@@ -194,10 +249,12 @@ export function AdminExamCreateScreen() {
           shuffleOptions,
         },
       });
-      setMessage("Exam created as a draft. Review it in CBT management before publishing.");
-      setTitle("");
-      setInstructions("");
-      setQuestions([newQuestion()]);
+      setMessage(examId ? "Draft examination updated successfully." : "Exam created as a draft. Review it in CBT management before publishing.");
+      if (!examId) {
+        setTitle("");
+        setInstructions("");
+        setQuestions([newQuestion()]);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to create examination.");
     } finally {
@@ -210,7 +267,7 @@ export function AdminExamCreateScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
-      <Text style={styles.title}>Create CBT examination</Text>
+      <Text style={styles.title}>{examId ? "Edit draft examination" : "Create CBT examination"}</Text>
       <Text style={styles.subtitle}>New exams are saved as drafts. The server checks class, subject, session, term and assessment component before saving.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
@@ -264,8 +321,8 @@ export function AdminExamCreateScreen() {
         </View>
       ))}
       <Pressable onPress={() => setQuestions((current) => [...current, newQuestion()])} style={styles.addQuestion}><Text style={styles.addText}>+ Add question</Text></Pressable>
-      <Pressable disabled={saving || loadingScheme || !components.length} onPress={() => void createExam()} style={[styles.primaryButton, (saving || loadingScheme || !components.length) && styles.disabled]}>
-        {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Save exam as draft</Text>}
+      <Pressable disabled={saving || loadingScheme || !components.length} onPress={() => void saveExam()} style={[styles.primaryButton, (saving || loadingScheme || !components.length) && styles.disabled]}>
+        {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>{examId ? "Save draft changes" : "Save exam as draft"}</Text>}
       </Pressable>
     </ScrollView>
   );
