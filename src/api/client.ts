@@ -70,18 +70,22 @@ async function saveOfflineCache(path: string, value: unknown) {
   }
 }
 
-let refreshInFlight: Promise<string | null> | null = null;
+let refreshInFlight: {
+  refreshToken: string;
+  promise: Promise<string | null>;
+} | null = null;
 
 async function refreshAccessToken(): Promise<string | null> {
-  if (refreshInFlight) return refreshInFlight;
+  const refreshToken = await sessionStorage.getRefreshToken();
+  if (!refreshToken || !API_BASE_URL) return null;
 
-  refreshInFlight = (async () => {
-    const refreshToken = await sessionStorage.getRefreshToken();
-    if (!refreshToken) {
-      await sessionStorage.clear();
-      return null;
-    }
-    if (!API_BASE_URL) return null;
+  if (refreshInFlight?.refreshToken === refreshToken) {
+    return refreshInFlight.promise;
+  }
+
+  const promise = (async (): Promise<string | null> => {
+    const isCurrentRefreshToken = async () =>
+      (await sessionStorage.getRefreshToken()) === refreshToken;
 
     try {
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -100,28 +104,33 @@ async function refreshAccessToken(): Promise<string | null> {
       const nextAccess = payload.data?.token;
       const nextRefresh = payload.data?.refreshToken;
 
-      if (response.status === 401 || response.status === 403) {
-        await sessionStorage.clear();
+      if ([400, 401, 403].includes(response.status)) {
+        // Do not let an old in-flight refresh clear a newly signed-in account.
+        if (await isCurrentRefreshToken()) await sessionStorage.clear();
         return null;
       }
-      if (!response.ok || !nextAccess || !nextRefresh) {
-        // Treat server errors or malformed responses as temporary failures.
-        // Do not discard a potentially valid refresh token.
+      if (!response.ok || !nextAccess?.trim() || !nextRefresh?.trim()) {
+        // Server errors or malformed responses are temporary; retain credentials.
         return null;
       }
+
+      // Logout/account switching may have happened while the request was in flight.
+      if (!(await isCurrentRefreshToken())) return null;
 
       await sessionStorage.saveSession(nextAccess, nextRefresh);
       return nextAccess;
     } catch {
-      // Keep credentials during temporary network loss. A later request can retry.
+      // Keep credentials during temporary network loss so a later request can retry.
       return null;
     }
   })();
 
+  const entry = { refreshToken, promise };
+  refreshInFlight = entry;
   try {
-    return await refreshInFlight;
+    return await promise;
   } finally {
-    refreshInFlight = null;
+    if (refreshInFlight === entry) refreshInFlight = null;
   }
 }
 
