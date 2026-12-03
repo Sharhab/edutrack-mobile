@@ -116,7 +116,7 @@ export function FinanceOverviewScreen({ role }: Props) {
 
           {role === "parent" && children.length > 0 && (
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Children's fee balances</Text>
+              <Text style={styles.sectionTitle}>Children&apos;s fee balances</Text>
               {children.map((child, index) => {
                 const current = child.currentTermFinance as Record<string, unknown> | undefined;
                 const overall = child.finance as Record<string, unknown> | undefined;
