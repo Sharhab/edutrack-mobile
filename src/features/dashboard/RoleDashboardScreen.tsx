@@ -133,6 +133,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
     shortcuts.push(
       { label: "CBT exams", href: "./exams" },
       { label: "Finance", href: "./finance" },
+      { label: "Fee management", href: "./fee-management" },
       { label: "Directory", href: "./directory" },
       { label: "Enroll student", href: "./enroll-student" },
       { label: "Add teacher", href: "./add-teacher" },
