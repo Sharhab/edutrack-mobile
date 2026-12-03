@@ -10,6 +10,7 @@ import {
 import type { AuthenticatedUser } from "@/types/roles";
 import { getCurrentUser, login as performLogin, logout as performLogout, type AuthSession, type LoginInput } from "@/services/auth";
 import { sessionStorage, subscribeToSessionInvalidation } from "@/services/session";
+import { offlineRepository } from "@/database/offlineRepository";
 
 type AuthContextValue = {
   user: (AuthenticatedUser & { mustChangePassword?: boolean }) | null;
@@ -50,19 +51,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (input: LoginInput) => {
     const session: AuthSession = await performLogin(input);
+    if (user && (user.id !== session.user.id || user.schoolId !== session.user.schoolId)) {
+      await offlineRepository.clearAccountPartition({ accountId: user.id, schoolId: user.schoolId });
+    }
     await sessionStorage.saveSession(session.token, session.refreshToken);
     setUser(session.user);
-  }, []);
+  }, [user]);
 
   const signOut = useCallback(async () => {
     const token = await sessionStorage.getToken();
     try {
       if (token) await performLogout(token);
     } finally {
+      if (user) {
+        await offlineRepository.clearAccountPartition({ accountId: user.id, schoolId: user.schoolId });
+      }
       await sessionStorage.clear();
       setUser(null);
     }
-  }, []);
+  }, [user]);
 
   const value = useMemo<AuthContextValue>(() => ({
     user,
