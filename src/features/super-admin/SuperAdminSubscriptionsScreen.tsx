@@ -11,6 +11,11 @@ import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
+type Tenant = { _id: string; name: string; slug?: string };
+type Plan = "starter" | "growth" | "premium";
+type Cycle = "monthly" | "quarterly" | "yearly";
+type Status = "trial" | "active" | "expired" | "pending" | "cancelled" | "past_due" | "suspended";
+
 type Subscription = {
   _id: string;
   school?: { name?: string; slug?: string } | string;
@@ -29,6 +34,15 @@ export function SuperAdminSubscriptionsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [editingId, setEditingId] = useState("");
+  const [schoolId, setSchoolId] = useState("");
+  const [plan, setPlan] = useState<Plan>("starter");
+  const [billingCycle, setBillingCycle] = useState<Cycle>("monthly");
+  const [status, setStatus] = useState<Status>("active");
+  const [amount, setAmount] = useState("10000");
+  const [saving, setSaving] = useState(false);
+  const [formMessage, setFormMessage] = useState("");
 
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
@@ -37,19 +51,74 @@ export function SuperAdminSubscriptionsScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<Subscription[]>("/super-admin/billing/subscriptions", { token });
+      const [result, schoolRows] = await Promise.all([
+        apiRequest<Subscription[]>("/super-admin/billing/subscriptions", { token }),
+        apiRequest<Tenant[]>("/super-admin/tenants", { token }),
+      ]);
       setSubscriptions(result);
+      setTenants(schoolRows);
+      if (!schoolId && schoolRows.length) setSchoolId(schoolRows[0]._id);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load subscriptions.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id]);
+  }, [user?.id, schoolId]);
 
   useEffect(() => { void load(); }, [load]);
 
   const active = subscriptions.filter((item) => item.status === "active").length;
+
+  function beginEdit(item: Subscription) {
+    setEditingId(item._id);
+    setSchoolId(typeof item.school === "object" ? (item.school as { _id?: string })._id || "" : "");
+    setPlan((item.plan as Plan) || "starter");
+    setBillingCycle((item.billingCycle as Cycle) || "monthly");
+    setStatus((item.status as Status) || "pending");
+    setAmount(String(item.amount ?? 10000));
+    setFormMessage("");
+  }
+
+  async function saveSubscription() {
+    setError("");
+    setFormMessage("");
+    const numericAmount = Number(amount);
+    if (!editingId && !schoolId) {
+      setError("Select a school for the new subscription.");
+      return;
+    }
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setError("Enter a valid subscription amount.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const body = { plan, amount: numericAmount, billingCycle, status };
+      if (editingId) {
+        await apiRequest(`/super-admin/billing/subscriptions/${encodeURIComponent(editingId)}`, {
+          method: "PUT",
+          token,
+          body,
+        });
+      } else {
+        await apiRequest("/super-admin/billing/subscriptions", {
+          method: "POST",
+          token,
+          body: { ...body, schoolId },
+        });
+      }
+      setFormMessage(editingId ? "Subscription updated." : "Subscription created.");
+      setEditingId("");
+      await load(true);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to save subscription.");
+    } finally {
+      setSaving(false);
+    }
+  }
   const schoolName = (item: Subscription) =>
     typeof item.school === "object" ? item.school?.name || item.schoolName || "School" : item.schoolName || item.school || "School";
 
@@ -68,6 +137,50 @@ export function SuperAdminSubscriptionsScreen() {
         <View style={styles.metric}><Text style={styles.metricValue}>{subscriptions.length - active}</Text><Text style={styles.metricLabel}>Other statuses</Text></View>
       </View>
       {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!formMessage && <Text style={styles.formMessage}>{formMessage}</Text>}
+
+      <View style={styles.formCard}>
+        <Text style={styles.formTitle}>{editingId ? "Edit subscription" : "Create subscription"}</Text>
+        {!editingId && (
+          <>
+            <Text style={styles.formLabel}>School</Text>
+            <View style={styles.choices}>
+              {tenants.map((tenant) => (
+                <Pressable key={tenant._id} onPress={() => setSchoolId(tenant._id)}>
+                  <Text style={[styles.choice, schoolId === tenant._id && styles.choiceActive]}>{tenant.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+        <Text style={styles.formLabel}>Plan</Text>
+        <View style={styles.choices}>
+          {(["starter", "growth", "premium"] as Plan[]).map((item) => (
+            <Pressable key={item} onPress={() => setPlan(item)}><Text style={[styles.choice, plan === item && styles.choiceActive]}>{item}</Text></Pressable>
+          ))}
+        </View>
+        <Text style={styles.formLabel}>Billing cycle</Text>
+        <View style={styles.choices}>
+          {(["monthly", "quarterly", "yearly"] as Cycle[]).map((item) => (
+            <Pressable key={item} onPress={() => setBillingCycle(item)}><Text style={[styles.choice, billingCycle === item && styles.choiceActive]}>{item}</Text></Pressable>
+          ))}
+        </View>
+        <Text style={styles.formLabel}>Status</Text>
+        <View style={styles.choices}>
+          {(["trial", "active", "pending", "past_due", "suspended", "expired", "cancelled"] as Status[]).map((item) => (
+            <Pressable key={item} onPress={() => setStatus(item)}><Text style={[styles.choice, status === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>
+          ))}
+        </View>
+        <Text style={styles.formLabel}>Amount (NGN)</Text>
+        <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.amountInput} />
+        <View style={styles.formActions}>
+          <Pressable disabled={saving} onPress={() => void saveSubscription()} style={[styles.saveButton, saving && styles.disabled]}>
+            <Text style={styles.saveText}>{saving ? "Saving…" : editingId ? "Update subscription" : "Create subscription"}</Text>
+          </Pressable>
+          {editingId ? <Pressable onPress={() => setEditingId("")} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></Pressable> : null}
+        </View>
+      </View>
+
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : subscriptions.map((item) => (
         <View key={item._id} style={styles.card}>
           <View style={styles.cardTop}>
@@ -92,6 +205,22 @@ const styles = StyleSheet.create({
   brand: { color: "#0B6E99", fontSize: 16, fontWeight: "900" },
   title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
+  formCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 13, padding: 15, marginTop: 18 },
+  formTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900" },
+  formLabel: { color: "#475569", fontSize: 11, fontWeight: "800", marginTop: 12, marginBottom: 7 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  choice: { color: "#475569", backgroundColor: "#F1F5F9", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7, fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+  choiceActive: { color: "#075985", backgroundColor: "#DFF2FA" },
+  amountInput: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 11, color: "#1E293B" },
+  formActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 13 },
+  saveButton: { backgroundColor: "#0B6E99", borderRadius: 9, paddingHorizontal: 13, paddingVertical: 10 },
+  saveText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  cancelButton: { paddingHorizontal: 10, paddingVertical: 10 },
+  cancelText: { color: "#64748B", fontSize: 11, fontWeight: "800" },
+  editButton: { alignSelf: "flex-start", backgroundColor: "#E6F4FA", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginTop: 12 },
+  editText: { color: "#075985", fontSize: 10, fontWeight: "900" },
+  formMessage: { color: "#166534", backgroundColor: "#DCFCE7", borderRadius: 9, padding: 10, marginTop: 12, fontSize: 12 },
+  disabled: { opacity: 0.5 },
   summary: { flexDirection: "row", gap: 8, marginTop: 20 },
   metric: { flex: 1, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 11 },
   metricValue: { color: "#0B6E99", fontSize: 20, fontWeight: "900" },
