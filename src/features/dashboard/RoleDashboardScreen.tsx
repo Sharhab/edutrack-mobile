@@ -162,6 +162,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Enter results", href: "./results" },
       { label: "Trait assessments", href: "./trait-assessments" },
       { label: "Form Master portal", href: "./form-master" },
+      { label: "AI lesson notes", href: "./lesson-notes" },
     );
   } else if (role === "student") {
     shortcuts.push(
