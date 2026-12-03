@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,7 +8,7 @@ import { sessionStorage } from "@/services/session";
 type ReviewData = {
   exam: { title: string; class?: { name?: string }; subject?: { name?: string } };
   student: { name: string; admissionNumber: string };
-  attempt: { status: string; startedAt?: string; submittedAt?: string; score: number; totalMarks: number; percentage: number };
+  attempt: { status: string; startedAt?: string; submittedAt?: string; score: number; totalMarks: number; percentage: number; isManuallyAdjusted?: boolean; scoreAdjustments?: Array<{ previousScore: number; adjustedScore: number; reason: string; adjustedBy: string; adjustedAt: string }> };
   summary: { totalQuestions: number; correctCount: number; wrongCount: number; unansweredCount: number };
   questions: Array<{
     questionId: string;
@@ -29,6 +29,10 @@ export function ExamAttemptReviewScreen() {
   const [data, setData] = useState<ReviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [adjustedScore, setAdjustedScore] = useState("");
+  const [adjustmentReason, setAdjustmentReason] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!user?.id || !id || !attemptId) return;
@@ -37,7 +41,9 @@ export function ExamAttemptReviewScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      setData(await apiRequest<ReviewData>(`/cbt/exams/${encodeURIComponent(id)}/attempts/${encodeURIComponent(attemptId)}/review`, { token }));
+      const result = await apiRequest<ReviewData>(`/cbt/exams/${encodeURIComponent(id)}/attempts/${encodeURIComponent(attemptId)}/review`, { token });
+      setData(result);
+      setAdjustedScore(String(result.attempt.score));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load answer review.");
     } finally {
@@ -46,6 +52,39 @@ export function ExamAttemptReviewScreen() {
   }, [user?.id, id, attemptId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function saveScoreAdjustment() {
+    if (!data || !id || !attemptId) return;
+    const score = Number(adjustedScore);
+    if (!Number.isFinite(score) || score < 0 || score > data.attempt.totalMarks) {
+      setError(`Enter a score between 0 and ${data.attempt.totalMarks}.`);
+      return;
+    }
+    if (adjustmentReason.trim().length < 10) {
+      setError("Provide a reason of at least 10 characters for the audit record.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest(`/cbt/exams/${encodeURIComponent(id)}/attempts/${encodeURIComponent(attemptId)}/score`, {
+        method: "PATCH",
+        token,
+        body: { score, reason: adjustmentReason.trim() },
+      });
+      setMessage("Score adjusted and recorded in the audit history. Synchronize CBT results again if this score has already been transferred to the result sheet.");
+      setAdjustmentReason("");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to adjust the exam score.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (loading) return <View style={styles.center}><ActivityIndicator color="#0B6E99" size="large" /></View>;
 
@@ -65,6 +104,30 @@ export function ExamAttemptReviewScreen() {
             <Text style={styles.summaryText}>Correct: {data.summary.correctCount}</Text>
             <Text style={styles.summaryText}>Wrong: {data.summary.wrongCount}</Text>
             <Text style={styles.summaryText}>Unanswered: {data.summary.unansweredCount}</Text>
+          </View>
+          {!!message && <Text style={styles.success}>{message}</Text>}
+          <View style={styles.adjustmentCard}>
+            <Text style={styles.adjustmentTitle}>Manual score adjustment</Text>
+            <Text style={styles.adjustmentHelp}>Use only after reviewing the attempt. A reason is required and every change is recorded with the administrator and timestamp.</Text>
+            <Text style={styles.fieldLabel}>Adjusted score (maximum {data.attempt.totalMarks})</Text>
+            <TextInput value={adjustedScore} onChangeText={setAdjustedScore} keyboardType="decimal-pad" style={styles.input} />
+            <Text style={styles.fieldLabel}>Reason for adjustment</Text>
+            <TextInput value={adjustmentReason} onChangeText={setAdjustmentReason} style={[styles.input, styles.reasonInput]} multiline maxLength={1000} placeholder="Explain the verified marking correction (minimum 10 characters)" textAlignVertical="top" />
+            <Pressable disabled={saving} onPress={() => void saveScoreAdjustment()} style={[styles.adjustButton, saving && styles.disabled]}>
+              {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.adjustButtonText}>Save score adjustment</Text>}
+            </Pressable>
+            {!!data.attempt.scoreAdjustments?.length && (
+              <View style={styles.audit}>
+                <Text style={styles.auditTitle}>Adjustment history</Text>
+                {data.attempt.scoreAdjustments.map((item, index) => (
+                  <View key={`${item.adjustedAt}-${index}`} style={styles.auditItem}>
+                    <Text style={styles.auditScore}>{item.previousScore} → {item.adjustedScore}</Text>
+                    <Text style={styles.auditReason}>{item.reason}</Text>
+                    <Text style={styles.auditDate}>{new Date(item.adjustedAt).toLocaleString()}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
           {data.questions.map((question) => (
             <View key={question.questionId} style={styles.card}>
@@ -105,5 +168,21 @@ const styles = StyleSheet.create({
   incorrect: { backgroundColor: "#FEE2E2", borderColor: "#FCA5A5" },
   optionText: { color: "#334155", fontSize: 11 },
   optionStatus: { color: "#166534", fontSize: 9, fontWeight: "900", marginTop: 4 },
+  adjustmentCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 12, padding: 14, marginTop: 14 },
+  adjustmentTitle: { color: "#1E293B", fontSize: 14, fontWeight: "900" },
+  adjustmentHelp: { color: "#64748B", fontSize: 11, lineHeight: 17, marginTop: 5 },
+  fieldLabel: { color: "#334155", fontSize: 11, fontWeight: "800", marginTop: 12, marginBottom: 6 },
+  input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 11, color: "#1E293B", fontSize: 12 },
+  reasonInput: { minHeight: 75 },
+  adjustButton: { backgroundColor: "#0B6E99", borderRadius: 9, padding: 13, alignItems: "center", marginTop: 12 },
+  adjustButtonText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  disabled: { opacity: 0.5 },
+  audit: { borderTopWidth: 1, borderTopColor: "#E2E8F0", marginTop: 14, paddingTop: 12 },
+  auditTitle: { color: "#1E293B", fontSize: 12, fontWeight: "900" },
+  auditItem: { backgroundColor: "#F8FAFC", borderRadius: 8, padding: 10, marginTop: 8 },
+  auditScore: { color: "#0B6E99", fontSize: 12, fontWeight: "900" },
+  auditReason: { color: "#475569", fontSize: 11, marginTop: 4, lineHeight: 16 },
+  auditDate: { color: "#94A3B8", fontSize: 9, marginTop: 5 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
+  success: { color: "#166534", backgroundColor: "#DCFCE7", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
 });
