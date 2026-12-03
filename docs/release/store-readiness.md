@@ -38,7 +38,7 @@ Test both Android and iOS, on physical devices, for:
 - [ ] Access-token expiry, refresh rotation, refresh replay, revoked-device handling and logout.
 - [ ] School tenant isolation, role-based navigation and account switching.
 - [ ] Offline read cache, offline attendance draft, reconnect synchronization and conflict handling.
-- [ ] Student enrollment, CSV import, credential generation, password reset and printable login slips.
+- [ ] Student enrollment, CSV import, credential generation, password reset and printable login slips.\n- [ ] New-school onboarding, free-trial activation, paid subscription checkout and Paystack return verification.
 - [ ] Teacher/parent creation, class assignment and parent-to-student access.
 - [ ] Academic periods, subjects, grading scales, trait assessments and report-card display.
 - [ ] CBT exam creation, attempt submission, answer review and result synchronization.
