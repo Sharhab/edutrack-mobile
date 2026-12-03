@@ -44,9 +44,10 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
 5. **Academics**
    - [x] Teacher, student and parent timetable viewing.
    - [x] Student and parent results viewing with offline cache.
-   - [ ] Teacher result context and result entry.
-   - [ ] School admin result generation, publishing and locking.
-   - [ ] Report-card viewing, cumulative reports and download/print.
+   - [x] Teacher result entry using the school-configured dynamic assessment scheme.
+   - [x] School admin result generation, publishing and locking controls.
+   - [x] Student and parent term report-card viewing.
+   - [ ] Cumulative annual report viewing and report-card PDF export/print.
    - [ ] School-defined grading scales and trait assessments.
    - [ ] Full class, subject and academic-period administration.
 
