@@ -47,7 +47,7 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Teacher result entry using the school-configured dynamic assessment scheme.
    - [x] School admin result generation, publishing and locking controls.
    - [x] Student and parent term report-card viewing.
-   - [ ] Cumulative annual report viewing and report-card PDF export/print.
+   - [x] Cumulative annual report viewing and A4 PDF export/share.
    - [ ] School-defined grading scales and trait assessments.
    - [ ] Full class, subject and academic-period administration.
 
@@ -72,7 +72,8 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Student CBT exam listing, attempt start/resume, answer saving and online final submission.
    - [x] School admin exam list and publish/close controls.
    - [ ] Exam creation and attempt review screens.
-   - [ ] Push notification registration, receipt and cleanup.
+   - [x] Expo push registration/unregistration controls and notification inbox integration.
+   - [ ] Push tap routing and delivery receipt handling.
    - [ ] Accessibility, localization, offline conflict UX and performance review.
    - [ ] EAS Android/iOS build profiles, privacy review and store readiness.
 
@@ -99,7 +100,7 @@ Exact DTOs must be inspected before each new module is wired. Do not assume that
 - Student read-only academic context (backend PR #5).
 - Parent invoice ownership checks before payment initiation/verification (backend PR #6).
 - Idempotent attendance sync (backend PR #7).
-- Push notification token registration and cleanup.
+- Push notification token registration and cleanup (backend PR #9).
 - Capability/version endpoint and explicit conflict responses.
 - Audit logging for sensitive administrative operations.
 
