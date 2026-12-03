@@ -190,6 +190,7 @@ export function TeacherAttendanceScreen() {
         const token = await sessionStorage.getToken();
         if (!token) return;
         const summary = await syncPendingAttendanceOperations(token, partition);
+        await loadSyncItems();
         if (active && summary.synced > 0) {
           setMessage(`Connection restored. ${summary.synced} saved attendance draft(s) synchronized.`);
         }
@@ -215,7 +216,7 @@ export function TeacherAttendanceScreen() {
       active = false;
       subscription.remove();
     };
-  }, [user?.id, partition]);
+  }, [user?.id, partition, loadSyncItems]);
 
   async function submitRegister() {
     if (!classId || !sessionId || !termId || !students.length) {
