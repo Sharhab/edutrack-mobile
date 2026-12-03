@@ -140,6 +140,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Classes", href: "./classes" },
       { label: "School settings", href: "./settings" },
       { label: "Grading scale", href: "./grading-scale" },
+      { label: "Academic setup", href: "./academics" },
       { label: "Results", href: "./results" },
     );
   } else if (role === "teacher") {
