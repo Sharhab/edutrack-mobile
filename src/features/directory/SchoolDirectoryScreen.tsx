@@ -14,12 +14,13 @@ import { useRouter } from "expo-router";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
 
-type DirectoryType = "students" | "teachers" | "classes";
+type DirectoryType = "students" | "teachers" | "parents" | "classes";
 type DirectoryItem = Record<string, unknown> & { _id?: string; id?: string };
 
 const endpoints: Record<DirectoryType, string> = {
   students: "/students",
   teachers: "/teachers",
+  parents: "/parents",
   classes: "/classes",
 };
 
@@ -35,6 +36,10 @@ function itemSubtitle(item: DirectoryItem, type: DirectoryType) {
   if (type === "teachers") {
     const account = item.userId as Record<string, unknown> | undefined;
     return [item.employeeId, account?.email, account?.phone].filter(Boolean).join(" · ");
+  }
+  if (type === "parents") {
+    const account = item.userId as Record<string, unknown> | undefined;
+    return [account?.email, account?.phone, item.relationshipToStudent].filter(Boolean).join(" · ");
   }
   return [item.code, item.level, item.capacity ? `Capacity ${item.capacity}` : ""].filter(Boolean).join(" · ");
 }
@@ -101,9 +106,9 @@ export function SchoolDirectoryScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>School directory</Text>
-      <Text style={styles.subtitle}>Browse your school's students, teachers and classes.</Text>
+      <Text style={styles.subtitle}>Browse and manage your school's students, teachers, parents and classes.</Text>
       <View style={styles.tabs}>
-        {(["students", "teachers", "classes"] as DirectoryType[]).map((value) => (
+        {(["students", "teachers", "parents", "classes"] as DirectoryType[]).map((value) => (
           <Pressable key={value} onPress={() => { setType(value); setQuery(""); }}>
             <Text style={[styles.tab, type === value && styles.tabActive]}>{value[0].toUpperCase() + value.slice(1)}</Text>
           </Pressable>
@@ -125,6 +130,11 @@ export function SchoolDirectoryScreen() {
           {type === "teachers" && (
             <Pressable onPress={() => router.push(`/(admin)/teachers/${String(item._id ?? item.id)}` as never)} style={styles.editButton}>
               <Text style={styles.editText}>Edit teacher</Text>
+            </Pressable>
+          )}
+          {type === "parents" && (
+            <Pressable onPress={() => router.push(`/(admin)/parents/${String(item._id ?? item.id)}` as never)} style={styles.editButton}>
+              <Text style={styles.editText}>Edit parent</Text>
             </Pressable>
           )}
         </View>
