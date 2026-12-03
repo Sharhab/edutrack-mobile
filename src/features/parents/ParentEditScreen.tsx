@@ -134,22 +134,6 @@ export function ParentEditScreen() {
   }
 
 
-  function deleteParent() {
-    Alert.alert("Delete parent account?", "This removes the parent login and parent profile. This action cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => { void (async () => {
-        try {
-          const token = await sessionStorage.getToken();
-          if (!token) throw new Error("Please sign in again.");
-          await apiRequest(`/parents/${encodeURIComponent(id)}`, { method: "DELETE", token });
-          router.back();
-        } catch (caught) {
-          setError(caught instanceof Error ? caught.message : "Unable to delete parent.");
-        }
-      })(); } },
-    ]);
-  }
-
   if (loading) return <View style={styles.center}><ActivityIndicator color="#0B6E99" size="large" /></View>;
 
   return (
