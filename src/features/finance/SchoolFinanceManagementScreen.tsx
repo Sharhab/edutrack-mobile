@@ -9,6 +9,8 @@ import {
   View,
 } from "react-native";
 import { apiRequest } from "@/api/client";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
@@ -39,7 +41,8 @@ type Payment = {
   createdAt?: string;
 };
 
-type Tab = "plans" | "invoices" | "payments";
+type Receipt = { _id: string; paymentId?: string; receiptNumber?: string; amount?: number; amountPaid?: number; method?: string; status?: string; reference?: string; title?: string; session?: string; term?: string; createdAt?: string; studentId?: { firstName?: string; lastName?: string; admissionNumber?: string } };
+type Tab = "plans" | "invoices" | "payments" | "receipts";
 
 function studentName(student: StudentFee["studentId"]) {
   if (typeof student === "string") return "Student";
@@ -54,6 +57,8 @@ export function SchoolFinanceManagementScreen() {
   const [plans, setPlans] = useState<FeePlan[]>([]);
   const [studentFees, setStudentFees] = useState<StudentFee[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [sharingReceipt, setSharingReceipt] = useState("");
   const [tab, setTab] = useState<Tab>("plans");
   const [classId, setClassId] = useState("");
   const [sessionId, setSessionId] = useState("");
@@ -80,13 +85,14 @@ export function SchoolFinanceManagementScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const [classRows, sessionRows, termRows, planRows, feeRows, paymentRows] = await Promise.all([
+      const [classRows, sessionRows, termRows, planRows, feeRows, paymentRows, receiptRows] = await Promise.all([
         apiRequest<Item[]>("/classes", { token }),
         apiRequest<Item[]>("/sessions", { token }),
         apiRequest<Item[]>("/terms", { token }),
         apiRequest<FeePlan[]>("/finance/fees/plans", { token }),
         apiRequest<StudentFee[]>("/finance/fees/invoices", { token }),
         apiRequest<Payment[]>("/finance/fees/payments", { token }),
+        apiRequest<Receipt[]>("/receipts", { token }),
       ]);
       setClasses(classRows);
       setSessions(sessionRows);
@@ -94,6 +100,7 @@ export function SchoolFinanceManagementScreen() {
       setPlans(planRows);
       setStudentFees(feeRows);
       setPayments(paymentRows);
+      setReceipts(receiptRows);
       const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
       const currentTerm = termRows.find((item) => item.isCurrent && (!item.sessionId || item.sessionId === currentSession?._id))
         ?? termRows.find((item) => !item.sessionId || item.sessionId === currentSession?._id)
@@ -239,6 +246,47 @@ export function SchoolFinanceManagementScreen() {
     }
   }
 
+
+  async function shareReceipt(receipt: Receipt) {
+    setSharingReceipt(receipt._id);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const paymentId = String(receipt.paymentId ?? "");
+      if (!paymentId) throw new Error("Receipt does not include a payment reference.");
+      const detail = await apiRequest<Record<string, unknown>>(`/receipts/payment/${encodeURIComponent(paymentId)}`, { token });
+      const student = detail.student && typeof detail.student === "object" ? detail.student as Record<string, unknown> : receipt.studentId;
+      const school = detail.school && typeof detail.school === "object" ? detail.school as Record<string, unknown> : {};
+      const amount = Number(detail.amountPaid ?? detail.amount ?? receipt.amountPaid ?? receipt.amount ?? 0);
+      const safe = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+        body{font-family:Arial,sans-serif;padding:28px;color:#172b3a}.receipt{border:2px solid #0b6e99;border-radius:10px;padding:25px;max-width:700px;margin:auto}
+        h1{color:#0b6e99;font-size:23px;margin:0 0 5px}.muted{color:#64748b;font-size:12px}h2{margin-top:28px;font-size:17px}
+        .row{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:12px 0;gap:15px}
+        .amount{font-size:24px;font-weight:bold;color:#0b6e99;margin:22px 0}.footer{margin-top:30px;color:#64748b;font-size:11px}
+      </style></head><body><main class="receipt">
+        <h1>${safe(school.name || "EduTrack School")}</h1><div class="muted">${safe(school.address)} · ${safe(school.phone)}</div>
+        <h2>Payment receipt</h2><div class="row"><span>Receipt number</span><strong>${safe(detail.receiptNumber ?? receipt.receiptNumber)}</strong></div>
+        <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
+        <div class="row"><span>Admission number</span><strong>${safe(student?.admissionNumber)}</strong></div>
+        <div class="row"><span>Purpose</span><strong>${safe(detail.title ?? receipt.title ?? "School fees")}</strong></div>
+        <div class="row"><span>Session / Term</span><strong>${safe(detail.session ?? receipt.session)} / ${safe(detail.term ?? receipt.term)}</strong></div>
+        <div class="row"><span>Payment method</span><strong>${safe(detail.method ?? receipt.method)}</strong></div>
+        <div class="row"><span>Reference</span><strong>${safe(detail.reference ?? receipt.reference)}</strong></div>
+        <div class="amount">Amount received: ₦${amount.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+        <div class="footer">Payment confirmed by EduTrack. Keep this receipt for your records.</div>
+      </main></body></html>`;
+      const file = await Print.printToFileAsync({ html });
+      if (!await Sharing.isAvailableAsync()) throw new Error("Sharing is not available on this device.");
+      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", dialogTitle: "Print or share payment receipt", UTI: "com.adobe.pdf" });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to create receipt PDF.");
+    } finally {
+      setSharingReceipt("");
+    }
+  }
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
@@ -247,7 +295,7 @@ export function SchoolFinanceManagementScreen() {
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       <View style={styles.tabs}>
-        {(["plans", "invoices", "payments"] as Tab[]).map((item) => (
+        {(["plans", "invoices", "payments", "receipts"] as Tab[]).map((item) => (
           <Pressable key={item} onPress={() => setTab(item)}>
             <Text style={[styles.tab, tab === item && styles.tabActive]}>{item}</Text>
           </Pressable>
@@ -333,6 +381,24 @@ export function SchoolFinanceManagementScreen() {
               {!!payment.createdAt && <Text style={styles.meta}>{new Date(payment.createdAt).toLocaleString()}</Text>}
             </View>
           ))}
+        </View>
+      )}
+
+      {tab === "receipts" && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Issued payment receipts ({receipts.length})</Text>
+          {receipts.map((receipt) => (
+            <View key={receipt._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{receipt.receiptNumber || "Payment receipt"}</Text>
+              <Text style={styles.meta}>{[receipt.studentId?.firstName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Amount received</Text><Text style={styles.amount}>{money(receipt.amountPaid ?? receipt.amount)}</Text></View>
+              <Text style={styles.meta}>{receipt.title || "School fees"} · {receipt.method || "Payment"} · {receipt.createdAt ? new Date(receipt.createdAt).toLocaleDateString() : ""}</Text>
+              <Pressable disabled={Boolean(sharingReceipt)} onPress={() => void shareReceipt(receipt)} style={styles.secondaryButton}>
+                <Text style={styles.secondaryText}>{sharingReceipt === receipt._id ? "Preparing PDF…" : "Print / share receipt"}</Text>
+              </Pressable>
+            </View>
+          ))}
+          {!receipts.length && <Text style={styles.meta}>No successful receipts have been issued yet.</Text>}
         </View>
       )}
     </ScrollView>
