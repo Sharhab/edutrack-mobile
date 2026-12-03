@@ -22,7 +22,8 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Student enrollment with optional parent linking and one-time login credential reveal.
    - [x] Teacher creation with class assignment and one-time credential reveal.
    - [x] Class creation and class directory.
-   - [ ] Full edit/delete workflows, school profile/settings and expanded tenant controls.
+   - [x] Student, teacher, parent and class edit/delete workflows; parent creation and linked-student assignment.
+   - [x] School profile, academic context and expanded tenant plan/access controls.
 
 3. **Offline foundation**
    - [x] SQLite database bootstrap and versioned schema migration.
@@ -31,14 +32,15 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Client sync worker with retry, conflict and completion states.
    - [x] Manual teacher-triggered synchronization of saved attendance registers.
    - [ ] Backend idempotent mobile-sync PR #7 reviewed, merged and deployed.
-   - [ ] Background connectivity-triggered synchronization and conflict-resolution UI.
+   - [x] Connectivity-triggered attendance draft synchronization when the app is active.
+   - [ ] Dedicated conflict resolution and safe retry/discard UI.
    - [x] Clear account cache and credentials on logout/account switch.
 
 4. **Attendance and device capabilities**
    - [x] Teacher class and student roster loading.
    - [x] Class attendance register with present/absent/late marking.
    - [x] Local attendance draft queue and manual sync action.
-   - [ ] GPS permission and geofence UX for configured teacher clock-in/out.
+   - [x] GPS permission, location services checks and geofence-aware clock-in/out UX for configured staff attendance.
    - [ ] GPS clock-in/out remains online; never queue location-based attendance.
 
 5. **Academics**
@@ -48,31 +50,35 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] School admin result generation, publishing and locking controls.
    - [x] Student and parent term report-card viewing.
    - [x] Cumulative annual report viewing and A4 PDF export/share.
-   - [ ] School-defined grading scales and trait assessments.
-   - [ ] Full class, subject and academic-period administration.
+   - [x] School-defined grading-scale administration.
+   - [ ] Trait-assessment administration.
+   - [x] Class, subject, academic session and term creation; class/subject edits and deletes; set-current session/term controls.
 
 6. **Finance**
    - [x] Parent current-term fee overview and child balances.
    - [x] School admin finance summary.
    - [x] Secure parent invoice listing, Paystack checkout handoff and online verification flow.
-   - [ ] Validate payment return/deep-link behavior and complete school admin invoice/payment management.
-   - [ ] School fee plan, invoice, receipt and payment management.
-   - [ ] Super admin subscription and tenant billing workflows.
+   - [x] School admin fee plans, class fee assignment, invoice views and manual cash payment recording.
+   - [ ] Validate payment return/deep-link behavior on iOS and Android.
+   - [x] Fee plan creation, class assignment, invoice listing, manual payments and payment history.
+   - [ ] Receipt download/print workflow and full payment reconciliation controls.
+   - [x] Super admin tenant access/plan controls and subscription updates.
+   - [ ] Super admin manual payment/invoice creation workflows.
    - [ ] Payment callback/deep-link contract.
    - Payment processing remains online and is never placed in the offline outbox.
 
 7. **Students, staff and school administration**
    - [x] Read-only school directory for students, teachers and classes.
-   - [ ] Student enrollment/editing and CSV import.
-   - [ ] Student login credential generation, reset and credential delivery.
-   - [ ] Teacher and parent creation/editing and assignment workflows.
-   - [ ] Academic calendar, school profile, settings and announcements management.
+   - [x] Student enrollment/editing and paste-CSV preview/bulk import.
+   - [x] Student missing-account generation, student/teacher password reset, printable/shareable student login slips.
+   - [x] Teacher creation/editing/class assignment and parent creation/editing/student linking.
+   - [x] Academic sessions/terms, school profile/branding, grading settings and school announcements management.
    - [ ] Sensitive operations require server-side authorization and audit logging.
 
 8. **CBT, communications and release**
    - [x] Student CBT exam listing, attempt start/resume, answer saving and online final submission.
    - [x] School admin exam list and publish/close controls.
-   - [ ] Exam creation and attempt review screens.
+   - [x] Mobile exam creation, exam results and submitted-attempt answer review.
    - [x] Expo push registration/unregistration controls and notification inbox integration.
    - [ ] Push tap routing and delivery receipt handling.
    - [ ] Accessibility, localization, offline conflict UX and performance review.
