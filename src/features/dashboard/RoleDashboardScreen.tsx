@@ -160,6 +160,9 @@ export function RoleDashboardScreen({ role, title }: Props) {
               <Pressable onPress={() => router.push("./enroll-student" as never)} style={styles.notificationButton}>
                 <Text style={styles.notificationText}>Enroll student</Text>
               </Pressable>
+              <Pressable onPress={() => router.push("./add-teacher" as never)} style={styles.notificationButton}>
+                <Text style={styles.notificationText}>Add teacher</Text>
+              </Pressable>
             </>
           )}
           {role === "teacher" && (
