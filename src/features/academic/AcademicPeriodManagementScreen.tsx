@@ -233,7 +233,7 @@ export function AcademicPeriodManagementScreen() {
                 <View style={styles.termActions}>
                   <Pressable onPress={() => setSelectedTermId(item._id)} style={styles.action}><Text style={styles.actionText}>Edit dates</Text></Pressable>
                   {!item.isCurrent && <Pressable disabled={saving} onPress={() => void setCurrent("terms", item._id)} style={styles.action}><Text style={styles.actionText}>Set current</Text></Pressable>}
-                </View>}
+                </View>
               </View>
             ))}
           </View>
