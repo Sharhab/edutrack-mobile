@@ -32,6 +32,18 @@ type StudentFee = {
   balance?: number;
   status?: string;
 };
+type Invoice = {
+  _id: string;
+  invoiceNumber?: string;
+  title?: string;
+  studentId: { firstName?: string; lastName?: string; admissionNumber?: string } | string;
+  amount?: number;
+  totalAmount?: number;
+  amountPaid?: number;
+  balance?: number;
+  status?: string;
+  dueDate?: string;
+};
 type Payment = {
   _id: string;
   studentId?: { firstName?: string; lastName?: string } | string;
@@ -56,6 +68,7 @@ export function SchoolFinanceManagementScreen() {
   const [terms, setTerms] = useState<Item[]>([]);
   const [plans, setPlans] = useState<FeePlan[]>([]);
   const [studentFees, setStudentFees] = useState<StudentFee[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [sharingReceipt, setSharingReceipt] = useState("");
@@ -90,7 +103,9 @@ export function SchoolFinanceManagementScreen() {
         apiRequest<Item[]>("/sessions", { token }),
         apiRequest<Item[]>("/terms", { token }),
         apiRequest<FeePlan[]>("/finance/fees/plans", { token }),
-        apiRequest<StudentFee[]>("/finance/fees/invoices", { token }),
+        apiRequest<FeePlan[]>("/finance/fees/plans", { token }),
+        apiRequest<StudentFee[]>("/finance/fees/student-fees", { token }),
+        apiRequest<Invoice[]>("/finance/fees/invoices", { token }),
         apiRequest<Payment[]>("/finance/fees/payments", { token }),
         apiRequest<Receipt[]>("/receipts", { token }),
       ]);
@@ -99,6 +114,7 @@ export function SchoolFinanceManagementScreen() {
       setTerms(termRows);
       setPlans(planRows);
       setStudentFees(feeRows);
+      setInvoices(invoiceRows);
       setPayments(paymentRows);
       setReceipts(receiptRows);
       const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
@@ -195,26 +211,6 @@ export function SchoolFinanceManagementScreen() {
     }
   }
 
-  async function generateInvoice(fee: StudentFee) {
-    setSaving(true);
-    setError("");
-    setMessage("");
-    try {
-      const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
-      await apiRequest("/finance/fees/invoice/generate", {
-        method: "POST",
-        token,
-        body: { studentFeeId: fee._id },
-      });
-      setMessage(`Invoice generated for ${studentName(fee.studentId)}.`);
-      await load();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to generate invoice.");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   async function recordPayment() {
     if (!selectedFee) return;
@@ -339,21 +335,19 @@ export function SchoolFinanceManagementScreen() {
 
       {tab === "invoices" && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Student invoices and fee balances</Text>
-          {studentFees.map((fee) => (
-            <View key={fee._id} style={styles.card}>
-              <Text style={styles.cardTitle}>{studentName(fee.studentId)}</Text>
-              <Text style={styles.meta}>{fee.title || "School fee"}</Text>
-              <View style={styles.row}><Text style={styles.meta}>Expected</Text><Text style={styles.amount}>{money(fee.totalAmount ?? fee.amountExpected)}</Text></View>
-              <View style={styles.row}><Text style={styles.meta}>Paid</Text><Text style={styles.amount}>{money(fee.amountPaid)}</Text></View>
-              <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(fee.balance)}</Text></View>
-              <Text style={styles.status}>{fee.status || "pending"}</Text>
-              <View style={styles.inlineActions}>
-                <Pressable disabled={saving} onPress={() => void generateInvoice(fee)} style={styles.secondaryButton}><Text style={styles.secondaryText}>Generate invoice</Text></Pressable>
-                <Pressable onPress={() => { setSelectedFee(fee); setPaymentAmount(String(fee.balance ?? "")); setTab("payments"); }} style={styles.secondaryButton}><Text style={styles.secondaryText}>Record payment</Text></Pressable>
-              </View>
+          <Text style={styles.sectionTitle}>Generated invoices ({invoices.length})</Text>
+          {invoices.map((invoice) => (
+            <View key={invoice._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{invoice.invoiceNumber || invoice.title || "School invoice"}</Text>
+              <Text style={styles.meta}>{typeof invoice.studentId === "object" ? [invoice.studentId.firstName, invoice.studentId.lastName].filter(Boolean).join(" ") : "Student"}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Total</Text><Text style={styles.amount}>{money(invoice.totalAmount ?? invoice.amount)}</Text></View>
+              <View style={styles.row}><Text style={styles.meta}>Paid</Text><Text style={styles.amount}>{money(invoice.amountPaid)}</Text></View>
+              <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(invoice.balance ?? (Number(invoice.totalAmount ?? invoice.amount ?? 0) - Number(invoice.amountPaid ?? 0)))}</Text></View>
+              <Text style={styles.status}>{invoice.status || "pending"}</Text>
+              {!!invoice.dueDate && <Text style={styles.meta}>Due {new Date(invoice.dueDate).toLocaleDateString()}</Text>}
             </View>
           ))}
+          {!invoices.length && <Text style={styles.meta}>No invoices have been generated yet. Assign a fee plan to a class to create student invoices.</Text>}
         </View>
       )}
 
@@ -372,6 +366,17 @@ export function SchoolFinanceManagementScreen() {
               <Pressable onPress={() => setSelectedFee(null)} style={styles.cancel}><Text style={styles.cancelText}>Cancel</Text></Pressable>
             </View>
           )}
+          <Text style={styles.sectionTitle}>Student fee balances</Text>
+          {studentFees.map((fee) => (
+            <View key={fee._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{studentName(fee.studentId)}</Text>
+              <Text style={styles.meta}>{fee.title || "School fee"}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(fee.balance ?? fee.amountExpected)}</Text></View>
+              <Pressable onPress={() => { setSelectedFee(fee); setPaymentAmount(String(fee.balance ?? fee.amountExpected ?? "")); }} style={styles.secondaryButton}>
+                <Text style={styles.secondaryText}>{selectedFee?._id === fee._id ? "Selected for payment" : "Select for payment"}</Text>
+              </Pressable>
+            </View>
+          ))}
           <Text style={styles.sectionTitle}>Payment history</Text>
           {payments.map((payment) => (
             <View key={payment._id} style={styles.card}>
