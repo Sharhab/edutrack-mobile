@@ -19,10 +19,12 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Notification inbox with mark-read actions and offline cache.
    - [x] School admin student/teacher/class directory and role-protected routes.
    - [x] Super admin tenant list and status overview.
-   - [x] Student enrollment with optional parent linking and one-time login credential reveal.
-   - [x] Teacher creation with class assignment and one-time credential reveal.
-   - [x] Class creation and class directory.
-   - [ ] Full edit/delete workflows, school profile/settings and expanded tenant controls.
+   - [x] Student enrollment, parent/guardian linking and student profile editing.
+   - [x] Teacher creation, class assignment and teacher profile editing.
+   - [x] Parent account creation, student linking and parent profile editing.
+   - [x] Student login-account generation, password reset, printable PDF slips and WhatsApp sharing.
+   - [x] Class and subject creation/editing with class-specific subject access.
+   - [ ] Parent/teacher credential PDF delivery, school profile/logo/settings and expanded tenant controls.
 
 3. **Offline foundation**
    - [x] SQLite database bootstrap and versioned schema migration.
@@ -50,7 +52,8 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Student and parent term report-card viewing.
    - [x] Cumulative annual report viewing and A4 PDF export/share.
    - [ ] School-defined grading scales and trait assessments.
-   - [ ] Full class, subject and academic-period administration.
+   - [x] Class and subject management, academic session/term setup and school grading-scale configuration.
+   - [ ] Full attendance trait/skill assessment and school calendar management.
 
 6. **Finance**
    - [x] Parent current-term fee overview and child balances.
@@ -75,7 +78,8 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
 8. **CBT, communications and release**
    - [x] Student CBT exam listing, attempt start/resume, answer saving and online final submission.
    - [x] School admin exam list and publish/close controls.
-   - [ ] Exam creation and attempt review screens.
+   - [x] School admin CBT exam creation and detailed submitted-attempt review.
+   - [ ] CBT exam editing and manual result adjustment workflows.
    - [x] Expo push registration/unregistration controls and notification inbox integration.
    - [x] Push tap routing to the authenticated role inbox.
    - [ ] Delivery receipt handling.
