@@ -161,7 +161,7 @@ export function TeacherResultsEntryScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Enter student result</Text>
-      <Text style={styles.subtitle}>Scores are calculated using the school's configured assessment scheme and grading scale.</Text>
+      <Text style={styles.subtitle}>Scores are calculated using the school&apos;s configured assessment scheme and grading scale.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
