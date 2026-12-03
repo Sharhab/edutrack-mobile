@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { apiRequest } from "@/api/client";
 import { sessionStorage } from "@/services/session";
 
-type Row = { _id: string; name: string; isCurrent?: boolean; status?: string; firstName?: string; lastName?: string; employeeId?: string };
+type Row = { _id: string; name: string; isCurrent?: boolean; status?: string; isActive?: boolean; firstName?: string; lastName?: string; employeeId?: string; userId?: { firstName?: string; lastName?: string; isActive?: boolean } };
 type Assignment = {
   _id: string;
   sessionId: { _id: string; name: string } | string;
@@ -44,7 +44,7 @@ export function FormMasterManagementScreen() {
         apiRequest<Row[]>("/teachers", { token }),
       ]);
       setSessions(sessionRows); setClasses(classRows);
-      setTeachers(teacherRows.filter((teacher) => teacher.status === "active"));
+      setTeachers(teacherRows.filter((teacher) => teacher.status === "active" && teacher.userId?.isActive !== false));
       const current = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
       if (!sessionId && current?._id) setSessionId(current._id);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load Form Master setup."); }
@@ -62,7 +62,7 @@ export function FormMasterManagementScreen() {
   useEffect(() => { void loadSetup(); }, [loadSetup]);
   useEffect(() => { if (!loading) void loadAssignments(); }, [loading, loadAssignments]);
 
-  const unassignedClasses = useMemo(() => classes.filter((item) => !assignments.some((assignment) => idOf(assignment.classId) === item._id)), [classes, assignments]);
+  const unassignedClasses = useMemo(() => classes.filter((item) => item.isActive !== false && !assignments.some((assignment) => idOf(assignment.classId) === item._id)), [classes, assignments]);
 
   async function saveAssignment() {
     if (!sessionId || !classId || !teacherId) { setError("Select an academic session, class and teacher."); return; }
@@ -117,7 +117,7 @@ export function FormMasterManagementScreen() {
             <View style={styles.choices}>{unassignedClasses.map((item) => <Pressable key={item._id} onPress={() => setClassId(item._id)}><Text style={[styles.choice, classId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
             {!unassignedClasses.length && <Text style={styles.meta}>All active classes already have a Form Master for this session.</Text>}
             <Text style={styles.label}>Teacher</Text>
-            <View style={styles.choices}>{teachers.map((item) => <Pressable key={item._id} onPress={() => { setTeacherId(item._id); setReassignId(""); }}><Text style={[styles.choice, teacherId === item._id && styles.choiceActive]}>{[item.firstName, item.lastName].filter(Boolean).join(" ") || item.employeeId || item.name}</Text></Pressable>)}</View>
+            <View style={styles.choices}>{teachers.map((item) => <Pressable key={item._id} onPress={() => { setTeacherId(item._id); setReassignId(""); }}><Text style={[styles.choice, teacherId === item._id && styles.choiceActive]}>{[item.userId?.firstName ?? item.firstName, item.userId?.lastName ?? item.lastName].filter(Boolean).join(" ") || item.employeeId || item.name}</Text></Pressable>)}</View>
             <Pressable disabled={saving || !unassignedClasses.length} onPress={() => void saveAssignment()} style={styles.submit}><Text style={styles.submitText}>{saving ? "Saving…" : "Assign Form Master"}</Text></Pressable>
           </View>
 
