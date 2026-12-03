@@ -30,7 +30,11 @@ async function refreshAccessToken(): Promise<string | null> {
 
   refreshInFlight = (async () => {
     const refreshToken = await sessionStorage.getRefreshToken();
-    if (!refreshToken) {\n      await sessionStorage.clear();\n      return null;\n    }\n    if (!API_BASE_URL) return null;
+    if (!refreshToken) {
+      await sessionStorage.clear();
+      return null;
+    }
+    if (!API_BASE_URL) return null;
 
     try {
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
