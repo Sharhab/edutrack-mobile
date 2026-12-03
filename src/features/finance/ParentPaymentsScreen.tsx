@@ -25,7 +25,7 @@ type Invoice = {
   createdAt?: string;
 };
 
-const PAYMENT_CALLBACK_URL = process.env.EXPO_PUBLIC_PAYSTACK_CALLBACK_URL || "https://edutrack.cloud";
+const PAYMENT_CALLBACK_URL = process.env.EXPO_PUBLIC_PAYSTACK_CALLBACK_URL || "edutrack://payment-return";
 
 export function ParentPaymentsScreen() {
   const { user } = useAuth();
