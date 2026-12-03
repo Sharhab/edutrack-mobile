@@ -1,9 +1,17 @@
 import { API_BASE_URL } from "./config";
+import { sessionStorage } from "@/services/session";
+import { getMobileDeviceHeaders } from "@/services/device";
 
 type ApiEnvelope<T> = {
   success?: boolean;
   message?: string;
   data?: T;
+};
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  token?: string | null;
 };
 
 export class ApiError extends Error {
@@ -15,31 +23,84 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: {
-    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-    body?: unknown;
-    token?: string | null;
-  } = {},
-): Promise<T> {
-  if (!API_BASE_URL) {
-    throw new ApiError("API URL is not configured. Set EXPO_PUBLIC_API_BASE_URL.", 0);
-  }
+let refreshInFlight: Promise<string | null> | null = null;
 
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const refreshToken = await sessionStorage.getRefreshToken();
+    if (!refreshToken || !API_BASE_URL) return null;
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          ...(await getMobileDeviceHeaders()),
+        },
+        body: JSON.stringify({ refreshToken }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as ApiEnvelope<{
+        token?: string;
+        refreshToken?: string;
+      }>;
+      const nextAccess = payload.data?.token;
+      const nextRefresh = payload.data?.refreshToken;
+
+      if (!response.ok || !nextAccess || !nextRefresh) {
+        await sessionStorage.clear();
+        return null;
+      }
+
+      await sessionStorage.saveSession(nextAccess, nextRefresh);
+      return nextAccess;
+    } catch {
+      // Keep credentials during temporary network loss. A later request can retry.
+      return null;
+    }
+  })();
+
+  try {
+    return await refreshInFlight;
+  } finally {
+    refreshInFlight = null;
+  }
+}
+
+async function send<T>(path: string, options: RequestOptions, token: string | null) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: options.method ?? "GET",
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
-      ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+      ...(await getMobileDeviceHeaders()),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
+  const payload = (await response.json().catch(() => ({}))) as ApiEnvelope<T>;
+  return { response, payload };
+}
 
-  const payload = (await response.json().catch(() => ({}))) as ApiEnvelope<T> & {
-    message?: string;
-  };
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (!API_BASE_URL) {
+    throw new ApiError("API URL is not configured. Set EXPO_PUBLIC_API_BASE_URL.", 0);
+  }
+
+  const initialToken = options.token ?? null;
+  let { response, payload } = await send<T>(path, options, initialToken);
+
+  const isAuthEndpoint = path === "/auth/refresh"
+    || path === "/auth/login"
+    || path === "/auth/student-login";
+  if (response.status === 401 && initialToken && !isAuthEndpoint) {
+    const nextToken = await refreshAccessToken();
+    if (nextToken) {
+      ({ response, payload } = await send<T>(path, options, nextToken));
+    }
+  }
 
   if (!response.ok || payload.success === false) {
     throw new ApiError(payload.message ?? `Request failed (${response.status})`, response.status);
