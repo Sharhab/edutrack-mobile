@@ -79,16 +79,21 @@ async function refreshAccessToken(): Promise<string | null> {
 }
 
 async function send<T>(path: string, options: RequestOptions, token: string | null) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: options.method ?? "GET",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(await getMobileDeviceHeaders()),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: options.method ?? "GET",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(await getMobileDeviceHeaders()),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    });
+  } catch {
+    throw new ApiError("Network unavailable. Connect to the internet and try again.", 0);
+  }
   const payload = (await response.json().catch(() => ({}))) as ApiEnvelope<T>;
   return { response, payload };
 }
