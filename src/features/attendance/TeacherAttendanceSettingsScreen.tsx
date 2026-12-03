@@ -103,20 +103,31 @@ export function TeacherAttendanceSettingsScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
+      const radius = Number(settings.geofenceRadiusMetres);
+      const grace = Number(settings.lateGraceMinutes);
+      if (!Number.isInteger(radius) || radius < 25 || radius > 1000) {
+        throw new Error("Geofence radius must be a whole number between 25 and 1,000 metres.");
+      }
+      if (!Number.isInteger(grace) || grace < 0 || grace > 180) {
+        throw new Error("Late grace period must be a whole number between 0 and 180 minutes.");
+      }
+      const body: Record<string, unknown> = {
+        geofenceRadiusMetres: radius,
+        reportingTime: settings.reportingTime,
+        closingTime: settings.closingTime,
+        lateGraceMinutes: grace,
+        clockInEnabled: settings.clockInEnabled,
+        clockOutRequired: settings.clockOutRequired,
+        timezone: settings.timezone,
+        workingDays: settings.workingDays,
+      };
+      if (typeof settings.location.latitude === "number" && typeof settings.location.longitude === "number") {
+        body.location = settings.location;
+      }
       const result = await apiRequest<Settings>("/settings/teacher-attendance", {
         method: "PUT",
         token,
-        body: {
-          location: settings.location,
-          geofenceRadiusMetres: Number(settings.geofenceRadiusMetres),
-          reportingTime: settings.reportingTime,
-          closingTime: settings.closingTime,
-          lateGraceMinutes: Number(settings.lateGraceMinutes),
-          clockInEnabled: settings.clockInEnabled,
-          clockOutRequired: settings.clockOutRequired,
-          timezone: settings.timezone,
-          workingDays: settings.workingDays,
-        },
+        body,
       });
       setSettings({ ...defaults, ...result, location: { ...defaults.location, ...result.location } });
       setMessage("Teacher attendance settings saved.");
