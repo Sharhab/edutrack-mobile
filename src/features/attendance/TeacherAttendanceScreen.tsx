@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import * as Network from "expo-network";
 import {
   ActivityIndicator,
   Pressable,
@@ -145,6 +146,44 @@ export function TeacherAttendanceScreen() {
       setSyncing(false);
     }
   }
+
+  useEffect(() => {
+    let active = true;
+    let inFlight = false;
+
+    const syncWhenOnline = async () => {
+      if (inFlight || !active || !user?.id) return;
+      inFlight = true;
+      try {
+        const token = await sessionStorage.getToken();
+        if (!token) return;
+        const summary = await syncPendingAttendanceOperations(token, partition);
+        if (active && summary.synced > 0) {
+          setMessage(`Connection restored. ${summary.synced} saved attendance draft(s) synchronized.`);
+        }
+        if (active && summary.conflicts > 0) {
+          setError(`${summary.conflicts} attendance draft(s) need review because the server reported a conflict.`);
+        }
+      } catch {
+        // Keep the outbox intact. Manual sync remains available in the screen.
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void Network.getNetworkStateAsync().then((state) => {
+      if (state.isConnected && state.isInternetReachable !== false) void syncWhenOnline();
+    }).catch(() => undefined);
+
+    const subscription = Network.addNetworkStateListener((state) => {
+      if (state.isConnected && state.isInternetReachable !== false) void syncWhenOnline();
+    });
+
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [user?.id, partition]);
 
   async function submitRegister() {
     if (!classId || !sessionId || !termId || !students.length) {
