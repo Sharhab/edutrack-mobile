@@ -10,6 +10,7 @@ import {
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
+import { useRouter } from "expo-router";
 
 type ExamItem = {
   _id: string;
@@ -27,6 +28,7 @@ type ExamItem = {
 
 export function AdminExamsScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [exams, setExams] = useState<ExamItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
@@ -88,6 +90,9 @@ export function AdminExamsScreen() {
           <Text style={styles.meta}>{exam.sessionId?.name || "Session"} · {exam.termId?.name || "Term"}</Text>
           <Text style={styles.meta}>{exam.durationMinutes} minutes · {new Date(exam.startsAt).toLocaleString()}</Text>
           <View style={styles.actions}>
+            <Pressable onPress={() => router.push(`/(admin)/exams/${exam._id}/results` as never)} style={styles.resultsAction}>
+              <Text style={styles.resultsText}>View attempts and results</Text>
+            </Pressable>
             {exam.status === "draft" && (
               <Pressable disabled={busyId === exam._id} onPress={() => void changeStatus(exam, "publish")} style={styles.primaryAction}>
                 <Text style={styles.primaryText}>{busyId === exam._id ? "Updating…" : "Publish"}</Text>
@@ -103,7 +108,7 @@ export function AdminExamsScreen() {
       )) : (
         <View style={styles.empty}>
           <Text style={styles.examTitle}>No examinations created</Text>
-          <Text style={styles.subtitle}>Create examinations in the EduTrack web dashboard for now. Mobile exam creation will be added with academic assessment configuration.</Text>
+          <Text style={styles.subtitle}>Create a CBT examination from the Create exam shortcut on your dashboard.</Text>
         </View>
       )}
       <Pressable onPress={() => void load()} style={styles.refresh}><Text style={styles.refreshText}>Refresh examinations</Text></Pressable>
@@ -126,6 +131,8 @@ const styles = StyleSheet.create({
   draft: { color: "#92400E", backgroundColor: "#FEF3C7" },
   meta: { color: "#64748B", fontSize: 11, marginTop: 8 },
   actions: { flexDirection: "row", marginTop: 14 },
+  resultsAction: { backgroundColor: "#E4F4FA", paddingHorizontal: 12, paddingVertical: 10, borderRadius: 9, marginRight: 8 },
+  resultsText: { color: "#075985", fontSize: 10, fontWeight: "900" },
   primaryAction: { backgroundColor: "#0B6E99", paddingHorizontal: 15, paddingVertical: 10, borderRadius: 9 },
   primaryText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   secondaryAction: { borderWidth: 1, borderColor: "#B45309", paddingHorizontal: 15, paddingVertical: 10, borderRadius: 9 },
