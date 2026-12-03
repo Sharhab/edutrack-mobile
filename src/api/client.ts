@@ -122,3 +122,37 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   return (payload.data ?? payload) as T;
 }
+
+export async function apiUpload<T>(
+  path: string,
+  body: FormData,
+  token: string,
+): Promise<T> {
+  if (!API_BASE_URL) {
+    throw new ApiError("API URL is not configured. Set EXPO_PUBLIC_API_BASE_URL.", 0);
+  }
+
+  const sendUpload = async (accessToken: string) => {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...(await getMobileDeviceHeaders()),
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body,
+    });
+    const payload = (await response.json().catch(() => ({}))) as ApiEnvelope<T>;
+    return { response, payload };
+  };
+
+  let { response, payload } = await sendUpload(token);
+  if (response.status === 401) {
+    const nextToken = await refreshAccessToken();
+    if (nextToken) ({ response, payload } = await sendUpload(nextToken));
+  }
+  if (!response.ok || payload.success === false) {
+    throw new ApiError(payload.message ?? `Upload failed (${response.status})`, response.status);
+  }
+  return (payload.data ?? payload) as T;
+}
