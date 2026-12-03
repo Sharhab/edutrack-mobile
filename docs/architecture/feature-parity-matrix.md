@@ -10,7 +10,7 @@ The mobile app is designed to carry the operational workflows of the existing Ed
 | Student | Admission-number/password login, mandatory temporary-password change, timetable, attendance, results, term and cumulative report cards, CBT exams and account security |
 | Parent | Linked children, attendance/results/report cards, fee invoices, Paystack checkout and payment return, receipt PDF sharing, password reset and account security |
 
-## Cross-cutting capabilities
+## Public school registration\n\n- New-school registration, school portal slug, administrator account, optional school logo and brand color.\n- 7-day free-trial activation or paid plan checkout with Paystack.\n- Deep-link payment return and server-side transaction verification.\n\n## Cross-cutting capabilities
 
 - Android and iOS support using Expo + React Native.
 - SecureStore access/refresh tokens and device-session revocation.
@@ -28,7 +28,7 @@ The mobile screens are implemented against the API contracts in backend draft PR
 
 ## Known scope boundaries
 
-- Public marketing pages and new-school onboarding remain web-first; the native app is focused on authenticated school operations.
+- Public marketing and SEO pages remain web-first; school registration and subscription onboarding are available in the native app.
 - A full events/holiday calendar requires an API beyond the current academic session/term date model.
 - Mobile CSV currently accepts pasted CSV text with preview; direct file selection can be added separately.
 - Paystack custom-scheme return behavior must be verified on physical devices.
