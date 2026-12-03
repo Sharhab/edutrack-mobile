@@ -53,8 +53,13 @@ async function refreshAccessToken(): Promise<string | null> {
       const nextAccess = payload.data?.token;
       const nextRefresh = payload.data?.refreshToken;
 
-      if (!response.ok || !nextAccess || !nextRefresh) {
+      if (response.status === 401 || response.status === 403) {
         await sessionStorage.clear();
+        return null;
+      }
+      if (!response.ok || !nextAccess || !nextRefresh) {
+        // Treat server errors or malformed responses as temporary failures.
+        // Do not discard a potentially valid refresh token.
         return null;
       }
 
