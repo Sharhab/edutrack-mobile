@@ -53,7 +53,7 @@ These items need additional API support or product decisions before they can be 
 
 1. **CBT draft editing and manual score adjustment:** mobile UI is implemented and depends on backend PRs #10 and #12 being reviewed, merged and deployed.
 2. **Academic calendar events/holidays:** the API currently exposes academic session and term dates, not a full event calendar.
-3. **Parent password reset:** the current API exposes student and teacher reset endpoints; parent reset requires a backend endpoint.
+3. **Parent password reset:** mobile workflow is implemented and depends on backend PR #11 being reviewed, merged and deployed. The same PR enforces first-login password changes for temporary student, teacher and parent credentials.
 4. **File-based CSV selection:** mobile currently supports paste-from-spreadsheet CSV with preview and bulk-upsert; a native file picker can be added if required.
 5. **Accessibility and localization review:** screen-reader labels, font scaling, Hausa/English localization and RTL layout require a dedicated pass.
 6. **Payment callback verification:** the app route is implemented, but the custom-scheme redirect must be verified with Paystack on physical Android and iOS devices.
