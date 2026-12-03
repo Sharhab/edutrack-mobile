@@ -151,7 +151,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
               </Pressable>
             </>
           )}
-          {role === "parent" && (
+          {(role === "parent" || role === "student") && (
             <Pressable onPress={() => router.push("./timetable" as never)} style={styles.notificationButton}>
               <Text style={styles.notificationText}>Timetable</Text>
             </Pressable>
