@@ -3,6 +3,8 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
+  Pressable,
+  TextInput,
   StyleSheet,
   Text,
   View,
@@ -192,6 +194,9 @@ export function SuperAdminSubscriptionsScreen() {
           {!!(item.nextBillingDate || item.currentPeriodEnd) && (
             <Text style={styles.date}>Next renewal: {new Date(String(item.nextBillingDate ?? item.currentPeriodEnd)).toLocaleDateString()}</Text>
           )}
+          <Pressable onPress={() => beginEdit(item)} style={styles.editButton}>
+            <Text style={styles.editText}>Edit subscription</Text>
+          </Pressable>
         </View>
       ))}
       {!loading && !subscriptions.length && !error && <View style={styles.card}><Text style={styles.school}>No subscriptions found.</Text></View>}
