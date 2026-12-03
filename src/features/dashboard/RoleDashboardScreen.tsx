@@ -141,6 +141,11 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Text style={styles.eyebrow}>{humanize(role)}</Text>
         </View>
         <View style={styles.topActions}>
+          {role === "school_admin" && (
+            <Pressable onPress={() => router.push("./exams" as never)} style={styles.notificationButton}>
+              <Text style={styles.notificationText}>CBT exams</Text>
+            </Pressable>
+          )}
           {role === "teacher" && (
             <>
               <Pressable onPress={() => router.push("./attendance" as never)} style={styles.notificationButton}>
