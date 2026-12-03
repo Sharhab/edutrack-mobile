@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 const ACCESS_TOKEN_KEY = "edutrack.access-token";
 const REFRESH_TOKEN_KEY = "edutrack.refresh-token";
 const USER_SNAPSHOT_KEY = "edutrack.user-snapshot";
+const PENDING_PAYMENT_KEY = "edutrack.pending-payment";
 const invalidationListeners = new Set<() => void>();
 
 export function subscribeToSessionInvalidation(listener: () => void) {
@@ -20,6 +21,14 @@ export const sessionStorage = {
   },
   saveUserSnapshot: (user: unknown) =>
     SecureStore.setItemAsync(USER_SNAPSHOT_KEY, JSON.stringify(user)),
+  getPendingPayment: async (): Promise<{ reference: string; invoiceId: string } | null> => {
+    const value = await SecureStore.getItemAsync(PENDING_PAYMENT_KEY);
+    if (!value) return null;
+    try { return JSON.parse(value) as { reference: string; invoiceId: string }; } catch { return null; }
+  },
+  savePendingPayment: (reference: string, invoiceId: string) =>
+    SecureStore.setItemAsync(PENDING_PAYMENT_KEY, JSON.stringify({ reference, invoiceId })),
+  clearPendingPayment: () => SecureStore.deleteItemAsync(PENDING_PAYMENT_KEY),
   saveSession: async (accessToken: string, refreshToken: string) => {
     await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken);
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
@@ -30,6 +39,7 @@ export const sessionStorage = {
       SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
       SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
       SecureStore.deleteItemAsync(USER_SNAPSHOT_KEY),
+      SecureStore.deleteItemAsync(PENDING_PAYMENT_KEY),
     ]);
     invalidationListeners.forEach((listener) => listener());
   },
