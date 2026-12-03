@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import * as Network from "expo-network";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +12,7 @@ import {
 import { ApiError, apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
-import { offlineRepository } from "@/database/offlineRepository";
+import { offlineRepository, type OutboxItem } from "@/database/offlineRepository";
 import { syncPendingAttendanceOperations } from "@/services/offlineSync";
 
 type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
@@ -45,6 +46,7 @@ export function TeacherAttendanceScreen() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [offline, setOffline] = useState(false);
+  const [syncItems, setSyncItems] = useState<OutboxItem[]>([]);
 
   const partition = useMemo(() => ({
     accountId: user?.id ?? "",
@@ -87,7 +89,7 @@ export function TeacherAttendanceScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, partition]);
+  }, [user?.id, partition, loadSyncItems]);
 
   useEffect(() => { void loadContext(); }, [loadContext]);
 
@@ -121,6 +123,35 @@ export function TeacherAttendanceScreen() {
     }
   }, [sessionId, user?.id, partition]);
 
+  const loadSyncItems = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const items = await offlineRepository.listPendingOperations(partition);
+      setSyncItems(items);
+    } catch {
+      // Offline queue inspection must not block attendance entry.
+    }
+  }, [user?.id, partition]);
+
+  useEffect(() => { void loadSyncItems(); }, [loadSyncItems]);
+
+  function discardDraft(item: OutboxItem) {
+    Alert.alert(
+      "Discard local attendance draft?",
+      "This permanently removes the unsynchronized draft from this device. It will not change attendance on the school server.",
+      [
+        { text: "Keep draft", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: () => { void (async () => {
+          const discarded = await offlineRepository.discardOperation(partition, item.operationId);
+          if (discarded) {
+            setMessage("Local draft discarded.");
+            await loadSyncItems();
+          }
+        })(); } },
+      ],
+    );
+  }
+
   function cycleStatus(studentId: string) {
     const sequence: AttendanceStatus[] = ["present", "absent", "late"];
     setStatuses((current) => {
@@ -137,6 +168,7 @@ export function TeacherAttendanceScreen() {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       const summary = await syncPendingAttendanceOperations(token, partition);
+      await loadSyncItems();
       setMessage(
         `Sync finished: ${summary.synced} submitted, ${summary.failed} failed, ${summary.conflicts} need review.`
       );
@@ -218,6 +250,7 @@ export function TeacherAttendanceScreen() {
           );
           setMessage(`No connection. Attendance saved as an offline draft (${operationId}). It has not been submitted to the school yet.`);
           setOffline(true);
+          await loadSyncItems();
         } catch (queueError) {
           setError(queueError instanceof Error ? queueError.message : "Unable to save offline draft.");
         }
@@ -240,8 +273,16 @@ export function TeacherAttendanceScreen() {
       <Text style={styles.subtitle}>Select your class and mark each learner present, absent or late.</Text>
       {offline && <Text style={styles.offline}>Offline · saved data may be out of date</Text>}
       <Pressable disabled={syncing} onPress={() => void syncDrafts()} style={[styles.syncButton, syncing && styles.submitDisabled]}>
-        <Text style={styles.syncText}>{syncing ? "Synchronizing…" : "Sync saved attendance drafts"}</Text>
+        <Text style={styles.syncText}>{syncing ? "Synchronizing…" : `Sync saved attendance drafts (${syncItems.length})`}</Text>
       </Pressable>
+      {syncItems.filter((item) => item.status === "conflict" || item.status === "failed").map((item) => (
+        <View key={item.operationId} style={styles.syncIssue}>
+          <Text style={styles.syncIssueTitle}>Attendance draft · {item.status}</Text>
+          <Text style={styles.syncIssueMessage}>{item.lastError || "This draft needs attention before it can be synchronized."}</Text>
+          {item.status === "conflict" && <Text style={styles.syncIssueHint}>Review the original class register and the server record before deciding whether to discard this local copy.</Text>}
+          <Pressable onPress={() => discardDraft(item)} style={styles.discardButton}><Text style={styles.discardText}>Discard local draft</Text></Pressable>
+        </View>
+      ))}
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
