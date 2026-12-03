@@ -11,6 +11,7 @@ import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
+import { shareCumulativeReportCardPdf, shareTermReportCardPdf } from "@/services/reportCardPdf";
 
 type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
 type Child = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string };
@@ -88,6 +89,7 @@ export function ReportCardScreen({ role }: Props) {
   const [viewMode, setViewMode] = useState<"term" | "annual">("term");
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
 
   const partition = useMemo(() => ({
@@ -203,6 +205,22 @@ export function ReportCardScreen({ role }: Props) {
   const selectedChild = children.find((child) => child._id === studentId);
   const comments = report?.comments ?? {};
 
+  async function exportPdf() {
+    setExporting(true);
+    setError("");
+    try {
+      if (viewMode === "annual" && cumulativeReport) {
+        await shareCumulativeReportCardPdf(cumulativeReport);
+      } else if (viewMode === "term" && report) {
+        await shareTermReportCardPdf(report);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to export report card.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
@@ -224,6 +242,13 @@ export function ReportCardScreen({ role }: Props) {
         <Pressable onPress={() => setViewMode("term")}><Text style={[styles.modeChoice, viewMode === "term" && styles.modeChoiceActive]}>Term report</Text></Pressable>
         <Pressable onPress={() => setViewMode("annual")}><Text style={[styles.modeChoice, viewMode === "annual" && styles.modeChoiceActive]}>Annual report</Text></Pressable>
       </View>
+      <Pressable
+        disabled={exporting || (viewMode === "term" ? !report : !cumulativeReport)}
+        onPress={() => void exportPdf()}
+        style={[styles.exportButton, (exporting || (viewMode === "term" ? !report : !cumulativeReport)) && styles.exportDisabled]}
+      >
+        <Text style={styles.exportText}>{exporting ? "Preparing PDF…" : "Export / share PDF"}</Text>
+      </Pressable>
       <Text style={styles.label}>Session</Text>
       <View style={styles.choices}>
         {sessions.map((item) => (
@@ -383,6 +408,9 @@ const styles = StyleSheet.create({
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8, fontSize: 10, fontWeight: "700" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   modeChoices: { flexDirection: "row", gap: 8, marginTop: 18 },
+  exportButton: { alignSelf: "flex-start", backgroundColor: "#0B6E99", borderRadius: 9, paddingHorizontal: 14, paddingVertical: 10, marginTop: 12 },
+  exportText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  exportDisabled: { opacity: 0.45 },
   modeChoice: { color: "#64748B", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 13, paddingVertical: 9, fontSize: 11, fontWeight: "800" },
   modeChoiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   subjectCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 13, marginBottom: 8 },
