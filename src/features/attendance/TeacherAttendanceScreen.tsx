@@ -89,7 +89,7 @@ export function TeacherAttendanceScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, partition, loadSyncItems]);
+  }, [user?.id, partition]);
 
   useEffect(() => { void loadContext(); }, [loadContext]);
 
