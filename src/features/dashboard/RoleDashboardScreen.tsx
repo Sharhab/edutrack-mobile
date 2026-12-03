@@ -148,7 +148,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "School profile", href: "./school-profile" },
       { label: "Results", href: "./results" },
       { label: "Trait assessments", href: "./trait-assessments" },
-      { label: "Form Master portal", href: "./form-master" },
       { label: "Form Master assignments", href: "./form-master-assignments" },
       { label: "Grading scale", href: "./grading-scale" },
       { label: "School profile & branding", href: "./settings" },
@@ -162,6 +161,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Timetable", href: "./timetable" },
       { label: "Enter results", href: "./results" },
       { label: "Trait assessments", href: "./trait-assessments" },
+      { label: "Form Master portal", href: "./form-master" },
     );
   } else if (role === "student") {
     shortcuts.push(
