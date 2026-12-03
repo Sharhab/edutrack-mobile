@@ -167,7 +167,7 @@ export const offlineRepository = {
     }>(
       `SELECT * FROM sync_outbox
        WHERE account_id = ? AND school_id = ?
-       AND status IN ('pending', 'failed', 'conflict')
+       AND status IN ('pending', 'failed', 'syncing', 'conflict')
        ORDER BY created_at ASC`,
       accountId,
       schoolId,
@@ -208,7 +208,7 @@ export const offlineRepository = {
   async markOperationFailed(operationId: string, message: string) {
     const database = await getDatabase();
     await database.runAsync(
-      `UPDATE sync_outbox SET status = 'failed', attempts = attempts + 1,
+      `UPDATE sync_outbox SET status = 'failed',
        last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE operation_id = ?`,
       message.slice(0, 1000),
       operationId,
@@ -218,7 +218,7 @@ export const offlineRepository = {
   async markOperationConflict(operationId: string, message: string) {
     const database = await getDatabase();
     await database.runAsync(
-      `UPDATE sync_outbox SET status = 'conflict', attempts = attempts + 1,
+      `UPDATE sync_outbox SET status = 'conflict',
        last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE operation_id = ?`,
       message.slice(0, 1000),
       operationId,
