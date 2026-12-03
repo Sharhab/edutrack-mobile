@@ -143,7 +143,23 @@ export function StudentCsvImportScreen() {
   const validRows = useMemo(() => rows.filter((row) => row.issues.length === 0), [rows]);
   const invalidCount = rows.length - validRows.length;
   const updateStudent = (index: number, patch: Partial<StudentImportRow>) => {
-    setRows((current) => current.map((item, i) => i === index ? { ...item, student: { ...item.student, ...patch } } : item));
+    setRows((current) => {
+      const changed = current.map((item, i) => i === index ? { ...item, student: { ...item.student, ...patch } } : item);
+      const admissions = new Set<string>();
+      return changed.map((item) => {
+        const student = item.student;
+        const issues: string[] = [];
+        if (!student.admissionNumber.trim()) issues.push("Admission number is required");
+        if (student.firstName.trim().length < 2) issues.push("First name is required");
+        if (student.lastName.trim().length < 2) issues.push("Last name is required");
+        if (!student.classId) issues.push("Select a valid school class");
+        if (student.dateOfBirth && !normalizeDate(student.dateOfBirth)) issues.push("Date of birth is invalid; use YYYY-MM-DD or DD/MM/YYYY");
+        const key = student.admissionNumber.trim().toLowerCase();
+        if (key && admissions.has(key)) issues.push("Duplicate admission number in this import");
+        if (key) admissions.add(key);
+        return { ...item, issues };
+      });
+    });
   };
   const validate = () => {
     setError(""); setMessage("");
