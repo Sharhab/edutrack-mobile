@@ -140,7 +140,7 @@ export function SchoolSettingsScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>School profile & branding</Text>
-      <Text style={styles.subtitle}>Update the school's identity, academic context and color palette used across the app.</Text>
+      <Text style={styles.subtitle}>Update the school&apos;s identity, academic context and color palette used across the app.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : (
@@ -174,7 +174,7 @@ export function SchoolSettingsScreen() {
                 </View>
               </View>
             ))}
-            <Text style={styles.helper}>Use HEX colors such as #0B6E99. Leave optional colors empty to use the app's defaults.</Text>
+            <Text style={styles.helper}>Use HEX colors such as #0B6E99. Leave optional colors empty to use the app&apos;s defaults.</Text>
           </View>
           <View style={styles.panel}>
             <Text style={styles.sectionTitle}>School assets</Text>
