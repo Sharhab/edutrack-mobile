@@ -112,7 +112,7 @@ export function TeacherStaffAttendanceScreen() {
       {!!message && <Text style={styles.success}>{message}</Text>}
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Today's attendance</Text>
+        <Text style={styles.cardTitle}>Today&apos;s attendance</Text>
         {loading ? <ActivityIndicator color="#0B6E99" style={{ marginVertical: 20 }} /> : record ? (
           <>
             <Text style={styles.status}>{record.status.replace("_", " ")}</Text>
@@ -132,7 +132,7 @@ export function TeacherStaffAttendanceScreen() {
       <Pressable disabled={busy || loading || !hasClockedIn || hasClockedOut} onPress={() => void clock("clock-out")} style={[styles.clockOut, (busy || loading || !hasClockedIn || hasClockedOut) && styles.disabled]}>
         <Text style={styles.clockOutText}>{hasClockedOut ? "Clock-out recorded" : "Clock out with GPS"}</Text>
       </Pressable>
-      <Text style={styles.notice}>Your coordinates are sent securely to EduTrack so the server can validate the school's geofence. GPS attendance is never saved to the offline queue.</Text>
+      <Text style={styles.notice}>Your coordinates are sent securely to EduTrack so the server can validate the school&apos;s geofence. GPS attendance is never saved to the offline queue.</Text>
       <Pressable onPress={() => void load()} style={styles.refresh}><Text style={styles.refreshText}>Refresh attendance</Text></Pressable>
     </ScrollView>
   );
