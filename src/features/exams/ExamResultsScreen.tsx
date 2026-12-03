@@ -17,6 +17,7 @@ type ExamResults = {
     score: number | null;
     totalMarks: number;
     percentage: number | null;
+    isManuallyAdjusted?: boolean;
     startedAt?: string;
     submittedAt?: string;
   }>;
@@ -92,6 +93,7 @@ export function ExamResultsScreen() {
               <Text style={styles.student}>{item.studentName}</Text>
               <Text style={styles.meta}>{item.admissionNumber} · {item.status.replace("_", " ")}</Text>
               <Text style={styles.score}>{item.score === null ? "—" : item.score} / {item.totalMarks} {item.percentage !== null ? `· ${item.percentage}%` : ""}</Text>
+              {item.isManuallyAdjusted && <Text style={styles.adjusted}>Manually adjusted</Text>}
               {!!item.submittedAt && <Text style={styles.meta}>Submitted {new Date(item.submittedAt).toLocaleString()}</Text>}
               {item.status === "submitted" && (
                 <Pressable onPress={() => router.push(`/(admin)/exams/${id}/attempts/${item.attemptId}` as never)} style={styles.reviewButton}>
@@ -126,6 +128,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 12, padding: 14, marginTop: 10 },
   student: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
   meta: { color: "#94A3B8", fontSize: 10, marginTop: 5 },
+  adjusted: { color: "#166534", fontSize: 9, fontWeight: "900", marginTop: 4 },
   score: { color: "#0B6E99", fontSize: 15, fontWeight: "900", marginTop: 9 },
   reviewButton: { alignSelf: "flex-start", backgroundColor: "#E4F4FA", borderRadius: 8, paddingHorizontal: 11, paddingVertical: 8, marginTop: 12 },
   reviewText: { color: "#075985", fontSize: 10, fontWeight: "900" },
