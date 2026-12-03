@@ -17,6 +17,7 @@ type CreatedTeacher = {
   firstName?: string;
   lastName?: string;
   employeeId?: string;
+  userId?: { firstName?: string; lastName?: string };
   loginCredentials?: { employeeId?: string; email?: string; temporaryPassword?: string };
 };
 
@@ -104,7 +105,7 @@ export function TeacherEnrollmentScreen() {
       {created && (
         <View style={styles.successCard}>
           <Text style={styles.successTitle}>Teacher created successfully</Text>
-          <Text style={styles.successText}>{created.firstName} {created.lastName}</Text>
+          <Text style={styles.successText}>{created.firstName || created.userId?.firstName} {created.lastName || created.userId?.lastName}</Text>
           {created.loginCredentials && (
             <>
               <Text style={styles.credentialLabel}>Login credentials — show once</Text>
