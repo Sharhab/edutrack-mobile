@@ -19,10 +19,11 @@ function RootNavigator() {
 
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      if (!user) return;
       const notificationId = response.notification.request.identifier;
       if (handledResponse.current === notificationId) return;
       handledResponse.current = notificationId;
-      if (user) router.push(notificationRoutes[user.role] as never);
+      router.push(notificationRoutes[user.role] as never);
     });
 
     return () => subscription.remove();
