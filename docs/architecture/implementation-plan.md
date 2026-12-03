@@ -47,17 +47,16 @@ This plan covers the native Android and iOS app for all five EduTrack roles. The
 - Android/iOS identifiers, app scheme and runtime permission declarations.
 - Store readiness checklist in docs/release/store-readiness.md.
 
-## Remaining implementation gaps
+## Optional enhancements and backend dependencies
 
-These items need additional API support or product decisions before they can be considered complete:
+These are not blockers to the core web-feature parity, but should be considered before or after the first public release:
 
-1. **CBT draft editing and manual score adjustment:** mobile UI is implemented and depends on backend PRs #10 and #12 being reviewed, merged and deployed.
-2. **Academic calendar events/holidays:** the API currently exposes academic session and term dates, not a full event calendar.
-3. **Parent password reset:** mobile workflow is implemented and depends on backend PR #11 being reviewed, merged and deployed. The same PR enforces first-login password changes for temporary student, teacher and parent credentials.
-4. **File-based CSV selection:** mobile currently supports paste-from-spreadsheet CSV with preview and bulk-upsert; a native file picker can be added if required.
-5. **Accessibility and localization review:** screen-reader labels, font scaling, Hausa/English localization and RTL layout require a dedicated pass.
-6. **Payment callback verification:** the app route is implemented, but the custom-scheme redirect must be verified with Paystack on physical Android and iOS devices.
-7. **Receipt reconciliation:** PDF receipt sharing is implemented from server-confirmed receipt data; reconciliation and refund workflows still need full API parity review.
+1. **Academic calendar events and holidays:** current mobile support covers session and term date administration, matching the API currently available. A full event calendar requires a new backend model and endpoints.
+2. **File-based CSV selection:** mobile currently supports paste-from-spreadsheet CSV with preview and bulk-upsert. A native file picker can be added if users need direct file selection.
+3. **Accessibility and localization polish:** complete screen-reader labels, dynamic font scaling, Hausa/English localization and RTL layout in a dedicated pass.
+4. **Paystack callback verification:** the app route and custom scheme are implemented, but the redirect must be verified with Paystack on physical Android and iOS devices.
+5. **Receipt reconciliation/refunds:** receipt PDF sharing uses server-confirmed receipt data. Reconciliation and refund workflows require API support and product requirements.
+6. **Backend dependencies:** CBT draft editing, audited score adjustment, mobile sessions, offline sync, report cards, push notifications, academic context and parent password reset are implemented in the mobile client and depend on backend PRs #4–#12 being reviewed, merged and deployed.
 
 ## Mandatory validation before release
 
