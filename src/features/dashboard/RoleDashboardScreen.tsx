@@ -195,8 +195,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Pressable onPress={() => router.push("./notifications" as never)} style={styles.notificationButton}>
             <Text style={styles.notificationText}>Alerts</Text>
           </Pressable>
-          <Pressable onPress={() => router.push("./account" as never)} style={styles.notificationButton}>
-            <Text style={styles.notificationText}>Account</Text>
+          <Pressable onPress={() => router.push("/account-security" as never)} style={styles.notificationButton}>
+            <Text style={styles.notificationText}>Security</Text>
           </Pressable>
           <Pressable onPress={() => void signOut()} style={styles.signOut}>
             <Text style={styles.signOutText}>Sign out</Text>
