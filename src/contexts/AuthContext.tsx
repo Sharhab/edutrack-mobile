@@ -35,7 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const currentUser = await getCurrentUser(token);
         if (active) setUser(currentUser);
       } catch {
-        await sessionStorage.clear();
+        // Keep the refresh token on network errors; definitive refresh rejection
+        // is handled by the API client and clears both credentials.
       } finally {
         if (active) setIsLoading(false);
       }
@@ -47,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (input: LoginInput) => {
     const session: AuthSession = await performLogin(input);
-    await sessionStorage.saveToken(session.token);
+    await sessionStorage.saveSession(session.token, session.refreshToken);
     setUser(session.user);
   }, []);
 
