@@ -163,7 +163,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Report card", href: "./report-card" },
     );
   } else if (role === "super_admin") {
-    shortcuts.push({ label: "Schools", href: "./schools" }, { label: "Subscriptions", href: "./subscriptions" });
+    shortcuts.push({ label: "Schools", href: "./schools" }, { label: "Subscriptions", href: "./subscriptions" }, { label: "Payments", href: "./payments" });
   }
 
   return (
