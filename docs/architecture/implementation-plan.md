@@ -33,7 +33,9 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Client sync worker with retry, conflict and completion states.
    - [x] Manual teacher-triggered synchronization of saved attendance registers.
    - [ ] Backend idempotent mobile-sync PR #7 reviewed, merged and deployed.
-   - [ ] Background connectivity-triggered synchronization and conflict-resolution UI.
+   - [x] Connectivity-triggered attendance draft synchronization while the app is active.
+   - [x] Conflict/failed draft review and account-scoped local discard action.
+   - [ ] Backend idempotent mobile-sync PR #7 reviewed, merged and deployed.
    - [x] Clear account cache and credentials on logout/account switch.
 
 4. **Attendance and device capabilities**
@@ -51,7 +53,8 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] School admin result generation, publishing and locking controls.
    - [x] Student and parent term report-card viewing.
    - [x] Cumulative annual report viewing and A4 PDF export/share.
-   - [ ] School-defined grading scales and trait assessments.
+   - [x] School-defined grading-scale administration.
+   - [ ] Trait-assessment administration.
    - [x] Class and subject management, academic session/term setup and school grading-scale configuration.
    - [ ] Full attendance trait/skill assessment and school calendar management.
 
@@ -62,17 +65,18 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] School admin fee-plan creation, class assignment, invoice generation and manual payment recording.
    - [x] Super-admin subscription creation/editing and manual payment records.
    - [ ] Validate Paystack payment return/deep-link behavior and online school fee collection.
-   - [ ] School fee plan, invoice, receipt and payment management.
-   - [ ] Super admin subscription and tenant billing workflows.
+   - [x] Fee plan creation, class assignment, invoice listing and manual payment recording.
+   - [ ] Receipt download/print and reconciliation validation.
+   - [x] Super-admin subscription create/edit, manual payment records and tenant access/plan controls.
    - [ ] Payment callback/deep-link contract.
    - Payment processing remains online and is never placed in the offline outbox.
 
 7. **Students, staff and school administration**
-   - [x] Read-only school directory for students, teachers and classes.
-   - [ ] Student enrollment/editing and CSV import.
-   - [ ] Student login credential generation, reset and credential delivery.
-   - [ ] Teacher and parent creation/editing and assignment workflows.
-   - [ ] Academic calendar, school profile, settings and announcements management.
+   - [x] School directory for students, teachers, parents and classes, with edit/delete actions.
+   - [x] Student enrollment/editing and mobile CSV paste, preview and bulk import.
+   - [x] Student account generation, password reset, printable/shareable login slips and teacher password reset.
+   - [x] Teacher and parent creation/editing, class assignment and parent-to-student linking.
+   - [x] Academic periods, school profile and branding, logo/signature/stamp upload and school announcements management.
    - [ ] Sensitive operations require server-side authorization and audit logging.
 
 8. **CBT, communications and release**
