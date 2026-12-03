@@ -44,6 +44,31 @@ type ReportCard = {
   comments?: Record<string, unknown>;
 };
 
+type CumulativeReport = {
+  student: ReportCard["student"];
+  session: { name: string };
+  terms: Array<{ _id: string; name: string; order?: number }>;
+  subjects: Array<{
+    subjectName: string;
+    subjectCode?: string;
+    terms: Record<string, { score: number | null; grade?: string; remark?: string; hasResult?: boolean }>;
+    average: number | null;
+    cumulativeGrade?: string;
+    cumulativeRemark?: string;
+  }>;
+  termSummaries: Array<{ termName: string; averageScore: number | null; grade?: string; remark?: string }>;
+  summary: {
+    averageScore: number | null;
+    grade?: string;
+    remark?: string;
+    position?: number | null;
+    positionLabel?: string;
+    classSize?: number;
+    subjectsCount?: number;
+  };
+  attendance?: { total?: number; present?: number; absent?: number; late?: number; percentage?: number };
+};
+
 type Props = { role: "student" | "parent" };
 
 function score(value: number | null | undefined) {
@@ -59,6 +84,8 @@ export function ReportCardScreen({ role }: Props) {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
   const [report, setReport] = useState<ReportCard | null>(null);
+  const [cumulativeReport, setCumulativeReport] = useState<CumulativeReport | null>(null);
+  const [viewMode, setViewMode] = useState<"term" | "annual">("term");
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
@@ -116,40 +143,59 @@ export function ReportCardScreen({ role }: Props) {
   }, [role, user?.id, user?.studentId]);
 
   const loadReport = useCallback(async () => {
-    if (!studentId || !sessionId || !termId || !user?.id) return;
+    if (!studentId || !sessionId || (viewMode === "term" && !termId) || !user?.id) return;
     setError("");
+    setReport(null);
+    setCumulativeReport(null);
+    const cacheKey = viewMode === "term"
+      ? `term:${studentId}:${sessionId}:${termId}`
+      : `annual:${studentId}:${sessionId}`;
+
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<{ reportCard: ReportCard }>(
-        `/report-cards/student/${encodeURIComponent(studentId)}?sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`,
-        { token },
-      );
-      setReport(result.reportCard);
-      setOffline(false);
-      await offlineRepository.putCache(
-        partition,
-        "report-card",
-        `${studentId}:${sessionId}:${termId}`,
-        result.reportCard,
-        30 * 60 * 1000,
-      );
-    } catch (caught) {
-      const cached = await offlineRepository.getCache<ReportCard>(
-        partition,
-        "report-card",
-        `${studentId}:${sessionId}:${termId}`,
-        { allowStale: true },
-      ).catch(() => null);
-      if (cached) {
-        setReport(cached.value);
-        setOffline(true);
+
+      if (viewMode === "annual") {
+        const result = await apiRequest<{ report: CumulativeReport }>(
+          `/report-cards/student/${encodeURIComponent(studentId)}/cumulative?sessionId=${encodeURIComponent(sessionId)}`,
+          { token },
+        );
+        setCumulativeReport(result.report);
+        setOffline(false);
+        await offlineRepository.putCache(partition, "report-card", cacheKey, result.report, 30 * 60 * 1000);
       } else {
-        setError(caught instanceof Error ? caught.message : "Unable to load report card.");
-        setReport(null);
+        const result = await apiRequest<{ reportCard: ReportCard }>(
+          `/report-cards/student/${encodeURIComponent(studentId)}?sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`,
+          { token },
+        );
+        setReport(result.reportCard);
+        setOffline(false);
+        await offlineRepository.putCache(partition, "report-card", cacheKey, result.reportCard, 30 * 60 * 1000);
+      }
+    } catch (caught) {
+      if (viewMode === "annual") {
+        const cached = await offlineRepository.getCache<CumulativeReport>(
+          partition, "report-card", cacheKey, { allowStale: true }
+        ).catch(() => null);
+        if (cached) {
+          setCumulativeReport(cached.value);
+          setOffline(true);
+        } else {
+          setError(caught instanceof Error ? caught.message : "Unable to load cumulative report.");
+        }
+      } else {
+        const cached = await offlineRepository.getCache<ReportCard>(
+          partition, "report-card", cacheKey, { allowStale: true }
+        ).catch(() => null);
+        if (cached) {
+          setReport(cached.value);
+          setOffline(true);
+        } else {
+          setError(caught instanceof Error ? caught.message : "Unable to load report card.");
+        }
       }
     }
-  }, [studentId, sessionId, termId, user?.id, partition]);
+  }, [studentId, sessionId, termId, viewMode, user?.id, partition]);
 
   useEffect(() => { void loadOptions(); }, [loadOptions]);
   useEffect(() => { if (!loading) void loadReport(); }, [loading, loadReport]);
@@ -174,6 +220,10 @@ export function ReportCardScreen({ role }: Props) {
           </View>
         </>
       )}
+      <View style={styles.modeChoices}>
+        <Pressable onPress={() => setViewMode("term")}><Text style={[styles.modeChoice, viewMode === "term" && styles.modeChoiceActive]}>Term report</Text></Pressable>
+        <Pressable onPress={() => setViewMode("annual")}><Text style={[styles.modeChoice, viewMode === "annual" && styles.modeChoiceActive]}>Annual report</Text></Pressable>
+      </View>
       <Text style={styles.label}>Session</Text>
       <View style={styles.choices}>
         {sessions.map((item) => (
@@ -187,20 +237,70 @@ export function ReportCardScreen({ role }: Props) {
           </Pressable>
         ))}
       </View>
-      <Text style={styles.label}>Term</Text>
-      <View style={styles.choices}>
-        {terms.filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => (
-          <Pressable key={item._id} onPress={() => setTermId(item._id)}>
-            <Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text>
-          </Pressable>
-        ))}
-      </View>
+      {viewMode === "term" && (
+        <>
+          <Text style={styles.label}>Term</Text>
+          <View style={styles.choices}>
+            {terms.filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => (
+              <Pressable key={item._id} onPress={() => setTermId(item._id)}>
+                <Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
 
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 28 }} /> : null}
       {offline && <Text style={styles.offline}>Offline · saved report card may be out of date</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
 
-      {report && (
+      {cumulativeReport && viewMode === "annual" && (
+        <>
+          <View style={styles.reportHeader}>
+            <Text style={styles.schoolName}>CUMULATIVE ANNUAL REPORT</Text>
+            <Text style={styles.studentName}>{cumulativeReport.student.firstName} {cumulativeReport.student.lastName}</Text>
+            <Text style={styles.studentMeta}>{cumulativeReport.student.admissionNumber} · {cumulativeReport.student.className}</Text>
+            <Text style={styles.studentMeta}>{cumulativeReport.session.name}</Text>
+          </View>
+          <View style={styles.summary}>
+            <Metric label="Annual average" value={score(cumulativeReport.summary.averageScore)} />
+            <Metric label="Class position" value={cumulativeReport.summary.positionLabel || score(cumulativeReport.summary.position)} />
+            <Metric label="Subjects" value={String(cumulativeReport.summary.subjectsCount ?? 0)} />
+          </View>
+          <Text style={styles.sectionTitle}>Annual subject performance</Text>
+          {cumulativeReport.subjects.map((subject, index) => (
+            <View key={subject.subjectCode || `${subject.subjectName}-${index}`} style={styles.subjectCard}>
+              <View style={styles.subjectHeader}>
+                <Text style={styles.subjectName}>{subject.subjectName}</Text>
+                <Text style={styles.subjectAverage}>{score(subject.average)}</Text>
+              </View>
+              <View style={styles.termScores}>
+                {cumulativeReport.terms.map((term) => (
+                  <Text key={term._id} style={styles.termScore}>{term.name}: {score(subject.terms[term._id]?.score)}</Text>
+                ))}
+              </View>
+              <Text style={styles.gradeLine}>Grade {subject.cumulativeGrade || "—"} · {subject.cumulativeRemark || ""}</Text>
+            </View>
+          ))}
+          <Text style={styles.sectionTitle}>Term summaries</Text>
+          {cumulativeReport.termSummaries.map((term) => (
+            <View key={term.termName} style={styles.panel}>
+              <Text style={styles.commentLabel}>{term.termName}</Text>
+              <Text style={styles.detail}>Average: {score(term.averageScore)} · Grade {term.grade || "—"}</Text>
+              <Text style={styles.detail}>{term.remark || ""}</Text>
+            </View>
+          ))}
+          <Text style={styles.sectionTitle}>Annual attendance</Text>
+          <View style={styles.panel}>
+            <Text style={styles.detail}>Present: {cumulativeReport.attendance?.present ?? 0}</Text>
+            <Text style={styles.detail}>Absent: {cumulativeReport.attendance?.absent ?? 0}</Text>
+            <Text style={styles.detail}>Late: {cumulativeReport.attendance?.late ?? 0}</Text>
+            <Text style={styles.detail}>Attendance percentage: {cumulativeReport.attendance?.percentage ?? 0}%</Text>
+          </View>
+        </>
+      )}
+
+      {report && viewMode === "term" && (
         <>
           <View style={styles.reportHeader}>
             <Text style={styles.schoolName}>STUDENT REPORT CARD</Text>
@@ -282,6 +382,16 @@ const styles = StyleSheet.create({
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8, fontSize: 10, fontWeight: "700" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
+  modeChoices: { flexDirection: "row", gap: 8, marginTop: 18 },
+  modeChoice: { color: "#64748B", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 13, paddingVertical: 9, fontSize: 11, fontWeight: "800" },
+  modeChoiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
+  subjectCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 13, marginBottom: 8 },
+  subjectHeader: { flexDirection: "row", justifyContent: "space-between" },
+  subjectName: { color: "#1E293B", fontSize: 12, fontWeight: "900", flex: 1 },
+  subjectAverage: { color: "#0B6E99", fontSize: 14, fontWeight: "900" },
+  termScores: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 9 },
+  termScore: { color: "#64748B", fontSize: 10 },
+  gradeLine: { color: "#475569", fontSize: 10, fontWeight: "800", marginTop: 8 },
   reportHeader: { backgroundColor: "#0B6E99", borderRadius: 14, padding: 17, marginTop: 22, alignItems: "center" },
   schoolName: { color: "#CBEAF6", fontSize: 11, fontWeight: "900", letterSpacing: 1 },
   studentName: { color: "#FFFFFF", fontSize: 19, fontWeight: "900", marginTop: 10 },
