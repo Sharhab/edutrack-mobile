@@ -145,6 +145,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Add parent", href: "./add-parent" },
       { label: "Bulk import parents", href: "./bulk-parents" },
       { label: "Classes", href: "./classes" },
+      { label: "Bulk import classes", href: "./bulk-classes" },
       { label: "Form Master assignments", href: "./form-master" },
       { label: "Subjects", href: "./subjects" },
       { label: "Academic periods", href: "./academic-periods" },
