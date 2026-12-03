@@ -57,7 +57,7 @@ These are not blockers to the core web-feature parity, but should be considered 
 3. **Accessibility and localization polish:** complete screen-reader labels, dynamic font scaling, Hausa/English localization and RTL layout in a dedicated pass.
 4. **Paystack callback verification:** the app route and custom scheme are implemented, but the redirect must be verified with Paystack on physical Android and iOS devices.
 5. **Receipt reconciliation/refunds:** receipt PDF sharing uses server-confirmed receipt data. Reconciliation and refund workflows require API support and product requirements.
-6. **Backend dependencies:** CBT draft editing, audited score adjustment, mobile sessions, offline sync, report cards, push notifications, academic context and parent password reset are implemented in the mobile client and depend on backend PRs #4–#12 being reviewed, merged and deployed.
+6. **Backend dependencies:** CBT draft editing, audited score adjustment, mobile sessions, offline sync, report cards, push notifications, academic context and parent password reset and school onboarding profile fields are implemented in the mobile client and depend on backend PRs #4–#13 being reviewed, merged and deployed.
 
 ## Mandatory validation before release
 
