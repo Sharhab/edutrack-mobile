@@ -28,7 +28,7 @@ const newQuestion = (): Question => ({
 export function AdminExamCreateScreen() {
   const { user } = useAuth();
   const params = useLocalSearchParams<{ examId?: string }>();
-  const examId = typeof params.examId === "string" ? params.examId : undefined;
+  const examId = typeof params.examId === "string" ? params.examId : typeof params.id === "string" ? params.id : undefined;
   const [classes, setClasses] = useState<Item[]>([]);
   const [subjects, setSubjects] = useState<Item[]>([]);
   const [sessions, setSessions] = useState<Item[]>([]);
