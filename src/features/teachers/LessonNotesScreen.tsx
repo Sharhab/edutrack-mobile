@@ -105,6 +105,32 @@ export function LessonNotesScreen() {
 
   useEffect(() => {
     let active = true;
+    async function loadTermsForSession() {
+      if (!sessionId) { setTerms([]); setTermId(""); return; }
+      try {
+        const token = await getToken();
+        const rows = await apiRequest<Array<{ _id: string; name: string; isCurrent?: boolean }>>(
+          `/terms?sessionId=${encodeURIComponent(sessionId)}`, { token },
+        );
+        if (!active) return;
+        const mapped = rows.map((item) => ({
+          value: item._id, label: item.name, name: item.name,
+          isCurrent: item.isCurrent, sessionId,
+        }));
+        setTerms(mapped);
+        setTermId((current) => mapped.some((item) => item.value === current)
+          ? current
+          : mapped.find((item) => item.isCurrent)?.value ?? mapped[0]?.value ?? "");
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Unable to load academic terms.");
+      }
+    }
+    void loadTermsForSession();
+    return () => { active = false; };
+  }, [sessionId, getToken]);
+
+  useEffect(() => {
+    let active = true;
     async function loadSubjects() {
       if (!classId) { setSubjects([]); setSubjectId(""); return; }
       try {
