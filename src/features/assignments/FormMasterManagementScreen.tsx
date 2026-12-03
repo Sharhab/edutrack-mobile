@@ -136,7 +136,17 @@ export function FormMasterManagementScreen() {
                   <Pressable disabled={saving || !teacherId} onPress={() => void reassign()} style={styles.submit}><Text style={styles.submitText}>{saving ? "Saving…" : "Confirm reassignment"}</Text></Pressable>
                 </>
               )}
-              {!!item.history?.length && <Text style={styles.history}>Previous assignments: {item.history.length}</Text>}
+              {!!item.history?.length && (
+                <View style={styles.historyBlock}>
+                  <Text style={styles.historyTitle}>Assignment history</Text>
+                  {item.history.map((entry, index) => (
+                    <Text key={`${entry.changedAt ?? "history"}-${index}`} style={styles.history}>
+                      {[entry.teacherUserId?.firstName, entry.teacherUserId?.lastName].filter(Boolean).join(" ") || "Previous teacher"}
+                      {entry.changedAt ? ` · ${new Date(entry.changedAt).toLocaleDateString()}` : ""}
+                    </Text>
+                  ))}
+                </View>
+              )}
             </View>
           ))}
           {!assignments.length && <Text style={styles.meta}>No Form Master assignments for this session yet.</Text>}
@@ -165,7 +175,9 @@ const styles = StyleSheet.create({
   meta: { color: "#64748B", fontSize: 10, marginTop: 6 },
   reassign: { alignSelf: "flex-start", paddingVertical: 8 },
   reassignText: { color: "#0B6E99", fontSize: 10, fontWeight: "900" },
-  history: { color: "#829AB1", fontSize: 10, marginTop: 9 },
+  historyBlock: { borderTopWidth: 1, borderTopColor: "#E2E8F0", marginTop: 12, paddingTop: 9 },
+  historyTitle: { color: "#64748B", fontSize: 10, fontWeight: "900", marginBottom: 5 },
+  history: { color: "#829AB1", fontSize: 10, marginTop: 4 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
   success: { color: "#166534", backgroundColor: "#DCFCE7", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
 });
