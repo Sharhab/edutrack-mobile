@@ -104,6 +104,8 @@ function initialForm(item: DirectoryItem, type: DirectoryType): Record<string, s
     phone: item.phone ?? account.phone,
     classId: classId._id ?? item.classId,
     classIds,
+    studentIds,
+    isActive: item.isActive ?? account.isActive,
   };
   return Object.fromEntries(fields[type].map((field) => [field.key, String(source[field.key] ?? "")]));
 }
