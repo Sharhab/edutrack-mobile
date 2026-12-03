@@ -1,6 +1,7 @@
 import { API_BASE_URL } from "./config";
 import { sessionStorage } from "@/services/session";
 import { getMobileDeviceHeaders } from "@/services/device";
+import { offlineRepository } from "@/database/offlineRepository";
 
 type ApiEnvelope<T> = {
   success?: boolean;
@@ -20,6 +21,52 @@ export class ApiError extends Error {
     super(message);
     this.name = "ApiError";
     this.status = status;
+  }
+}
+
+
+const CACHEABLE_GET_PATHS = new Set([
+  "/classes",
+  "/subjects",
+  "/sessions",
+  "/terms",
+  "/announcements",
+  "/settings/school-profile/branding",
+]);
+
+function isCacheableGet(path: string, method: RequestOptions["method"]) {
+  return (method ?? "GET") === "GET" && CACHEABLE_GET_PATHS.has(path.split("?")[0]);
+}
+
+async function getOfflineCache<T>(path: string): Promise<T | null> {
+  try {
+    const user = await sessionStorage.getUserSnapshot<{ id?: string; schoolId?: string | null }>();
+    if (!user?.id) return null;
+    const cached = await offlineRepository.getCache<T>(
+      { accountId: user.id, schoolId: user.schoolId },
+      "api-read",
+      path,
+      { allowStale: true },
+    );
+    return cached?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveOfflineCache(path: string, value: unknown) {
+  try {
+    const user = await sessionStorage.getUserSnapshot<{ id?: string; schoolId?: string | null }>();
+    if (!user?.id) return;
+    await offlineRepository.putCache(
+      { accountId: user.id, schoolId: user.schoolId },
+      "api-read",
+      path,
+      value,
+      6 * 60 * 60 * 1000,
+    );
+  } catch {
+    // A cache write must never fail an otherwise successful API request.
   }
 }
 
@@ -104,7 +151,19 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   const initialToken = options.token ?? null;
-  let { response, payload } = await send<T>(path, options, initialToken);
+  const cacheable = Boolean(initialToken && isCacheableGet(path, options.method));
+  let response: Response;
+  let payload: ApiEnvelope<T>;
+
+  try {
+    ({ response, payload } = await send<T>(path, options, initialToken));
+  } catch (cause) {
+    if (cacheable) {
+      const cached = await getOfflineCache<T>(path);
+      if (cached !== null) return cached;
+    }
+    throw new ApiError(cause instanceof Error ? cause.message : "Network unavailable.", 0);
+  }
 
   const isAuthEndpoint = path === "/auth/refresh"
     || path === "/auth/login"
@@ -112,15 +171,30 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (response.status === 401 && initialToken && !isAuthEndpoint) {
     const nextToken = await refreshAccessToken();
     if (nextToken) {
-      ({ response, payload } = await send<T>(path, options, nextToken));
+      try {
+        ({ response, payload } = await send<T>(path, options, nextToken));
+      } catch {
+        if (cacheable) {
+          const cached = await getOfflineCache<T>(path);
+          if (cached !== null) return cached;
+        }
+        throw new ApiError("Network unavailable after refreshing your session.", 0);
+      }
     }
+  }
+
+  if (response.status >= 500 && cacheable) {
+    const cached = await getOfflineCache<T>(path);
+    if (cached !== null) return cached;
   }
 
   if (!response.ok || payload.success === false) {
     throw new ApiError(payload.message ?? `Request failed (${response.status})`, response.status);
   }
 
-  return (payload.data ?? payload) as T;
+  const data = (payload.data ?? payload) as T;
+  if (cacheable) await saveOfflineCache(path, data);
+  return data;
 }
 
 export async function apiUpload<T>(
