@@ -1,128 +1,75 @@
-# Mobile implementation plan
+# EduTrack Mobile implementation status
 
-EduTrack Mobile targets Android and iOS, supports all five account roles, and treats offline access as a core requirement. The app reuses the existing EduTrack API; MongoDB remains server-only.
+Updated: 3 December 2026
 
-## Delivery sequence and current progress
+This plan covers the native Android and iOS app for all five EduTrack roles. The web app and existing API remain the system of record. Mobile changes are developed on reviewable GitHub branches and must preserve school tenant isolation.
 
-1. **Foundation and authentication**
-   - [x] Expo Router foundation, typed roles and secure token storage.
-   - [x] Login flows for school admin, teacher, student, parent and super admin.
-   - [x] Access-token refresh, single-flight refresh and device-session API integration.
-   - [x] Persistent device identity and offline profile restoration.
-   - [x] Device-session management and password-change UI.
-   - [ ] Backend mobile-session PR #4 reviewed, merged and deployed.
-   - [ ] TypeScript and native runtime verification.
+## Implemented in the mobile branch
 
-2. **Role dashboards and navigation**
-   - [x] Shared role dashboard loader and account-scoped offline cache.
-   - [x] Connect all five dashboard/profile API endpoints.
-   - [x] Notification inbox with mark-read actions and offline cache.
-   - [x] School admin student/teacher/class directory and role-protected routes.
-   - [x] Super admin tenant list and status overview.
-   - [x] Student enrollment, parent/guardian linking and student profile editing.
-   - [x] Teacher creation, class assignment and teacher profile editing.
-   - [x] Parent account creation, student linking and parent profile editing.
-   - [x] Student login-account generation, password reset, printable PDF slips and WhatsApp sharing.
-   - [x] Class and subject creation/editing with class-specific subject access.
-   - [ ] Parent/teacher credential PDF delivery, school profile/logo/settings and expanded tenant controls.
+### Foundation and authentication
+- Expo + React Native + TypeScript + Expo Router for Android and iOS.
+- Role-aware navigation for super admin, school admin, teacher, student and parent.
+- Secure access/refresh token storage, persistent device identity, refresh rotation client, single-flight refresh and logout.
+- Device session management API integration and account-scoped offline data partitioning.
+- Backend dependency: Sharhab/edutrack PR #4 must be reviewed, merged and deployed before end-to-end mobile login is validated.
 
-3. **Offline foundation**
-   - [x] SQLite database bootstrap and versioned schema migration.
-   - [x] Account/school partitioning and expiring resource cache.
-   - [x] Attendance-register draft outbox with unique operation IDs.
-   - [x] Client sync worker with retry, conflict and completion states.
-   - [x] Manual teacher-triggered synchronization of saved attendance registers.
-   - [ ] Backend idempotent mobile-sync PR #7 reviewed, merged and deployed.
-   - [x] Connectivity-triggered attendance draft synchronization while the app is active.
-   - [x] Conflict/failed draft review and account-scoped local discard action.
-   - [ ] Backend idempotent mobile-sync PR #7 reviewed, merged and deployed.
-   - [x] Clear account cache and credentials on logout/account switch.
+### Offline and attendance
+- SQLite local cache and account-scoped sync outbox.
+- Offline attendance draft creation and reconnect-triggered synchronization while the app is active.
+- Conflict/failed draft visibility and explicit local discard for conflict/failed records.
+- GPS permission, location services and geofence-aware attendance UX where configured.
+- Backend idempotent sync dependency must be reviewed and deployed before production auto-sync is enabled.
 
-4. **Attendance and device capabilities**
-   - [x] Teacher class and student roster loading.
-   - [x] Class attendance register with present/absent/late marking.
-   - [x] Local attendance draft queue and manual sync action.
-   - [x] GPS permission and geofence UX for configured teacher clock-in/out.
-   - [x] School admin configuration for GPS point, geofence radius, hours, grace period and working days.
-   - [x] GPS clock-in/out remains online; never queue location-based attendance.
+### School administration
+- Student and teacher enrollment, editing, deletion and password reset.
+- Student CSV paste, preview and bulk import. A native file-picker import flow remains a possible enhancement.
+- Student missing-login generation and printable/shareable student login slips.
+- Parent account creation, editing, deletion, student linking and printable/shareable parent login slips.
+- Teacher login credential slips and WhatsApp delivery.
+- Class create/edit/delete and class-teacher assignment.
+- Subject administration and class-specific subject assignment.
+- Academic session and term creation, date editing and current-period selection.
+- School-defined grading scales and student psychomotor/affective trait assessments.
+- School profile, color branding, logo, principal signature and school stamp uploads.
+- School announcements.
+- School fee plans, class assignment, invoice views, manual payments, payment history and receipt PDF sharing.
 
-5. **Academics**
-   - [x] Teacher, student and parent timetable viewing.
-   - [x] Student and parent results viewing with offline cache.
-   - [x] Teacher result entry using the school-configured dynamic assessment scheme.
-   - [x] School admin result generation, publishing and locking controls.
-   - [x] Student and parent term report-card viewing.
-   - [x] Cumulative annual report viewing and A4 PDF export/share.
-   - [x] School-defined grading-scale administration.
-   - [ ] Trait-assessment administration.
-   - [x] Class and subject management, academic session/term setup and school grading-scale configuration.
-   - [ ] Full attendance trait/skill assessment and school calendar management.
+### Teaching, learning and platform administration
+- Teacher/student/parent dashboards and role-based feature routes.
+- Results, report-card views, timetable, attendance, CBT and school communication modules.
+- CBT exam creation, exam result overview and submitted-attempt answer review.
+- Parent invoices and payments, receipt PDF sharing and Paystack return deep-link verification screen.
+- Super-admin tenant access/plan controls, subscription management and payment records.
+- Push notification registration and notification tap routing.
 
-6. **Finance**
-   - [x] Parent current-term fee overview and child balances.
-   - [x] School admin finance summary.
-   - [x] Secure parent invoice listing, Paystack checkout handoff and online verification flow.
-   - [x] School admin fee-plan creation, class assignment, invoice generation and manual payment recording.
-   - [x] Super-admin subscription creation/editing and manual payment records.
-   - [ ] Validate Paystack payment return/deep-link behavior and online school fee collection.
-   - [x] Fee plan creation, class assignment, invoice listing and manual payment recording.
-   - [ ] Receipt download/print and reconciliation validation.
-   - [x] Super-admin subscription create/edit, manual payment records and tenant access/plan controls.
-   - [ ] Payment callback/deep-link contract.
-   - Payment processing remains online and is never placed in the offline outbox.
+### Release configuration
+- EAS development, preview and production profiles.
+- Android/iOS identifiers, app scheme and runtime permission declarations.
+- Store readiness checklist in docs/release/store-readiness.md.
 
-7. **Students, staff and school administration**
-   - [x] School directory for students, teachers, parents and classes, with edit/delete actions.
-   - [x] Student enrollment/editing and mobile CSV paste, preview and bulk import.
-   - [x] Student account generation, password reset, printable/shareable login slips and teacher password reset.
-   - [x] Teacher and parent creation/editing, class assignment and parent-to-student linking.
-   - [x] Academic periods, school profile and branding, logo/signature/stamp upload and school announcements management.
-   - [ ] Sensitive operations require server-side authorization and audit logging.
+## Remaining implementation gaps
 
-8. **CBT, communications and release**
-   - [x] Student CBT exam listing, attempt start/resume, answer saving and online final submission.
-   - [x] School admin exam list and publish/close controls.
-   - [x] School admin CBT exam creation and detailed submitted-attempt review.
-   - [ ] CBT exam editing and manual result adjustment workflows.
-   - [x] Expo push registration/unregistration controls and notification inbox integration.
-   - [x] Push tap routing to the authenticated role inbox.
-   - [ ] Delivery receipt handling.
-   - [ ] Accessibility, localization, offline conflict UX and performance review.
-   - [ ] EAS Android/iOS build profiles, privacy review and store readiness.
+These items need additional API support or product decisions before they can be considered complete:
 
-## Existing API contracts used
+1. **CBT manual score adjustment and audit history:** no suitable backend endpoint was found; do not allow the app to modify marks without server-side authorization and audit logging.
+2. **Academic calendar events/holidays:** the API currently exposes academic session and term dates, not a full event calendar.
+3. **Parent password reset:** the current API exposes student and teacher reset endpoints; parent reset requires a backend endpoint.
+4. **File-based CSV selection:** mobile currently supports paste-from-spreadsheet CSV with preview and bulk-upsert; a native file picker can be added if required.
+5. **Accessibility and localization review:** screen-reader labels, font scaling, Hausa/English localization and RTL layout require a dedicated pass.
+6. **Payment callback verification:** the app route is implemented, but the custom-scheme redirect must be verified with Paystack on physical Android and iOS devices.
+7. **Receipt reconciliation:** PDF receipt sharing is implemented from server-confirmed receipt data; reconciliation and refund workflows still need full API parity review.
 
-- Dashboards: /dashboard/school-admin, /dashboard/teacher, /parent/dashboard, /super-admin/dashboard.
-- Student profile and academic context: /student-portal/me, /student-portal/academic-context (backend PR #5).
-- Teacher attendance: /teacher/portal, /teacher/classes/:classId/students, /teacher/attendance.
-- Offline sync: /mobile-sync/operations (backend PR #7).
-- Timetables: /teacher/timetable, /student/timetable, /parent/timetable.
-- Results: /results/student/:studentId and /results/teacher/results/context.
-- CBT: /cbt/exams and student attempt endpoints.
-- Notifications: /notifications.
-- Parent finance: /parent/dashboard.
-- School admin finance: /dashboard/school-admin/finance.
-- Super admin tenants: /super-admin/tenants.
-- Device sessions: /auth/devices and /auth/devices/:sessionId.
+## Mandatory validation before release
 
-Exact DTOs must be inspected before each new module is wired. Do not assume that similarly named web screens use identical payloads.
+No production readiness is claimed until all of the following are completed:
 
-## Backend prerequisites
+- Run TypeScript, lint and Expo production builds.
+- Merge and deploy backend mobile-session and idempotent offline-sync changes.
+- Test all five roles on physical Android and iOS devices.
+- Test refresh rotation, replay detection, revoked devices, logout and account switching.
+- Test offline attendance, reconnect sync, conflict review and account partitioning.
+- Test school tenant isolation and all CRUD/financial/CBT workflows.
+- Verify Paystack callback, receipts, PDF sharing, push notification routing and permissions.
+- Complete App Store privacy labels, Google Play Data safety, signing and store metadata.
 
-- Mobile refresh-token rotation and per-device session revocation (backend PR #4).
-- Student read-only academic context (backend PR #5).
-- Parent invoice ownership checks before payment initiation/verification (backend PR #6).
-- Idempotent attendance sync (backend PR #7).
-- Push notification token registration and cleanup (backend PR #9).
-- Capability/version endpoint and explicit conflict responses.
-- Audit logging for sensitive administrative operations.
-
-## Guardrails
-
-- Reuse the existing API; never connect the mobile app directly to MongoDB.
-- Derive school tenancy from the verified access token on the server.
-- Backend role checks remain mandatory; hiding UI routes is not authorization.
-- Partition cached data and outbox work by account and school.
-- Do not queue Paystack transactions, CBT final submission or GPS clock-in/out.
-- Mark cached data as potentially stale; the server remains authoritative.
-- All PRs remain drafts until integration, security, TypeScript and device tests pass.
+See docs/release/store-readiness.md for the release checklist.
