@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Pressable,
@@ -26,6 +27,7 @@ type ExamItem = {
 };
 
 export function AdminExamsScreen() {
+  const router = useRouter();
   const { user } = useAuth();
   const [exams, setExams] = useState<ExamItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +77,8 @@ export function AdminExamsScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>CBT management</Text>
-      <Text style={styles.subtitle}>Review school examinations and control publication status.</Text>
+      <Text style={styles.subtitle}>Create examinations, review submitted answers and control publication status.</Text>
+      <Pressable onPress={() => router.push("/(admin)/create-exam")} style={styles.createButton}><Text style={styles.createText}>+ Create examination</Text></Pressable>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 32 }} /> : exams.length ? exams.map((exam) => (
@@ -88,6 +91,7 @@ export function AdminExamsScreen() {
           <Text style={styles.meta}>{exam.sessionId?.name || "Session"} · {exam.termId?.name || "Term"}</Text>
           <Text style={styles.meta}>{exam.durationMinutes} minutes · {new Date(exam.startsAt).toLocaleString()}</Text>
           <View style={styles.actions}>
+            <Pressable onPress={() => router.push({ pathname: "/(admin)/exam-results", params: { examId: exam._id } })} style={styles.resultsAction}><Text style={styles.resultsText}>View results</Text></Pressable>
             {exam.status === "draft" && (
               <Pressable disabled={busyId === exam._id} onPress={() => void changeStatus(exam, "publish")} style={styles.primaryAction}>
                 <Text style={styles.primaryText}>{busyId === exam._id ? "Updating…" : "Publish"}</Text>
@@ -126,6 +130,10 @@ const styles = StyleSheet.create({
   draft: { color: "#92400E", backgroundColor: "#FEF3C7" },
   meta: { color: "#64748B", fontSize: 11, marginTop: 8 },
   actions: { flexDirection: "row", marginTop: 14 },
+  createButton: { backgroundColor: "#0B6E99", borderRadius: 10, padding: 14, alignItems: "center", marginTop: 18 },
+  createText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
+  resultsAction: { borderWidth: 1, borderColor: "#0B6E99", paddingHorizontal: 12, paddingVertical: 10, borderRadius: 9, marginRight: 8 },
+  resultsText: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
   primaryAction: { backgroundColor: "#0B6E99", paddingHorizontal: 15, paddingVertical: 10, borderRadius: 9 },
   primaryText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   secondaryAction: { borderWidth: 1, borderColor: "#B45309", paddingHorizontal: 15, paddingVertical: 10, borderRadius: 9 },
