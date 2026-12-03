@@ -24,13 +24,17 @@ const endpoints: Record<DirectoryType, string> = {
 
 function itemTitle(item: DirectoryItem, type: DirectoryType) {
   if (type === "classes") return String(item.name ?? "Unnamed class");
-  const name = [item.firstName, item.middleName, item.lastName].filter(Boolean).join(" ");
-  return name || String(item.name ?? item.email ?? "Unnamed record");
+  const account = item.userId as Record<string, unknown> | undefined;
+  const name = [item.firstName ?? account?.firstName, item.middleName, item.lastName ?? account?.lastName].filter(Boolean).join(" ");
+  return name || String(item.name ?? item.email ?? account?.email ?? "Unnamed record");
 }
 
 function itemSubtitle(item: DirectoryItem, type: DirectoryType) {
   if (type === "students") return [item.admissionNumber, item.gender, (item.classId as Record<string, unknown> | undefined)?.name].filter(Boolean).join(" · ");
-  if (type === "teachers") return [item.employeeId, item.email, item.phone].filter(Boolean).join(" · ");
+  if (type === "teachers") {
+    const account = item.userId as Record<string, unknown> | undefined;
+    return [item.employeeId, account?.email, account?.phone].filter(Boolean).join(" · ");
+  }
   return [item.code, item.level, item.capacity ? `Capacity ${item.capacity}` : ""].filter(Boolean).join(" · ");
 }
 
