@@ -147,8 +147,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Academic periods", href: "./academic-periods" },
       { label: "School profile", href: "./school-profile" },
       { label: "Results", href: "./results" },
+      { label: "Trait assessments", href: "./trait-assessments" },
       { label: "Grading scale", href: "./grading-scale" },
-      { label: "Academic periods", href: "./academic-periods" },
       { label: "School profile & branding", href: "./settings" },
       { label: "Announcements", href: "./announcements" },
       { label: "Staff attendance settings", href: "./teacher-attendance-settings" },
@@ -159,6 +159,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Staff clock-in", href: "./staff-attendance" },
       { label: "Timetable", href: "./timetable" },
       { label: "Enter results", href: "./results" },
+      { label: "Trait assessments", href: "./trait-assessments" },
     );
   } else if (role === "student") {
     shortcuts.push(
