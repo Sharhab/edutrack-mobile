@@ -24,7 +24,7 @@ This plan covers the native Android and iOS app for all five EduTrack roles. The
 - Student and teacher enrollment, editing, deletion and password reset.
 - Student CSV paste, preview and bulk import. A native file-picker import flow remains a possible enhancement.
 - Student missing-login generation and printable/shareable student login slips.
-- Parent account creation, editing, deletion, student linking and printable/shareable parent login slips.
+- Parent account creation, editing, deletion, student linking, password reset and printable/shareable parent login slips.
 - Teacher login credential slips and WhatsApp delivery.
 - Class create/edit/delete and class-teacher assignment.
 - Subject administration and class-specific subject assignment.
