@@ -36,17 +36,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     userRef.current = user;
   }, [user]);
 
-  useEffect(() => subscribeToSessionInvalidation(() => {
-    const previous = userRef.current;
-    if (previous) {
-      void offlineRepository.clearAccountPartition({
-        accountId: previous.id,
-        schoolId: previous.schoolId,
-      });
-    }
-    setUser(null);
-    setIsOfflineSession(false);
-  }), []);
+  useEffect(() => {
+    const unsubscribe = subscribeToSessionInvalidation(() => {
+      const previous = userRef.current;
+      if (previous) {
+        void offlineRepository.clearAccountPartition({
+          accountId: previous.id,
+          schoolId: previous.schoolId,
+        });
+      }
+      setUser(null);
+      setIsOfflineSession(false);
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
