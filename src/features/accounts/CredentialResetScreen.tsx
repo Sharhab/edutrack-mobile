@@ -3,10 +3,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { apiRequest } from "@/api/client";
 import { sessionStorage } from "@/services/session";
 
-type Account = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string; employeeId?: string; status?: string };
+type Account = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string; employeeId?: string; status?: string; isActive?: boolean; userId?: { firstName?: string; lastName?: string; email?: string; isActive?: boolean } };
 
 export function CredentialResetScreen() {
-  const [kind, setKind] = useState<"student" | "teacher">("student");
+  const [kind, setKind] = useState<"student" | "teacher" | "parent">("student");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [temporaryPassword, setTemporaryPassword] = useState("");
@@ -20,9 +20,11 @@ export function CredentialResetScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const rows = await apiRequest<Account[]>(kind === "student" ? "/students" : "/teachers", { token });
-      setAccounts(rows.filter((item) => item.status === "active"));
-      setSelectedId(rows.find((item) => item.status === "active")?._id ?? "");
+      const endpoint = kind === "student" ? "/students" : kind === "teacher" ? "/teachers" : "/parents";
+      const rows = await apiRequest<Account[]>(endpoint, { token });
+      const activeRows = rows.filter((item) => kind === "parent" ? item.userId?.isActive !== false : item.status === "active");
+      setAccounts(activeRows);
+      setSelectedId(activeRows[0]?._id ?? "");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load accounts."); }
     finally { setLoading(false); }
   }, [kind]);
@@ -39,7 +41,7 @@ export function CredentialResetScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      await apiRequest(`/${kind === "student" ? "students" : "teachers"}/${encodeURIComponent(selectedId)}/reset-password`, {
+      await apiRequest(`/${kind === "student" ? "students" : kind === "teacher" ? "teachers" : "parents"}/${encodeURIComponent(selectedId)}/reset-password`, {
         method: "POST", token, body: { temporaryPassword },
       });
       setTemporaryPassword("");
@@ -52,19 +54,19 @@ export function CredentialResetScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Reset login password</Text>
-      <Text style={styles.subtitle}>Set a new temporary password for an active student or teacher account.</Text>
-      <View style={styles.choices}>{(["student", "teacher"] as const).map((value) => <Pressable key={value} onPress={() => { setKind(value); setSelectedId(""); setMessage(""); setError(""); }}><Text style={[styles.choice, kind === value && styles.choiceActive]}>{value}</Text></Pressable>)}</View>
+      <Text style={styles.subtitle}>Set a new temporary password for an active student, teacher or parent account.</Text>
+      <View style={styles.choices}>{(["student", "teacher", "parent"] as const).map((value) => <Pressable key={value} onPress={() => { setKind(value); setSelectedId(""); setMessage(""); setError(""); }}><Text style={[styles.choice, kind === value && styles.choiceActive]}>{value}</Text></Pressable>)}</View>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : (
         <>
           <Text style={styles.label}>Select {kind}</Text>
           {accounts.map((account) => {
-            const name = [account.firstName, account.lastName].filter(Boolean).join(" ");
+            const name = [account.firstName ?? account.userId?.firstName, account.lastName ?? account.userId?.lastName].filter(Boolean).join(" ");
             const selected = selectedId === account._id;
             return <Pressable key={account._id} onPress={() => setSelectedId(account._id)} style={[styles.account, selected && styles.accountSelected]}>
               <Text style={styles.accountName}>{name || kind}</Text>
-              <Text style={styles.meta}>{kind === "student" ? account.admissionNumber : account.employeeId}</Text>
+              <Text style={styles.meta}>{kind === "student" ? account.admissionNumber : kind === "teacher" ? account.employeeId : account.userId?.email}</Text>
             </Pressable>;
           })}
           {!accounts.length && <Text style={styles.meta}>No active {kind} accounts found.</Text>}
