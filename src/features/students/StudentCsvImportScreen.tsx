@@ -5,165 +5,224 @@ import { sessionStorage } from "@/services/session";
 
 type ClassRow = { _id: string; name: string };
 type StudentImportRow = {
-  admissionNumber: string; firstName: string; lastName: string; gender: "male" | "female";
-  classId: string; parentIds: string[]; middleName?: string; dateOfBirth?: string;
-  email?: string; phone?: string; address?: string;
+  admissionNumber: string; firstName: string; middleName: string; lastName: string;
+  gender: "male" | "female"; dateOfBirth: string; classId: string;
+  entryType: "new" | "transfer" | "promotion" | "reentry";
+  phone: string; status: "active" | "inactive" | "suspended" | "graduated";
+};
+type ReviewRow = { rowNumber: number; student: StudentImportRow; issues: string[] };
+
+const SAMPLE = "First Name\tMiddle Name\tLast Name\tAdmission No\tGender\tDate of Birth\tClass\tEntry\tPhone\tStatus\nAmina\t\tYusuf\tSTU001\tFemale\t12/04/2015\tPrimary 1\tNew\t08012345678\tActive\nAbdullahi\tMusa\tIbrahim\tSTU002\tMale\t2014-08-20\tPrimary 2\tTransfer\t08012345679\tActive";
+const EMPTY: StudentImportRow = { admissionNumber: "", firstName: "", middleName: "", lastName: "", gender: "male", dateOfBirth: "", classId: "", entryType: "new", phone: "", status: "active" };
+
+function normalizeHeader(value: string) {
+  return value.toLowerCase().trim().replace(/[^a-z0-9]/g, "");
+}
+const ALIASES: Record<string, keyof StudentImportRow> = {
+  firstname: "firstName", givenname: "firstName", first: "firstName", studentfirstname: "firstName",
+  middlename: "middleName", middle: "middleName", othername: "middleName",
+  lastname: "lastName", surname: "lastName", familyname: "lastName", studentlastname: "lastName",
+  admissionno: "admissionNumber", admissionnumber: "admissionNumber", admissionid: "admissionNumber", studentid: "admissionNumber", admno: "admissionNumber",
+  gender: "gender", sex: "gender", dob: "dateOfBirth", dateofbirth: "dateOfBirth", birthdate: "dateOfBirth",
+  class: "classId", classname: "classId", classnameid: "classId", classid: "classId",
+  entry: "entryType", entrytype: "entryType", admissiontype: "entryType",
+  phone: "phone", mobile: "phone", phonenumber: "phone", contact: "phone",
+  status: "status", studentstatus: "status",
 };
 
-function parseCsv(source: string): string[][] {
+function splitDelimited(source: string): string[][] {
+  const firstLine = source.split(/\r?\n/, 1)[0] ?? "";
+  const delimiter = firstLine.includes("\t") ? "\t" : firstLine.includes(";") && !firstLine.includes(",") ? ";" : ",";
   const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-
-  for (let index = 0; index < source.length; index++) {
-    const char = source[index];
+  let row: string[] = [], field = "", quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
     if (quoted) {
-      if (char === '"' && source[index + 1] === '"') {
-        field += '"'; index++;
-      } else if (char === '"') {
-        quoted = false;
-      } else {
-        field += char;
-      }
-    } else if (char === '"') {
-      quoted = true;
-    } else if (char === ",") {
+      if (char === '"' && source[i + 1] === '"') { field += '"'; i++; }
+      else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"') quoted = true;
+    else if (char === delimiter) { row.push(field.trim()); field = ""; }
+    else if (char === "\n" || char === "\r") {
+      if (char === "\r" && source[i + 1] === "\n") i++;
       row.push(field.trim()); field = "";
-    } else if (char === "\n" || char === "\r") {
-      if (char === "\r" && source[index + 1] === "\n") index++;
-      row.push(field.trim()); field = "";
-      if (row.some((value) => value.length)) rows.push(row);
+      if (row.some(Boolean)) rows.push(row);
       row = [];
-    } else {
-      field += char;
-    }
+    } else field += char;
   }
   row.push(field.trim());
-  if (row.some((value) => value.length)) rows.push(row);
-  if (quoted) throw new Error("The CSV contains an unclosed quoted field.");
+  if (row.some(Boolean)) rows.push(row);
+  if (quoted) throw new Error("The pasted data contains an unclosed quoted field.");
   return rows;
 }
 
-function toStudentRows(source: string, fallbackClassId: string): StudentImportRow[] {
-  const parsed = parseCsv(source);
-  if (parsed.length < 2) throw new Error("Paste a CSV header and at least one student row.");
-  const headers = parsed[0].map((value) => value.trim().toLowerCase().replace(/\s+/g, ""));
-  const required = ["admissionnumber", "firstname", "lastname"];
-  const missing = required.filter((name) => !headers.includes(name));
-  if (missing.length) throw new Error(`Missing required CSV column(s): ${missing.join(", ")}.`);
+function normalizeDate(value: string) {
+  const v = value.trim();
+  if (!v) return "";
+  const iso = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const local = v.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  const parts = iso ? [Number(iso[1]), Number(iso[2]), Number(iso[3])] : local ? [Number(local[3]), Number(local[2]), Number(local[1])] : null;
+  if (!parts) return "";
+  const [year, month, day] = parts;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` : "";
+}
 
-  return parsed.slice(1).map((values, index) => {
-    const record = Object.fromEntries(headers.map((header, column) => [header, values[column] ?? ""]));
-    const admissionNumber = String(record.admissionnumber ?? "").trim();
-    const firstName = String(record.firstname ?? "").trim();
-    const lastName = String(record.lastname ?? "").trim();
-    const genderValue = String(record.gender ?? "male").trim().toLowerCase();
-    if (!admissionNumber || firstName.length < 2 || lastName.length < 2) {
-      throw new Error(`Row ${index + 2}: admission number, first name and last name are required.`);
+function parseStudents(source: string, classes: ClassRow[]): ReviewRow[] {
+  const matrix = splitDelimited(source);
+  if (matrix.length < 2) throw new Error("Paste the spreadsheet header and at least one student record.");
+  const headerIndex = matrix.slice(0, 10).findIndex((cells) => {
+    const keys = cells.map(normalizeHeader);
+    return keys.some((key) => ["firstname", "givenname", "first", "studentfirstname"].includes(key))
+      && keys.some((key) => ["lastname", "surname", "familyname", "studentlastname"].includes(key));
+  });
+  if (headerIndex < 0) throw new Error("Could not detect the header row. Include First Name and Last Name headings.");
+  const headers = matrix[headerIndex].map((header) => ALIASES[normalizeHeader(header)]);
+  const classMatches = new Map<string, ClassRow[]>();
+  classes.forEach((item) => {
+    const key = normalizeHeader(item.name);
+    classMatches.set(key, [...(classMatches.get(key) ?? []), item]);
+  });
+  const seen = new Set<string>();
+  return matrix.slice(headerIndex + 1).filter((cells) => cells.some(Boolean)).map((cells, index) => {
+    const raw: Record<string, string> = {};
+    headers.forEach((field, column) => { if (field) raw[field] = cells[column] ?? ""; });
+    const student: StudentImportRow = { ...EMPTY };
+    student.firstName = (raw.firstName ?? "").trim();
+    student.middleName = (raw.middleName ?? "").trim();
+    student.lastName = (raw.lastName ?? "").trim();
+    student.admissionNumber = (raw.admissionNumber ?? "").trim();
+    const gender = (raw.gender ?? "male").trim().toLowerCase();
+    student.gender = ["female", "f", "girl"].includes(gender) ? "female" : "male";
+    const rawDate = (raw.dateOfBirth ?? "").trim();
+    student.dateOfBirth = normalizeDate(rawDate);
+    const rawClass = (raw.classId ?? "").trim();
+    const match = classes.find((item) => item._id === rawClass) ?? classMatches.get(normalizeHeader(rawClass))?.[0];
+    student.classId = match?._id ?? "";
+    const entry = (raw.entryType ?? "new").trim().toLowerCase().replace(/[\s-]/g, "");
+    student.entryType = (["transfer", "promotion", "reentry"].includes(entry) ? entry : "new") as StudentImportRow["entryType"];
+    student.phone = (raw.phone ?? "").trim();
+    const status = (raw.status ?? "active").trim().toLowerCase();
+    student.status = (["inactive", "suspended", "graduated"].includes(status) ? status : "active") as StudentImportRow["status"];
+    const issues: string[] = [];
+    if (!student.admissionNumber) issues.push("Admission number is required");
+    if (student.firstName.length < 2) issues.push("First name is required");
+    if (student.lastName.length < 2) issues.push("Last name is required");
+    if (!rawClass) issues.push("Class is required");
+    else if (!match) issues.push(`Class “${rawClass}” does not match a school class`);
+    else if ((classMatches.get(normalizeHeader(rawClass))?.length ?? 1) > 1) issues.push("Class name is ambiguous; choose the class manually");
+    if (rawDate && !student.dateOfBirth) issues.push("Date of birth is invalid; use YYYY-MM-DD or DD/MM/YYYY");
+    if (student.admissionNumber) {
+      const key = student.admissionNumber.toLowerCase();
+      if (seen.has(key)) issues.push("Duplicate admission number in this import");
+      seen.add(key);
     }
-    if (!["male", "female"].includes(genderValue)) {
-      throw new Error(`Row ${index + 2}: gender must be male or female.`);
-    }
-    const classId = String(record.classid ?? fallbackClassId).trim();
-    if (!classId) throw new Error(`Row ${index + 2}: select a class or provide classId.`);
-    return {
-      admissionNumber, firstName, lastName,
-      gender: genderValue as "male" | "female",
-      classId,
-      parentIds: String(record.parentids ?? "").split(";").map((id) => id.trim()).filter(Boolean),
-      ...(record.middlename ? { middleName: String(record.middlename).trim() } : {}),
-      ...(record.dateofbirth ? { dateOfBirth: String(record.dateofbirth).trim() } : {}),
-      ...(record.email ? { email: String(record.email).trim().toLowerCase() } : {}),
-      ...(record.phone ? { phone: String(record.phone).trim() } : {}),
-      ...(record.address ? { address: String(record.address).trim() } : {}),
-    };
+    return { rowNumber: headerIndex + index + 2, student, issues };
   });
 }
 
-const SAMPLE = "admissionNumber,firstName,lastName,gender\nSTU001,Amina,Yusuf,female\nSTU002,Abdullahi,Musa,male";
-
 export function StudentCsvImportScreen() {
   const [classes, setClasses] = useState<ClassRow[]>([]);
-  const [classId, setClassId] = useState("");
   const [csv, setCsv] = useState("");
-  const [preview, setPreview] = useState<StudentImportRow[]>([]);
+  const [rows, setRows] = useState<ReviewRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-
   const load = useCallback(async () => {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<ClassRow[]>("/classes", { token });
-      setClasses(result);
-      if (result[0]?._id) setClassId(result[0]._id);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load classes."); }
+      setClasses(await apiRequest<ClassRow[]>("/classes", { token }));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load school classes."); }
     finally { setLoading(false); }
   }, []);
-
   useEffect(() => { void load(); }, [load]);
 
-  const selectedClass = classes.find((item) => item._id === classId);
-
-  function buildPreview() {
+  const validRows = useMemo(() => rows.filter((row) => row.issues.length === 0), [rows]);
+  const invalidCount = rows.length - validRows.length;
+  const updateStudent = (index: number, patch: Partial<StudentImportRow>) => {
+    setRows((current) => current.map((item, i) => i === index ? { ...item, student: { ...item.student, ...patch } } : item));
+  };
+  const validate = () => {
     setError(""); setMessage("");
     try {
-      const rows = toStudentRows(csv, classId);
-      setPreview(rows);
-      setMessage(`Validated ${rows.length} student row(s). Review the preview before importing.`);
-    } catch (cause) {
-      setPreview([]);
-      setError(cause instanceof Error ? cause.message : "Unable to parse CSV.");
-    }
-  }
-
-  async function importRows() {
-    if (!preview.length) { setError("Preview and validate the CSV before importing."); return; }
+      const next = parseStudents(csv, classes);
+      setRows(next);
+      setMessage(`Detected ${next.length} student record(s). ${next.filter((item) => !item.issues.length).length} ready to import; ${next.filter((item) => item.issues.length).length} need attention.`);
+    } catch (cause) { setRows([]); setError(cause instanceof Error ? cause.message : "Unable to read the pasted data."); }
+  };
+  const importRows = async () => {
+    if (!validRows.length) { setError("Correct at least one row before importing."); return; }
     setSaving(true); setError(""); setMessage("");
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<Record<string, unknown>>("/students/bulk-upsert", {
-        method: "POST", token, body: { students: preview },
+      const result = await apiRequest<{ created?: number; updated?: number; failed?: number; results?: Array<{ action?: string; error?: string }> }>("/students/bulk-upsert", {
+        method: "POST", token,
+        body: { students: validRows.map(({ student }) => ({
+          admissionNumber: student.admissionNumber, firstName: student.firstName,
+          middleName: student.middleName || undefined, lastName: student.lastName,
+          gender: student.gender, dateOfBirth: student.dateOfBirth || undefined,
+          classId: student.classId, entryType: student.entryType, phone: student.phone || undefined,
+          status: student.status,
+        })) },
       });
-      setMessage(`Import completed. ${JSON.stringify(result)}`);
-      setCsv(""); setPreview([]);
+      const failed = result.failed ?? result.results?.filter((item) => item.action === "failed").length ?? 0;
+      setMessage(`Import finished. Created: ${result.created ?? 0} · Updated: ${result.updated ?? 0} · Failed: ${failed}. Login credentials are not displayed here; use the secure student-credentials workflow to deliver them.`);
+      setRows([]); setCsv("");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Student import failed."); }
     finally { setSaving(false); }
-  }
-
-  const previewRows = useMemo(() => preview.slice(0, 8), [preview]);
+  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.brand}>EduTrack</Text>
-      <Text style={styles.title}>Import students from CSV</Text>
-      <Text style={styles.subtitle}>Paste CSV content copied from a spreadsheet. The app validates the rows before sending them to your school.</Text>
+      <Text style={styles.title}>Smart student import</Text>
+      <Text style={styles.subtitle}>Paste copied Excel rows or CSV. EduTrack recognizes common column names, matches classes, checks duplicates and validates each row before saving.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : (
         <>
-          <Text style={styles.label}>Default class for imported students</Text>
-          <View style={styles.chips}>{classes.map((item) => <Pressable key={item._id} onPress={() => { setClassId(item._id); setPreview([]); }}><Text style={[styles.chip, classId === item._id && styles.chipActive]}>{item.name}</Text></Pressable>)}</View>
           <View style={styles.help}>
-            <Text style={styles.helpTitle}>Required columns</Text>
-            <Text style={styles.helpText}>admissionNumber, firstName, lastName</Text>
-            <Text style={styles.helpText}>Optional: gender, classId, parentIds, middleName, dateOfBirth, email, phone, address.</Text>
-            <Text style={styles.helpText}>For parentIds, separate multiple IDs with semicolons. If classId is omitted, the selected class is used.</Text>
+            <Text style={styles.helpTitle}>Recognized columns</Text>
+            <Text style={styles.helpText}>First Name / Given Name · Middle Name · Last Name / Surname · Admission No / Student ID · Gender / Sex · DOB · Class / Class Name · Entry · Phone · Status</Text>
+            <Text style={styles.helpText}>Class names must match classes already configured for this school. Dates accept YYYY-MM-DD or DD/MM/YYYY.</Text>
           </View>
-          <Text style={styles.label}>CSV content</Text>
-          <TextInput value={csv} onChangeText={(value) => { setCsv(value); setPreview([]); }} style={styles.csvInput} multiline autoCapitalize="none" placeholder={SAMPLE} />
-          <Pressable onPress={() => setCsv(SAMPLE)} style={styles.sample}><Text style={styles.sampleText}>Load sample CSV</Text></Pressable>
-          <Pressable disabled={!csv.trim() || !classId} onPress={buildPreview} style={styles.previewButton}><Text style={styles.previewText}>Validate & preview rows</Text></Pressable>
-          {!!preview.length && (
+          <View style={styles.actions}>
+            <Pressable onPress={() => { setCsv(SAMPLE); setRows([]); setError(""); }} style={styles.sample}><Text style={styles.sampleText}>Load sample spreadsheet</Text></Pressable>
+            <Pressable onPress={() => { setCsv(""); setRows([]); setMessage(""); setError(""); }} style={styles.clear}><Text style={styles.clearText}>Clear</Text></Pressable>
+          </View>
+          <Text style={styles.label}>Paste spreadsheet data</Text>
+          <TextInput value={csv} onChangeText={(value) => { setCsv(value); setRows([]); }} style={styles.csvInput} multiline autoCapitalize="none" placeholder={SAMPLE} />
+          <Pressable disabled={!csv.trim()} onPress={validate} style={[styles.previewButton, !csv.trim() && styles.disabled]}><Text style={styles.previewText}>Analyze & preview records</Text></Pressable>
+          {!!rows.length && (
             <>
-              <Text style={styles.sectionTitle}>Preview ({preview.length} rows)</Text>
-              {previewRows.map((row) => <View key={row.admissionNumber} style={styles.row}><Text style={styles.studentName}>{row.firstName} {row.lastName}</Text><Text style={styles.meta}>{row.admissionNumber} · {row.gender} · {classes.find((item) => item._id === row.classId)?.name ?? selectedClass?.name}</Text></View>)}
-              {preview.length > previewRows.length && <Text style={styles.meta}>Showing first {previewRows.length} of {preview.length} rows.</Text>}
-              <Pressable disabled={saving} onPress={() => void importRows()} style={[styles.submit, saving && styles.disabled]}>{saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>Import {preview.length} students</Text>}</Pressable>
+              <Text style={styles.sectionTitle}>Import review · {rows.length} records</Text>
+              <View style={styles.stats}>
+                <View style={styles.stat}><Text style={styles.statNumber}>{validRows.length}</Text><Text style={styles.statLabel}>Ready</Text></View>
+                <View style={styles.stat}><Text style={[styles.statNumber, { color: "#B45309" }]}>{invalidCount}</Text><Text style={styles.statLabel}>Needs attention</Text></View>
+              </View>
+              {rows.map((item, index) => (
+                <View key={item.rowNumber} style={styles.row}>
+                  <View style={styles.rowHeader}><Text style={styles.studentName}>Row {item.rowNumber} · {item.student.firstName || "Unnamed"} {item.student.lastName}</Text><Text style={[styles.rowStatus, item.issues.length ? styles.rowInvalid : styles.rowValid]}>{item.issues.length ? "Review" : "Ready"}</Text></View>
+                  <TextInput value={item.student.admissionNumber} onChangeText={(value) => updateStudent(index, { admissionNumber: value })} style={styles.field} placeholder="Admission number" />
+                  <View style={styles.twoCols}>
+                    <TextInput value={item.student.firstName} onChangeText={(value) => updateStudent(index, { firstName: value })} style={[styles.field, styles.half]} placeholder="First name" />
+                    <TextInput value={item.student.lastName} onChangeText={(value) => updateStudent(index, { lastName: value })} style={[styles.field, styles.half]} placeholder="Last name" />
+                  </View>
+                  <Text style={styles.label}>Class</Text>
+                  <View style={styles.chips}>{classes.map((schoolClass) => <Pressable key={schoolClass._id} onPress={() => updateStudent(index, { classId: schoolClass._id })}><Text style={[styles.chip, item.student.classId === schoolClass._id && styles.chipActive]}>{schoolClass.name}</Text></Pressable>)}</View>
+                  <View style={styles.twoCols}>
+                    <TextInput value={item.student.dateOfBirth} onChangeText={(value) => updateStudent(index, { dateOfBirth: value })} style={[styles.field, styles.half]} placeholder="DOB YYYY-MM-DD" />
+                    <TextInput value={item.student.phone} onChangeText={(value) => updateStudent(index, { phone: value })} style={[styles.field, styles.half]} placeholder="Phone" keyboardType="phone-pad" />
+                  </View>
+                  {item.issues.map((issue) => <Text key={issue} style={styles.issue}>• {issue}</Text>)}
+                </View>
+              ))}
+              <Pressable disabled={saving || !validRows.length} onPress={() => void importRows()} style={[styles.submit, (saving || !validRows.length) && styles.disabled]}>{saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>Import {validRows.length} ready students</Text>}</Pressable>
+              <Text style={styles.note}>Only rows marked Ready will be submitted. Rows needing attention stay out of the import until corrected and revalidated.</Text>
             </>
           )}
         </>
@@ -178,25 +237,40 @@ const styles = StyleSheet.create({
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
-  label: { color: "#334155", fontSize: 12, fontWeight: "800", marginTop: 18, marginBottom: 7 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  chip: { color: "#475569", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 8, fontSize: 10, fontWeight: "800" },
-  chipActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   help: { backgroundColor: "#E8F4F8", borderRadius: 11, padding: 13, marginTop: 18 },
   helpTitle: { color: "#075985", fontSize: 12, fontWeight: "900" },
   helpText: { color: "#376477", fontSize: 10, lineHeight: 16, marginTop: 5 },
-  csvInput: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, minHeight: 180, padding: 12, color: "#1E293B", fontSize: 12, textAlignVertical: "top" },
-  sample: { alignSelf: "flex-start", paddingVertical: 9 },
+  actions: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 14 },
+  sample: { paddingVertical: 9 },
   sampleText: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
-  previewButton: { backgroundColor: "#DFF2FA", borderRadius: 10, padding: 14, alignItems: "center", marginTop: 8 },
+  clear: { padding: 9 },
+  clearText: { color: "#64748B", fontSize: 11, fontWeight: "800" },
+  label: { color: "#334155", fontSize: 11, fontWeight: "800", marginTop: 10, marginBottom: 6 },
+  csvInput: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, minHeight: 180, padding: 12, color: "#1E293B", fontSize: 12, textAlignVertical: "top" },
+  previewButton: { backgroundColor: "#DFF2FA", borderRadius: 10, padding: 14, alignItems: "center", marginTop: 10 },
   previewText: { color: "#075985", fontWeight: "900", fontSize: 12 },
+  disabled: { opacity: 0.45 },
   sectionTitle: { color: "#1E293B", fontSize: 16, fontWeight: "900", marginTop: 22, marginBottom: 8 },
-  row: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 10, padding: 12, marginTop: 7 },
-  studentName: { color: "#1E293B", fontSize: 12, fontWeight: "900" },
-  meta: { color: "#64748B", fontSize: 10, marginTop: 4 },
+  stats: { flexDirection: "row", gap: 10, marginBottom: 8 },
+  stat: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 10, padding: 12 },
+  statNumber: { color: "#047857", fontSize: 22, fontWeight: "900" },
+  statLabel: { color: "#64748B", fontSize: 10, marginTop: 2 },
+  row: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 12, padding: 12, marginTop: 9 },
+  rowHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 },
+  studentName: { color: "#1E293B", fontSize: 12, fontWeight: "900", flex: 1 },
+  rowStatus: { fontSize: 10, fontWeight: "900" },
+  rowInvalid: { color: "#B45309" },
+  rowValid: { color: "#047857" },
+  field: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#D9E2EC", borderRadius: 8, padding: 9, color: "#1E293B", fontSize: 11, marginTop: 6 },
+  twoCols: { flexDirection: "row", gap: 7 },
+  half: { flex: 1 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: { color: "#475569", backgroundColor: "#F8FAFC", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7, fontSize: 10, fontWeight: "700" },
+  chipActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
+  issue: { color: "#B45309", fontSize: 10, marginTop: 5 },
   submit: { backgroundColor: "#0B6E99", borderRadius: 11, padding: 16, alignItems: "center", marginTop: 18 },
   submitText: { color: "#FFFFFF", fontWeight: "900" },
-  disabled: { opacity: 0.55 },
+  note: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 8 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
   success: { color: "#166534", backgroundColor: "#DCFCE7", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
 });
