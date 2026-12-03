@@ -38,8 +38,9 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Teacher class and student roster loading.
    - [x] Class attendance register with present/absent/late marking.
    - [x] Local attendance draft queue and manual sync action.
-   - [ ] GPS permission and geofence UX for configured teacher clock-in/out.
-   - [ ] GPS clock-in/out remains online; never queue location-based attendance.
+   - [x] GPS permission and geofence UX for configured teacher clock-in/out.
+   - [x] School admin configuration for GPS point, geofence radius, hours, grace period and working days.
+   - [x] GPS clock-in/out remains online; never queue location-based attendance.
 
 5. **Academics**
    - [x] Teacher, student and parent timetable viewing.
