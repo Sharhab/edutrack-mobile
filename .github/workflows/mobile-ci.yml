@@ -1,4 +1,4 @@
-name: EduTrack Mobile CI
+name: EduTrack Mobile CI # rerun after compatibility fixes
 
 on:
   workflow_dispatch:
