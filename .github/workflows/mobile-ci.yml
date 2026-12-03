@@ -1,6 +1,7 @@
 name: EduTrack Mobile CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
