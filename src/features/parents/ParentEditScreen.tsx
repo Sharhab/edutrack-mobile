@@ -184,7 +184,6 @@ export function ParentEditScreen() {
         {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.saveText}>Save changes</Text>}
       </Pressable>
       <Pressable onPress={deleteParent} style={styles.deleteButton}><Text style={styles.deleteText}>Delete parent account</Text></Pressable>
-      <Pressable onPress={deleteParent} style={styles.deleteButton}><Text style={styles.deleteText}>Delete parent account</Text></Pressable>
       <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>Back to directory</Text></Pressable>
     </ScrollView>
   );
@@ -207,8 +206,6 @@ const styles = StyleSheet.create({
   save: { backgroundColor: "#0B6E99", borderRadius: 10, padding: 15, alignItems: "center", marginTop: 22 },
   saveText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   disabled: { opacity: 0.5 },
-  deleteButton: { backgroundColor: "#FFF1F0", borderRadius: 10, padding: 13, alignItems: "center", marginTop: 10 },
-  deleteText: { color: "#B91C1C", fontSize: 11, fontWeight: "900" },
   deleteButton: { backgroundColor: "#FFF1F0", borderRadius: 10, padding: 13, alignItems: "center", marginTop: 10 },
   deleteText: { color: "#B91C1C", fontSize: 11, fontWeight: "900" },
   back: { alignSelf: "center", padding: 13 },
