@@ -1,0 +1,379 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { apiRequest } from "@/api/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { sessionStorage } from "@/services/session";
+
+type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type FeePlan = {
+  _id: string;
+  title: string;
+  amount: number;
+  description?: string;
+  paymentPolicy?: { mode?: string; minimumPaymentAmount?: number; installmentAmount?: number };
+};
+type StudentFee = {
+  _id: string;
+  studentId: { _id: string; firstName: string; lastName: string; admissionNumber?: string } | string;
+  title?: string;
+  totalAmount?: number;
+  amountExpected?: number;
+  amountPaid?: number;
+  balance?: number;
+  status?: string;
+};
+type Payment = {
+  _id: string;
+  studentId?: { firstName?: string; lastName?: string } | string;
+  amount: number;
+  method?: string;
+  status?: string;
+  createdAt?: string;
+};
+
+type Tab = "plans" | "invoices" | "payments";
+
+function studentName(student: StudentFee["studentId"]) {
+  if (typeof student === "string") return "Student";
+  return [student.firstName, student.lastName].filter(Boolean).join(" ") || "Student";
+}
+
+export function SchoolFinanceManagementScreen() {
+  const { user } = useAuth();
+  const [classes, setClasses] = useState<Item[]>([]);
+  const [sessions, setSessions] = useState<Item[]>([]);
+  const [terms, setTerms] = useState<Item[]>([]);
+  const [plans, setPlans] = useState<FeePlan[]>([]);
+  const [studentFees, setStudentFees] = useState<StudentFee[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [tab, setTab] = useState<Tab>("plans");
+  const [classId, setClassId] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
+  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [policy, setPolicy] = useState<"full_only" | "flexible_partial" | "fixed_installment">("full_only");
+  const [minimumPayment, setMinimumPayment] = useState("");
+  const [installmentAmount, setInstallmentAmount] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState("");
+  const [selectedFee, setSelectedFee] = useState<StudentFee | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank_transfer" | "pos">("cash");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const [classRows, sessionRows, termRows, planRows, feeRows, paymentRows] = await Promise.all([
+        apiRequest<Item[]>("/classes", { token }),
+        apiRequest<Item[]>("/sessions", { token }),
+        apiRequest<Item[]>("/terms", { token }),
+        apiRequest<FeePlan[]>("/finance/fees/plans", { token }),
+        apiRequest<StudentFee[]>("/finance/fees/invoices", { token }),
+        apiRequest<Payment[]>("/finance/fees/payments", { token }),
+      ]);
+      setClasses(classRows);
+      setSessions(sessionRows);
+      setTerms(termRows);
+      setPlans(planRows);
+      setStudentFees(feeRows);
+      setPayments(paymentRows);
+      const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
+      const currentTerm = termRows.find((item) => item.isCurrent && (!item.sessionId || item.sessionId === currentSession?._id))
+        ?? termRows.find((item) => !item.sessionId || item.sessionId === currentSession?._id)
+        ?? termRows[0];
+      setClassId((current) => current || classRows[0]?._id || "");
+      setSessionId((current) => current || currentSession?._id || "");
+      setTermId((current) => current || currentTerm?._id || "");
+      setSelectedPlan((current) => current || planRows[0]?._id || "");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load school finance data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function createFeePlan() {
+    setError("");
+    setMessage("");
+    const numericAmount = Number(amount);
+    if (!title.trim() || !classId || !sessionId || !termId || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setError("Enter a fee title, amount, class, session and term.");
+      return;
+    }
+    if (policy === "flexible_partial" && minimumPayment && (Number(minimumPayment) <= 0 || Number(minimumPayment) > numericAmount)) {
+      setError("Minimum payment must be greater than zero and cannot exceed the fee amount.");
+      return;
+    }
+    if (policy === "fixed_installment" && (Number(installmentAmount) <= 0 || Number(installmentAmount) > numericAmount)) {
+      setError("Enter a valid installment amount that does not exceed the fee.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/finance/fees/plans", {
+        method: "POST",
+        token,
+        body: {
+          title: title.trim(),
+          amount: numericAmount,
+          classId,
+          sessionId,
+          termId,
+          description: description.trim(),
+          paymentPolicy: {
+            mode: policy,
+            minimumPaymentAmount: policy === "flexible_partial" && minimumPayment ? Number(minimumPayment) : null,
+            installmentAmount: policy === "fixed_installment" ? Number(installmentAmount) : null,
+          },
+        },
+      });
+      setTitle("");
+      setAmount("");
+      setDescription("");
+      setMinimumPayment("");
+      setInstallmentAmount("");
+      setMessage("Fee plan created.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to create fee plan.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function assignPlan() {
+    if (!selectedPlan || !classId) {
+      setError("Select a fee plan and class.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/finance/fees/assign-class", {
+        method: "POST",
+        token,
+        body: { feePlanId: selectedPlan, classId },
+      });
+      setMessage("Fee plan assigned to the selected class. Student fee records and invoices have been updated.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to assign fee plan.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function generateInvoice(fee: StudentFee) {
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/finance/fees/invoice/generate", {
+        method: "POST",
+        token,
+        body: { studentFeeId: fee._id },
+      });
+      setMessage(`Invoice generated for ${studentName(fee.studentId)}.`);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to generate invoice.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function recordPayment() {
+    if (!selectedFee) return;
+    const numericAmount = Number(paymentAmount);
+    const studentId = typeof selectedFee.studentId === "string" ? selectedFee.studentId : selectedFee.studentId._id;
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > Number(selectedFee.balance ?? selectedFee.amountExpected ?? 0)) {
+      setError("Enter a valid payment amount not greater than the outstanding balance.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/finance/fees/payments/manual", {
+        method: "POST",
+        token,
+        body: { studentId, studentFeeId: selectedFee._id, amount: numericAmount, method: paymentMethod },
+      });
+      setSelectedFee(null);
+      setPaymentAmount("");
+      setMessage("Manual payment recorded.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to record payment.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.brand}>EduTrack</Text>
+      <Text style={styles.title}>School fee management</Text>
+      <Text style={styles.subtitle}>Create fee plans, assign them to classes, generate invoices and record payments.</Text>
+      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!message && <Text style={styles.success}>{message}</Text>}
+      <View style={styles.tabs}>
+        {(["plans", "invoices", "payments"] as Tab[]).map((item) => (
+          <Pressable key={item} onPress={() => setTab(item)}>
+            <Text style={[styles.tab, tab === item && styles.tabActive]}>{item}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : null}
+
+      {tab === "plans" && (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Create fee plan</Text>
+            <Text style={styles.label}>Title</Text>
+            <TextInput value={title} onChangeText={setTitle} style={styles.input} placeholder="e.g. First Term Tuition" />
+            <Text style={styles.label}>Amount (NGN)</Text>
+            <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.input} placeholder="Amount" />
+            <Text style={styles.label}>Class</Text>
+            <View style={styles.choices}>{classes.map((item) => <Pressable key={item._id} onPress={() => setClassId(item._id)}><Text style={[styles.choice, classId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <Text style={styles.label}>Session</Text>
+            <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => setSessionId(item._id)}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <Text style={styles.label}>Term</Text>
+            <View style={styles.choices}>{terms.filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => <Pressable key={item._id} onPress={() => setTermId(item._id)}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <Text style={styles.label}>Payment policy</Text>
+            <View style={styles.choices}>
+              {(["full_only", "flexible_partial", "fixed_installment"] as const).map((item) => <Pressable key={item} onPress={() => setPolicy(item)}><Text style={[styles.choice, policy === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>)}
+            </View>
+            {policy === "flexible_partial" && <><Text style={styles.label}>Minimum payment (optional)</Text><TextInput value={minimumPayment} onChangeText={setMinimumPayment} keyboardType="decimal-pad" style={styles.input} placeholder="Minimum payment" /></>}
+            {policy === "fixed_installment" && <><Text style={styles.label}>Installment amount</Text><TextInput value={installmentAmount} onChangeText={setInstallmentAmount} keyboardType="decimal-pad" style={styles.input} placeholder="Installment amount" /></>}
+            <Text style={styles.label}>Description</Text>
+            <TextInput value={description} onChangeText={setDescription} style={styles.input} placeholder="Optional description" />
+            <Pressable disabled={saving} onPress={() => void createFeePlan()} style={[styles.primaryButton, saving && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Saving…" : "Create fee plan"}</Text></Pressable>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Assign a fee plan to class</Text>
+            <View style={styles.choices}>{plans.map((item) => <Pressable key={item._id} onPress={() => setSelectedPlan(item._id)}><Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.amount)}</Text></Pressable>)}</View>
+            <Pressable disabled={saving || !plans.length} onPress={() => void assignPlan()} style={[styles.primaryButton, (saving || !plans.length) && styles.disabled]}><Text style={styles.primaryText}>Assign to selected class</Text></Pressable>
+          </View>
+        </>
+      )}
+
+      {tab === "invoices" && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Student invoices and fee balances</Text>
+          {studentFees.map((fee) => (
+            <View key={fee._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{studentName(fee.studentId)}</Text>
+              <Text style={styles.meta}>{fee.title || "School fee"}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Expected</Text><Text style={styles.amount}>{money(fee.totalAmount ?? fee.amountExpected)}</Text></View>
+              <View style={styles.row}><Text style={styles.meta}>Paid</Text><Text style={styles.amount}>{money(fee.amountPaid)}</Text></View>
+              <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(fee.balance)}</Text></View>
+              <Text style={styles.status}>{fee.status || "pending"}</Text>
+              <View style={styles.inlineActions}>
+                <Pressable disabled={saving} onPress={() => void generateInvoice(fee)} style={styles.secondaryButton}><Text style={styles.secondaryText}>Generate invoice</Text></Pressable>
+                <Pressable onPress={() => { setSelectedFee(fee); setPaymentAmount(String(fee.balance ?? "")); setTab("payments"); }} style={styles.secondaryButton}><Text style={styles.secondaryText}>Record payment</Text></Pressable>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {tab === "payments" && (
+        <View style={styles.section}>
+          {selectedFee && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Record manual payment</Text>
+              <Text style={styles.cardTitle}>{studentName(selectedFee.studentId)}</Text>
+              <Text style={styles.meta}>Outstanding: {money(selectedFee.balance)}</Text>
+              <Text style={styles.label}>Payment amount</Text>
+              <TextInput value={paymentAmount} onChangeText={setPaymentAmount} keyboardType="decimal-pad" style={styles.input} />
+              <Text style={styles.label}>Method</Text>
+              <View style={styles.choices}>{(["cash", "bank_transfer", "pos"] as const).map((item) => <Pressable key={item} onPress={() => setPaymentMethod(item)}><Text style={[styles.choice, paymentMethod === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>)}</View>
+              <Pressable disabled={saving} onPress={() => void recordPayment()} style={[styles.primaryButton, saving && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Recording…" : "Record payment"}</Text></Pressable>
+              <Pressable onPress={() => setSelectedFee(null)} style={styles.cancel}><Text style={styles.cancelText}>Cancel</Text></Pressable>
+            </View>
+          )}
+          <Text style={styles.sectionTitle}>Payment history</Text>
+          {payments.map((payment) => (
+            <View key={payment._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{typeof payment.studentId === "object" ? [payment.studentId.firstName, payment.studentId.lastName].filter(Boolean).join(" ") : "Student payment"}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Amount</Text><Text style={styles.amount}>{money(payment.amount)}</Text></View>
+              <Text style={styles.meta}>{payment.method || "Payment"} · {payment.status || "unknown"}</Text>
+              {!!payment.createdAt && <Text style={styles.meta}>{new Date(payment.createdAt).toLocaleString()}</Text>}
+            </View>
+          ))}
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+function money(value: unknown) {
+  const amount = Number(value ?? 0);
+  return `₦${Number.isFinite(amount) ? amount.toLocaleString("en-NG", { maximumFractionDigits: 2 }) : "0"}`;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#F3F7FB" },
+  content: { padding: 20, paddingTop: 54, paddingBottom: 45 },
+  brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
+  title: { color: "#142B3A", fontSize: 26, fontWeight: "900", marginTop: 22 },
+  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
+  tabs: { flexDirection: "row", gap: 7, marginTop: 20 },
+  tab: { color: "#64748B", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 13, paddingVertical: 9, textTransform: "capitalize", fontSize: 11, fontWeight: "800" },
+  tabActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
+  card: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 13, padding: 15, marginTop: 12 },
+  section: { marginTop: 20 },
+  sectionTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900", marginBottom: 8 },
+  label: { color: "#475569", fontSize: 11, fontWeight: "800", marginTop: 12, marginBottom: 7 },
+  input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 11, color: "#1E293B", fontSize: 12 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  choice: { color: "#475569", backgroundColor: "#F1F5F9", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7, fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+  choiceActive: { color: "#075985", backgroundColor: "#DFF2FA" },
+  primaryButton: { backgroundColor: "#0B6E99", borderRadius: 9, padding: 13, alignItems: "center", marginTop: 15 },
+  primaryText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  secondaryButton: { backgroundColor: "#E4F4FA", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 9 },
+  secondaryText: { color: "#075985", fontSize: 10, fontWeight: "900" },
+  inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 13 },
+  cardTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
+  meta: { color: "#64748B", fontSize: 10, marginTop: 6 },
+  row: { flexDirection: "row", justifyContent: "space-between", marginTop: 9 },
+  amount: { color: "#1E293B", fontSize: 11, fontWeight: "900" },
+  status: { color: "#0B6E99", textTransform: "capitalize", fontSize: 10, fontWeight: "900", marginTop: 8 },
+  cancel: { alignSelf: "center", padding: 10 },
+  cancelText: { color: "#64748B", fontSize: 11, fontWeight: "800" },
+  disabled: { opacity: 0.5 },
+  error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
+  success: { color: "#166534", backgroundColor: "#DCFCE7", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
+});
