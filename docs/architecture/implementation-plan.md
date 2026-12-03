@@ -21,6 +21,7 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Super admin tenant list and status overview.
    - [x] Student enrollment, parent/guardian linking and student profile editing.
    - [x] Teacher creation, class assignment and teacher profile editing.
+   - [x] School-admin Form Master assignments, teacher reassignment history and teacher class-roster portal.
    - [x] Parent account creation, student linking and parent profile editing.
    - [x] Student login-account generation, password reset, printable PDF slips and WhatsApp sharing.
    - [x] Class and subject creation/editing with class-specific subject access.
