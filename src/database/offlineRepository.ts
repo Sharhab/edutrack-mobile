@@ -225,6 +225,22 @@ export const offlineRepository = {
     );
   },
 
+
+  async discardOperation(partition: AccountPartition, operationId: string) {
+    await ensurePartition(partition);
+    const database = await getDatabase();
+    const [accountId, schoolId] = partitionValues(partition);
+    const result = await database.runAsync(
+      `DELETE FROM sync_outbox
+       WHERE operation_id = ? AND account_id = ? AND school_id = ?
+       AND status IN ('conflict', 'failed')`,
+      operationId,
+      accountId,
+      schoolId,
+    );
+    return result.changes > 0;
+  },
+
   async clearAccountPartition(partition: AccountPartition) {
     const database = await getDatabase();
     const [accountId, schoolId] = partitionValues(partition);
