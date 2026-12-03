@@ -83,7 +83,8 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Student CBT exam listing, attempt start/resume, answer saving and online final submission.
    - [x] School admin exam list and publish/close controls.
    - [x] School admin CBT exam creation and detailed submitted-attempt review.
-   - [x] CBT draft exam editing (requires backend PR #10); [ ] manual result adjustment workflow.
+   - [x] CBT draft exam editing (requires backend PR #10).
+   - [x] Audited manual CBT score adjustment with mandatory reason (requires backend PR #12).
    - [x] Expo push registration/unregistration controls and notification inbox integration.
    - [x] Push tap routing to the authenticated role inbox.
    - [ ] Delivery receipt handling.
