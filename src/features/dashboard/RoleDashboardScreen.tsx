@@ -137,6 +137,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Fee management", href: "./fee-management" },
       { label: "Directory", href: "./directory" },
       { label: "Enroll student", href: "./enroll-student" },
+      { label: "Import students (CSV)", href: "./import-students" },
+      { label: "Reset student / teacher password", href: "./reset-credentials" },
       { label: "Student login accounts", href: "./student-accounts" },
       { label: "Add teacher", href: "./add-teacher" },
       { label: "Add parent", href: "./add-parent" },
@@ -145,6 +147,9 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Academic periods", href: "./academic-periods" },
       { label: "Results", href: "./results" },
       { label: "Grading scale", href: "./grading-scale" },
+      { label: "Academic periods", href: "./academic-periods" },
+      { label: "School profile & branding", href: "./settings" },
+      { label: "Announcements", href: "./announcements" },
       { label: "Staff attendance settings", href: "./teacher-attendance-settings" },
     );
   } else if (role === "teacher") {
