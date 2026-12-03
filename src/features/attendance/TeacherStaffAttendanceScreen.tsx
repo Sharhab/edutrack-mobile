@@ -44,7 +44,7 @@ export function TeacherStaffAttendanceScreen() {
       );
       const rows = Array.isArray(result) ? result : result.records ?? [];
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
-      setRecord(rows.find((item) => item.date === today) ?? rows[0] ?? null);
+      setRecord(rows.find((item) => item.date === today) ?? null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load your attendance.");
     } finally {
