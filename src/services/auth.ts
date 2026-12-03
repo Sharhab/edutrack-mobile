@@ -103,8 +103,19 @@ export async function logout(token: string): Promise<void> {
   await apiRequest("/auth/logout", { method: "POST", token });
 }
 
-export async function listDeviceSessions(token: string) {
-  return apiRequest<{ sessions: Array<Record<string, unknown>> }>("/auth/devices", { token });
+export type DeviceSession = {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  platform: "ios" | "android" | "unknown";
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+};
+
+export async function listDeviceSessions(token: string): Promise<DeviceSession[]> {
+  return apiRequest<DeviceSession[]>("/auth/devices", { token });
 }
 
 export async function revokeDeviceSession(token: string, sessionId: string): Promise<void> {
