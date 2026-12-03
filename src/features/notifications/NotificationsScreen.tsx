@@ -129,7 +129,7 @@ export function NotificationsScreen() {
         </Pressable>
       )) : (
         <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>You're all caught up</Text>
+          <Text style={styles.emptyTitle}>You&apos;re all caught up</Text>
           <Text style={styles.subtitle}>New school notifications will appear here.</Text>
         </View>
       )}
