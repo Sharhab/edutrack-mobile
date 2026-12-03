@@ -212,7 +212,7 @@ export function ParentPaymentsScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Invoices and payments</Text>
-      <Text style={styles.subtitle}>Review your children's invoices and pay securely online.</Text>
+      <Text style={styles.subtitle}>Review your children&apos;s invoices and pay securely online.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
