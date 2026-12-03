@@ -9,6 +9,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
@@ -116,6 +118,20 @@ export function ParentEnrollmentScreen() {
     }
   }
 
+
+  async function sharePdf() {
+    if (!issued) return;
+    try {
+      const safe = (value: string) => value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial;padding:25px;color:#172b3a}.slip{border:1px solid #cbd5e1;border-radius:12px;padding:25px}.brand{color:#0b6e99;font-weight:bold}.line{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:13px 0}.label{color:#64748b}.value{font-weight:bold}.note{color:#9a3412;font-size:11px;margin-top:20px}</style></head><body><main class="slip"><div class="brand">EduTrack</div><h2>Parent Login Slip</h2><p>${safe(issued.firstName)} ${safe(issued.lastName)}</p><div class="line"><span class="label">Email</span><strong class="value">${safe(issued.email)}</strong></div><div class="line"><span class="label">Temporary password</span><strong class="value">${safe(issued.password)}</strong></div><p class="note">Keep this slip private. Change your password after your first sign-in.</p></main></body></html>`;
+      const file = await Print.printToFileAsync({ html });
+      if (!await Sharing.isAvailableAsync()) throw new Error("Sharing is not available on this device.");
+      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", dialogTitle: "Print or share parent login slip", UTI: "com.adobe.pdf" });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to create parent login slip.");
+    }
+  }
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
@@ -129,6 +145,7 @@ export function ParentEnrollmentScreen() {
           <Text style={styles.credential}>Email: {issued.email}</Text>
           <Text style={styles.credential}>Temporary password: {issued.password}</Text>
           <Pressable onPress={() => void shareWhatsApp()} style={styles.whatsapp}><Text style={styles.whatsappText}>Share with WhatsApp</Text></Pressable>
+          <Pressable onPress={() => void sharePdf()} style={styles.whatsapp}><Text style={styles.whatsappText}>Print / share PDF login slip</Text></Pressable>
         </View>
       )}
       <Text style={styles.label}>First name *</Text>
