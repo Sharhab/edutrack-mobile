@@ -77,7 +77,7 @@ export function SuperAdminSubscriptionsScreen() {
           <Text style={styles.plan}>{item.plan || "Plan unavailable"} · {item.billingCycle || "Billing cycle unavailable"}</Text>
           {typeof item.amount === "number" && <Text style={styles.amount}>₦{item.amount.toLocaleString("en-NG")}</Text>}
           {!!(item.nextBillingDate || item.currentPeriodEnd) && (
-            <Text style={styles.date}>Next renewal: {new Date(item.nextBillingDate || item.currentPeriodEnd as string).toLocaleDateString()}</Text>
+            <Text style={styles.date}>Next renewal: {new Date(String(item.nextBillingDate ?? item.currentPeriodEnd)).toLocaleDateString()}</Text>
           )}
         </View>
       ))}
