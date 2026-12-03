@@ -33,7 +33,7 @@ export function NotificationsScreen() {
 
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
-    manual ? setRefreshing(true) : setLoading(true);
+    if (manual) setRefreshing(true); else setLoading(true);
     setError("");
     try {
       const token = await sessionStorage.getToken();
