@@ -174,7 +174,7 @@ export function StudentLoginAccountsScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Reset an existing student's password</Text>
+        <Text style={styles.sectionTitle}>Reset an existing student&apos;s password</Text>
         {loading ? <ActivityIndicator color="#0B6E99" /> : (
           <View style={styles.studentChoices}>
             {students.map((student) => (
