@@ -3,6 +3,7 @@ import type { AuthenticatedUser, UserRole } from "@/types/roles";
 
 type LoginResponse = {
   token: string;
+  refreshToken: string;
   user: {
     _id?: string;
     id?: string;
@@ -24,16 +25,18 @@ export type LoginInput =
 
 export type AuthSession = {
   token: string;
+  refreshToken: string;
   user: AuthenticatedUser & { mustChangePassword: boolean };
 };
 
 function normalizeSession(result: LoginResponse): AuthSession {
-  if (!result?.token || !result.user?.role) {
-    throw new Error("The server returned an incomplete login response.");
+  if (!result?.token || !result.refreshToken || !result.user?.role) {
+    throw new Error("The server returned an incomplete mobile session. Please update the EduTrack API and try again.");
   }
 
   return {
     token: result.token,
+    refreshToken: result.refreshToken,
     user: {
       id: String(result.user.id ?? result.user._id ?? ""),
       role: result.user.role,
@@ -84,7 +87,6 @@ export async function login(input: LoginInput): Promise<AuthSession> {
 export async function getCurrentUser(token: string): Promise<AuthenticatedUser> {
   const user = await apiRequest<Record<string, unknown>>("/auth/me", { token });
   const role = user.role as UserRole;
-
   if (!role) throw new Error("The server did not return the signed-in user's role.");
 
   return {
@@ -99,4 +101,15 @@ export async function getCurrentUser(token: string): Promise<AuthenticatedUser> 
 
 export async function logout(token: string): Promise<void> {
   await apiRequest("/auth/logout", { method: "POST", token });
+}
+
+export async function listDeviceSessions(token: string) {
+  return apiRequest<{ sessions: Array<Record<string, unknown>> }>("/auth/devices", { token });
+}
+
+export async function revokeDeviceSession(token: string, sessionId: string): Promise<void> {
+  await apiRequest(`/auth/devices/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+    token,
+  });
 }
