@@ -129,7 +129,7 @@ export function GradingScaleScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Grading scale</Text>
-      <Text style={styles.subtitle}>Define the grade bands and remarks used by your school's result calculations and report cards.</Text>
+      <Text style={styles.subtitle}>Define the grade bands and remarks used by your school&apos;s result calculations and report cards.</Text>
       <Text style={styles.status}>{configured ? "A school grading scale is configured." : "No grading scale has been saved yet."}</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
