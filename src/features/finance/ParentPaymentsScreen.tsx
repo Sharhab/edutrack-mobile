@@ -49,6 +49,11 @@ export function ParentPaymentsScreen() {
       const rows = await apiRequest<Child[]>("/parent-payments/children", { token });
       setChildren(rows);
       setStudentId((current) => current || rows[0]?._id || "");
+      const pending = await sessionStorage.getPendingPayment();
+      if (pending) {
+        setPendingReference(pending.reference);
+        setPendingInvoice(pending.invoiceId);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load linked children.");
     } finally {
@@ -95,6 +100,7 @@ export function ParentPaymentsScreen() {
       );
       setPendingReference(result.reference);
       setPendingInvoice(invoice._id);
+      await sessionStorage.savePendingPayment(result.reference, invoice._id);
       await Linking.openURL(result.authorizationUrl);
       setMessage("Complete payment in the secure Paystack page, then return here and verify the payment.");
     } catch (caught) {
@@ -118,6 +124,7 @@ export function ParentPaymentsScreen() {
       );
       setPendingReference("");
       setPendingInvoice("");
+      await sessionStorage.clearPendingPayment();
       setMessage("Payment verified successfully. Your invoice has been updated.");
       await loadInvoices();
     } catch (caught) {
