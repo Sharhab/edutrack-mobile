@@ -21,9 +21,11 @@ export function AcademicPeriodManagementScreen() {
   const [sessionName, setSessionName] = useState("");
   const [sessionStart, setSessionStart] = useState("");
   const [sessionEnd, setSessionEnd] = useState("");
+  const [sessionCurrent, setSessionCurrent] = useState(false);
   const [termName, setTermName] = useState("");
   const [termStart, setTermStart] = useState("");
   const [termEnd, setTermEnd] = useState("");
+  const [termCurrent, setTermCurrent] = useState(false);
   const [termOrder, setTermOrder] = useState("1");
   const [selectedSession, setSelectedSession] = useState("");
   const [selectedTermId, setSelectedTermId] = useState("");
@@ -63,7 +65,11 @@ export function AcademicPeriodManagementScreen() {
       setError("Session name must contain at least three characters.");
       return;
     }
-    if (sessionStart && sessionEnd && sessionEnd < sessionStart) {
+    if (!sessionStart || !sessionEnd) {
+      setError("Enter both the session start and end dates.");
+      return;
+    }
+    if (sessionEnd < sessionStart) {
       setError("Session end date must be on or after its start date.");
       return;
     }
@@ -80,12 +86,13 @@ export function AcademicPeriodManagementScreen() {
           name: sessionName.trim(),
           startDate: sessionStart || null,
           endDate: sessionEnd || null,
-          isCurrent: sessions.length === 0,
+          isCurrent: sessionCurrent,
         },
       });
       setSessionName("");
       setSessionStart("");
       setSessionEnd("");
+      setSessionCurrent(false);
       setMessage("Academic session created.");
       await load();
     } catch (caught) {
@@ -101,7 +108,11 @@ export function AcademicPeriodManagementScreen() {
       setError("Select a session and enter a valid term name and order.");
       return;
     }
-    if (termStart && termEnd && termEnd < termStart) {
+    if (!termStart || !termEnd) {
+      setError("Enter both the term start and end dates.");
+      return;
+    }
+    if (termEnd < termStart) {
       setError("Term end date must be on or after its start date.");
       return;
     }
@@ -120,12 +131,13 @@ export function AcademicPeriodManagementScreen() {
           startDate: termStart || null,
           endDate: termEnd || null,
           order,
-          isCurrent: false,
+          isCurrent: termCurrent,
         },
       });
       setTermName("");
       setTermStart("");
       setTermEnd("");
+      setTermCurrent(false);
       setTermOrder(String(order + 1));
       setMessage("Academic term created.");
       await load();
@@ -217,6 +229,7 @@ export function AcademicPeriodManagementScreen() {
             <TextInput value={sessionStart} onChangeText={setSessionStart} style={styles.input} placeholder="2026-09-01" />
             <Text style={styles.label}>End date (YYYY-MM-DD)</Text>
             <TextInput value={sessionEnd} onChangeText={setSessionEnd} style={styles.input} placeholder="2027-07-31" />
+            <Pressable onPress={() => setSessionCurrent((value) => !value)} style={styles.toggleRow}><Text style={styles.toggleMark}>{sessionCurrent ? "✓" : " "}</Text><Text style={styles.toggleText}>Make this the current session</Text></Pressable>
             <Pressable disabled={saving} onPress={() => void createSession()} style={[styles.primary, saving && styles.disabled]}><Text style={styles.primaryText}>Create session</Text></Pressable>
           </View>
 
@@ -260,6 +273,7 @@ export function AcademicPeriodManagementScreen() {
             <TextInput value={termStart} onChangeText={setTermStart} style={styles.input} placeholder="2026-09-01" />
             <Text style={styles.label}>End date (YYYY-MM-DD)</Text>
             <TextInput value={termEnd} onChangeText={setTermEnd} style={styles.input} placeholder="2026-12-18" />
+            <Pressable onPress={() => setTermCurrent((value) => !value)} style={styles.toggleRow}><Text style={styles.toggleMark}>{termCurrent ? "✓" : " "}</Text><Text style={styles.toggleText}>Make this the current term</Text></Pressable>
             <Pressable disabled={saving || !selectedSession} onPress={() => void createTerm()} style={[styles.primary, (saving || !selectedSession) && styles.disabled]}><Text style={styles.primaryText}>Create term</Text></Pressable>
           </View>
         </>
@@ -283,6 +297,9 @@ const styles = StyleSheet.create({
   meta: { color: "#64748B", fontSize: 10, marginTop: 5 },
   action: { backgroundColor: "#E4F4FA", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginLeft: 8 },
   actionText: { color: "#075985", fontSize: 9, fontWeight: "900" },
+  toggleRow: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 14 },
+  toggleMark: { width: 20, height: 20, textAlign: "center", textAlignVertical: "center", borderWidth: 1, borderColor: "#0B6E99", borderRadius: 5, color: "#0B6E99", fontWeight: "900" },
+  toggleText: { color: "#475569", fontSize: 12, fontWeight: "700" },
   label: { color: "#475569", fontSize: 11, fontWeight: "800", marginTop: 12, marginBottom: 6 },
   input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 11, color: "#1E293B", fontSize: 12 },
   primary: { backgroundColor: "#0B6E99", borderRadius: 9, padding: 13, alignItems: "center", marginTop: 14 },
