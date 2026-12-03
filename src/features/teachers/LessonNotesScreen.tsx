@@ -78,18 +78,19 @@ export function LessonNotesScreen() {
     setLoading(true); setError("");
     try {
       const token = await getToken();
-      const [classRows, sessionRows, termRows] = await Promise.all([
+      const [classRows, sessionRows] = await Promise.all([
         apiRequest<Option[]>("/options/classes", { token }),
         apiRequest<Option[]>("/options/sessions", { token }),
-        apiRequest<Option[]>("/options/terms", { token }),
       ]);
       setClasses(classRows);
       setSessions(sessionRows);
-      setTerms(termRows);
       const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
-      const currentTerm = termRows.find((item) => item.isCurrent && (!item.sessionId || item.sessionId === currentSession?.value))
-        ?? termRows.find((item) => !item.sessionId || item.sessionId === currentSession?.value)
-        ?? termRows[0];
+      const termRowsRaw = currentSession?.value
+        ? await apiRequest<Array<{ _id: string; name: string; isCurrent?: boolean }>>(`/terms?sessionId=${encodeURIComponent(currentSession.value)}`, { token })
+        : [];
+      const termRows = termRowsRaw.map((item) => ({ value: item._id, label: item.name, name: item.name, isCurrent: item.isCurrent, sessionId: currentSession?.value }));
+      setTerms(termRows);
+      const currentTerm = termRows.find((item) => item.isCurrent) ?? termRows[0];
       setClassId((value) => value || classRows[0]?.value || "");
       setSessionId((value) => value || currentSession?.value || "");
       setTermId((value) => value || currentTerm?.value || "");
@@ -159,7 +160,7 @@ export function LessonNotesScreen() {
   }
 
   async function save() {
-    if (!draft) return;
+    if (!draft || draft._id) return;
     setSaving(true); setError(""); setMessage("");
     try {
       const token = await getToken();
@@ -249,7 +250,9 @@ export function LessonNotesScreen() {
           <EditableField label="Evaluation questions (one per line)" value={lines(draft.content.evaluationQuestions)} onChange={(value) => updateContent("evaluationQuestions", fromLines(value))} />
           <EditableField label="Conclusion" value={draft.content.conclusion} onChange={(value) => updateContent("conclusion", value)} />
           <EditableField label="Assignment" value={draft.content.assignment} onChange={(value) => updateContent("assignment", value)} />
-          <Pressable disabled={saving} onPress={() => void save()} style={[styles.primary, saving && styles.disabled]}>{saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Save reviewed lesson note</Text>}</Pressable>
+          {!draft._id ? (
+            <Pressable disabled={saving} onPress={() => void save()} style={[styles.primary, saving && styles.disabled]}>{saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Save reviewed lesson note</Text>}</Pressable>
+          ) : <Text style={styles.helper}>This lesson note is already saved. Editing saved notes will be enabled when the API provides an update endpoint.</Text>}
         </View>
       )}
 
