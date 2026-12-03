@@ -54,12 +54,12 @@ export function TimetableScreen({ role }: Props) {
       if (!token) throw new Error("Please sign in again.");
 
       if (role === "student") {
-        const context = await apiRequest<{ session?: Item | null; term?: Item | null }>(
+        const context = await apiRequest<{ session?: Item | null; term?: Item | null; sessions?: Item[]; terms?: Item[] }>(
           "/student-portal/academic-context",
           { token },
         );
-        const studentSessions = context.session ? [context.session] : [];
-        const studentTerms = context.term ? [context.term] : [];
+        const studentSessions = context.sessions?.length ? context.sessions : context.session ? [context.session] : [];
+        const studentTerms = context.terms?.length ? context.terms : context.term ? [context.term] : [];
         setSessions(studentSessions);
         setTerms(studentTerms);
         setSessionId(context.session?._id ?? "");
