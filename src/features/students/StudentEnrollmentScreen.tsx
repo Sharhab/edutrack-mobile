@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
 type SchoolClass = { _id: string; name: string; level?: string };
+type ParentItem = { _id: string; userId?: { firstName?: string; lastName?: string; email?: string } };
 type CreatedStudent = {
   firstName?: string;
   lastName?: string;
@@ -24,6 +25,8 @@ type CreatedStudent = {
 export function StudentEnrollmentScreen() {
   const { user } = useAuth();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [parents, setParents] = useState<ParentItem[]>([]);
+  const [selectedParents, setSelectedParents] = useState<string[]>([]);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [admissionNumber, setAdmissionNumber] = useState("");
@@ -42,8 +45,12 @@ export function StudentEnrollmentScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const rows = await apiRequest<SchoolClass[]>("/classes", { token });
+      const [rows, parentRows] = await Promise.all([
+        apiRequest<SchoolClass[]>("/classes", { token }),
+        apiRequest<ParentItem[]>("/parents", { token }),
+      ]);
       setClasses(rows);
+      setParents(parentRows);
       if (!classId && rows.length) setClassId(rows[0]._id);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load classes.");
@@ -53,6 +60,12 @@ export function StudentEnrollmentScreen() {
   }, [user?.id, classId]);
 
   useEffect(() => { void loadClasses(); }, [loadClasses]);
+
+  function toggleParent(id: string) {
+    setSelectedParents((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+    );
+  }
 
   async function submit() {
     setError("");
@@ -74,6 +87,7 @@ export function StudentEnrollmentScreen() {
           admissionNumber: admissionNumber.trim(),
           gender,
           classId,
+          parentIds: selectedParents,
           phone: phone.trim(),
           email: email.trim(),
           status: "active",
@@ -86,6 +100,7 @@ export function StudentEnrollmentScreen() {
       setAdmissionNumber("");
       setPhone("");
       setEmail("");
+      setSelectedParents([]);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to enroll student.");
     } finally {
@@ -137,6 +152,18 @@ export function StudentEnrollmentScreen() {
           ))}
         </View>
       )}
+      <Text style={styles.label}>Link parent or guardian (optional)</Text>
+      <View style={styles.classList}>
+        {parents.map((parent) => {
+          const label = [parent.userId?.firstName, parent.userId?.lastName].filter(Boolean).join(" ") || parent.userId?.email || "Parent";
+          return (
+            <Pressable key={parent._id} onPress={() => toggleParent(parent._id)}>
+              <Text style={[styles.choice, selectedParents.includes(parent._id) && styles.choiceActive]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+        {!parents.length && <Text style={styles.helper}>No parent accounts are registered yet.</Text>}
+      </View>
       <Text style={styles.label}>Phone (optional)</Text>
       <TextInput value={phone} onChangeText={setPhone} style={styles.input} keyboardType="phone-pad" placeholder="Parent or student phone" />
       <Text style={styles.label}>Email (optional)</Text>
@@ -158,6 +185,7 @@ const styles = StyleSheet.create({
   input: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, padding: 13, color: "#1E293B", fontSize: 13 },
   choices: { flexDirection: "row", gap: 8 },
   classList: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  helper: { color: "#94A3B8", fontSize: 11 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 9, paddingHorizontal: 13, paddingVertical: 10, fontSize: 12, fontWeight: "700" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   submit: { backgroundColor: "#0B6E99", borderRadius: 11, padding: 16, alignItems: "center", marginTop: 24 },
