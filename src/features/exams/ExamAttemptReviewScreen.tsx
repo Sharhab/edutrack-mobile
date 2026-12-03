@@ -138,7 +138,7 @@ export function ExamAttemptReviewScreen() {
                 <View key={option.index} style={[styles.option, option.isCorrect && styles.correct, option.isSelected && !option.isCorrect && styles.incorrect]}>
                   <Text style={styles.optionText}>{String.fromCharCode(65 + option.index)}. {option.text}</Text>
                   {option.isCorrect && <Text style={styles.optionStatus}>Correct answer</Text>}
-                  {option.isSelected && <Text style={styles.optionStatus}>Student's answer</Text>}
+                  {option.isSelected && <Text style={styles.optionStatus}>Student&apos;s answer</Text>}
                 </View>
               ))}
             </View>
