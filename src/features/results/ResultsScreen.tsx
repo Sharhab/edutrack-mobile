@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { apiRequest } from "@/api/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { sessionStorage } from "@/services/session";
+import { offlineRepository } from "@/database/offlineRepository";
+
+type Child = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string };
+type ResultItem = {
+  _id: string;
+  subjectName?: string;
+  subjectCode?: string;
+  className?: string;
+  sessionName?: string;
+  termName?: string;
+  total?: number | null;
+  grade?: string;
+  remark?: string;
+  status?: string;
+};
+
+type Props = { role: "student" | "parent" };
+
+export function ResultsScreen({ role }: Props) {
+  const { user } = useAuth();
+  const [children, setChildren] = useState<Child[]>([]);
+  const [studentId, setStudentId] = useState("");
+  const [results, setResults] = useState<ResultItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState("");
+
+  const partition = useMemo(() => ({
+    accountId: user?.id ?? "",
+    schoolId: user?.schoolId,
+  }), [user?.id, user?.schoolId]);
+
+  const load = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+
+      let selectedStudentId = studentId;
+      if (role === "student") {
+        const profile = await apiRequest<{ id: string }>("/student-portal/me", { token });
+        selectedStudentId = profile.id;
+        setStudentId(profile.id);
+      } else {
+        const linkedChildren = await apiRequest<Child[]>("/parent/children", { token });
+        setChildren(linkedChildren);
+        if (!selectedStudentId) selectedStudentId = linkedChildren[0]?._id ?? "";
+        if (selectedStudentId && !linkedChildren.some((child) => child._id === selectedStudentId)) {
+          selectedStudentId = linkedChildren[0]?._id ?? "";
+        }
+        setStudentId(selectedStudentId);
+      }
+
+      if (!selectedStudentId) {
+        setResults([]);
+        return;
+      }
+
+      const rows = await apiRequest<ResultItem[]>(
+        `/results/student/${encodeURIComponent(selectedStudentId)}`,
+        { token },
+      );
+      setResults(rows);
+      setOffline(false);
+      await offlineRepository.putCache(
+        partition,
+        "student-results",
+        selectedStudentId,
+        rows,
+        30 * 60 * 1000,
+      );
+    } catch (caught) {
+      const cacheKey = studentId || "self";
+      const cached = await offlineRepository.getCache<ResultItem[]>(
+        partition, "student-results", cacheKey, { allowStale: true }
+      ).catch(() => null);
+      if (cached) {
+        setResults(cached.value);
+        setOffline(true);
+      } else {
+        setError(caught instanceof Error ? caught.message : "Unable to load results.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [role, user?.id, partition, studentId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const selectedChild = children.find((child) => child._id === studentId);
+  const grouped = useMemo(() => results.reduce<Record<string, ResultItem[]>>((groups, result) => {
+    const key = [result.sessionName || "Academic session", result.termName || "Term"].join(" · ");
+    (groups[key] ??= []).push(result);
+    return groups;
+  }, {}), [results]);
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.brand}>EduTrack</Text>
+      <Text style={styles.title}>Academic results</Text>
+      <Text style={styles.subtitle}>{role === "student" ? "Your published assessment results" : "Your children's published assessment results"}</Text>
+      {role === "parent" && children.length > 0 && (
+        <View style={styles.childChoices}>
+          {children.map((child) => (
+            <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
+              <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>
+                {child.firstName} {child.lastName}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {role === "parent" && selectedChild && (
+        <Text style={styles.selectedChild}>Viewing {selectedChild.firstName} {selectedChild.lastName} · {selectedChild.admissionNumber}</Text>
+      )}
+      {offline && <Text style={styles.offline}>Offline · saved results may be out of date</Text>}
+      {!!error && <Text style={styles.error}>{error}</Text>}
+      {loading && !results.length ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : results.length ? (
+        Object.entries(grouped).map(([period, rows]) => (
+          <View key={period} style={styles.period}>
+            <Text style={styles.periodTitle}>{period}</Text>
+            {rows.map((item) => (
+              <View key={item._id} style={styles.card}>
+                <View style={styles.cardTop}>
+                  <View style={styles.subjectWrap}>
+                    <Text style={styles.subject}>{item.subjectName || "Subject"}</Text>
+                    {!!item.subjectCode && <Text style={styles.code}>{item.subjectCode}</Text>}
+                  </View>
+                  <Text style={styles.score}>{item.total ?? "—"}</Text>
+                </View>
+                <View style={styles.cardBottom}>
+                  <Text style={styles.grade}>Grade {item.grade || "—"}</Text>
+                  <Text style={styles.remark}>{item.remark || item.status || ""}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        ))
+      ) : !error && !loading ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>No results available</Text>
+          <Text style={styles.subtitle}>Results will appear here when your school publishes them.</Text>
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#F3F7FB" },
+  content: { padding: 20, paddingTop: 54, paddingBottom: 40 },
+  brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
+  title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
+  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
+  childChoices: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
+  choice: { color: "#475569", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 12, fontWeight: "700" },
+  choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
+  selectedChild: { color: "#64748B", fontSize: 12, marginTop: 10 },
+  offline: { color: "#8A4B08", backgroundColor: "#FFF2D8", borderRadius: 9, padding: 10, fontSize: 12, marginTop: 14 },
+  error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, fontSize: 12, marginTop: 14 },
+  period: { marginTop: 24 },
+  periodTitle: { color: "#142B3A", fontSize: 16, fontWeight: "900", marginBottom: 10 },
+  card: { backgroundColor: "#FFFFFF", borderRadius: 13, borderWidth: 1, borderColor: "#E2EAF0", padding: 15, marginBottom: 9 },
+  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  subjectWrap: { flex: 1 },
+  subject: { color: "#1E293B", fontSize: 14, fontWeight: "900" },
+  code: { color: "#94A3B8", fontSize: 11, marginTop: 3 },
+  score: { color: "#0B6E99", fontSize: 22, fontWeight: "900" },
+  cardBottom: { flexDirection: "row", justifyContent: "space-between", marginTop: 12, borderTopWidth: 1, borderTopColor: "#EDF2F6", paddingTop: 10 },
+  grade: { color: "#334155", fontSize: 12, fontWeight: "800" },
+  remark: { color: "#64748B", fontSize: 11, maxWidth: "65%", textAlign: "right" },
+  empty: { backgroundColor: "#FFFFFF", padding: 20, borderRadius: 13, marginTop: 24 },
+  emptyTitle: { color: "#1E293B", fontSize: 16, fontWeight: "900" },
+});
