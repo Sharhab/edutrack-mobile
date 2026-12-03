@@ -1,0 +1,272 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { ApiError, apiRequest } from "@/api/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { sessionStorage } from "@/services/session";
+import { offlineRepository } from "@/database/offlineRepository";
+
+type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type ClassItem = { _id: string; name: string };
+type StudentItem = {
+  _id: string;
+  fullName: string;
+  admissionNumber: string;
+};
+type AttendanceStatus = "present" | "absent" | "late";
+
+type TeacherContext = {
+  classes: ClassItem[];
+  sessions: AcademicItem[];
+  terms: AcademicItem[];
+  session?: AcademicItem | null;
+  term?: AcademicItem | null;
+};
+
+export function TeacherAttendanceScreen() {
+  const { user } = useAuth();
+  const [context, setContext] = useState<TeacherContext | null>(null);
+  const [classId, setClassId] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
+  const [students, setStudents] = useState<StudentItem[]>([]);
+  const [statuses, setStatuses] = useState<Record<string, AttendanceStatus>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [offline, setOffline] = useState(false);
+
+  const partition = useMemo(() => ({
+    accountId: user?.id ?? "",
+    schoolId: user?.schoolId,
+  }), [user?.id, user?.schoolId]);
+
+  const loadContext = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const result = await apiRequest<TeacherContext>("/results/teacher/results/context", { token });
+      setContext(result);
+      const activeSession = result.session ?? result.sessions?.find((item) => item.isCurrent) ?? result.sessions?.[0];
+      const activeTerm = result.term ?? result.terms?.find((item) =>
+        !activeSession || String(item.sessionId) === String(activeSession._id)
+      ) ?? result.terms?.find((item) => item.isCurrent) ?? result.terms?.[0];
+      setSessionId(activeSession?._id ?? "");
+      setTermId(activeTerm?._id ?? "");
+      await offlineRepository.putCache(partition, "teacher-attendance", "context", result, 30 * 60 * 1000);
+      setOffline(false);
+    } catch (caught) {
+      const cached = await offlineRepository.getCache<TeacherContext>(
+        partition, "teacher-attendance", "context", { allowStale: true }
+      ).catch(() => null);
+      if (cached) {
+        setContext(cached.value);
+        const activeSession = cached.value.session ?? cached.value.sessions?.find((item) => item.isCurrent) ?? cached.value.sessions?.[0];
+        const activeTerm = cached.value.term ?? cached.value.terms?.find((item) =>
+          !activeSession || String(item.sessionId) === String(activeSession._id)
+        ) ?? cached.value.terms?.[0];
+        setSessionId(activeSession?._id ?? "");
+        setTermId(activeTerm?._id ?? "");
+        setOffline(true);
+      } else {
+        setError(caught instanceof Error ? caught.message : "Unable to load classes and academic periods.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, partition]);
+
+  useEffect(() => { void loadContext(); }, [loadContext]);
+
+  const loadStudents = useCallback(async (selectedClassId: string) => {
+    if (!selectedClassId || !sessionId || !user?.id) return;
+    setClassId(selectedClassId);
+    setMessage("");
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const result = await apiRequest<{ students: StudentItem[] }>(
+        `/teacher/classes/${encodeURIComponent(selectedClassId)}/students?sessionId=${encodeURIComponent(sessionId)}`,
+        { token },
+      );
+      setStudents(result.students ?? []);
+      setStatuses(Object.fromEntries((result.students ?? []).map((student) => [student._id, "present"])));
+      await offlineRepository.putCache(partition, "teacher-class-students", selectedClassId, result.students ?? [], 30 * 60 * 1000);
+      setOffline(false);
+    } catch (caught) {
+      const cached = await offlineRepository.getCache<StudentItem[]>(
+        partition, "teacher-class-students", selectedClassId, { allowStale: true }
+      ).catch(() => null);
+      if (cached) {
+        setStudents(cached.value);
+        setStatuses(Object.fromEntries(cached.value.map((student) => [student._id, "present"])));
+        setOffline(true);
+      } else {
+        setError(caught instanceof Error ? caught.message : "Unable to load students.");
+      }
+    }
+  }, [sessionId, user?.id, partition]);
+
+  function cycleStatus(studentId: string) {
+    const sequence: AttendanceStatus[] = ["present", "absent", "late"];
+    setStatuses((current) => {
+      const index = sequence.indexOf(current[studentId] ?? "present");
+      return { ...current, [studentId]: sequence[(index + 1) % sequence.length] };
+    });
+  }
+
+  async function submitRegister() {
+    if (!classId || !sessionId || !termId || !students.length) {
+      setError("Select a class and academic period, then load its students.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    const payload = {
+      classId,
+      sessionId,
+      termId,
+      attendance: students.map((student) => ({
+        studentId: student._id,
+        status: statuses[student._id] ?? "present",
+      })),
+    };
+
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/teacher/attendance", { method: "POST", body: payload, token });
+      setMessage("Attendance submitted successfully.");
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 0) {
+        try {
+          const operationId = await offlineRepository.enqueueAttendanceRegister(
+            partition,
+            "save-class-register",
+            payload,
+          );
+          setMessage(`No connection. Attendance saved as an offline draft (${operationId}). It has not been submitted to the school yet.`);
+          setOffline(true);
+        } catch (queueError) {
+          setError(queueError instanceof Error ? queueError.message : "Unable to save offline draft.");
+        }
+      } else {
+        setError(caught instanceof Error ? caught.message : "Unable to submit attendance.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading && !context) {
+    return <View style={styles.center}><ActivityIndicator size="large" color="#0B6E99" /><Text style={styles.muted}>Loading teacher classes…</Text></View>;
+  }
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.brand}>EduTrack</Text>
+      <Text style={styles.title}>Class attendance</Text>
+      <Text style={styles.subtitle}>Select your class and mark each learner present, absent or late.</Text>
+      {offline && <Text style={styles.offline}>Offline · saved data may be out of date</Text>}
+      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!message && <Text style={styles.success}>{message}</Text>}
+
+      <Text style={styles.label}>Academic session</Text>
+      <View style={styles.choices}>
+        {(context?.sessions ?? []).map((item) => (
+          <Pressable key={item._id} onPress={() => { setSessionId(item._id); setClassId(""); setStudents([]); }}>
+            <Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Text style={styles.label}>Term</Text>
+      <View style={styles.choices}>
+        {(context?.terms ?? []).filter((item) => !item.sessionId || !sessionId || String(item.sessionId) === sessionId).map((item) => (
+          <Pressable key={item._id} onPress={() => { setTermId(item._id); setClassId(""); setStudents([]); }}>
+            <Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Text style={styles.label}>Your assigned classes</Text>
+      <View style={styles.choices}>
+        {(context?.classes ?? []).map((item) => (
+          <Pressable key={item._id} onPress={() => void loadStudents(item._id)}>
+            <Text style={[styles.choice, classId === item._id && styles.choiceActive]}>{item.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {students.length > 0 && (
+        <>
+          <View style={styles.rosterHeader}>
+            <Text style={styles.sectionTitle}>Student register ({students.length})</Text>
+            <Text style={styles.hint}>Tap status to change</Text>
+          </View>
+          {students.map((student) => {
+            const status = statuses[student._id] ?? "present";
+            return (
+              <Pressable key={student._id} onPress={() => cycleStatus(student._id)} style={styles.studentRow}>
+                <View style={styles.studentInfo}>
+                  <Text style={styles.studentName}>{student.fullName}</Text>
+                  <Text style={styles.studentAdmission}>{student.admissionNumber}</Text>
+                </View>
+                <Text style={[styles.status, status === "present" ? styles.present : status === "absent" ? styles.absent : styles.late]}>
+                  {status.toUpperCase()}
+                </Text>
+              </Pressable>
+            );
+          })}
+          <Pressable disabled={saving || offline} onPress={() => void submitRegister()} style={[styles.submit, (saving || offline) && styles.submitDisabled]}>
+            {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>{offline ? "Reconnect to submit" : "Submit attendance"}</Text>}
+          </Pressable>
+          {offline && <Text style={styles.hint}>The offline draft is saved on this device. It will need synchronization after the API supports safe idempotent sync.</Text>}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#F3F7FB" },
+  content: { padding: 20, paddingTop: 54, paddingBottom: 45 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F3F7FB", gap: 12 },
+  brand: { color: "#0B6E99", fontWeight: "900", fontSize: 17 },
+  title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
+  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 7 },
+  label: { color: "#334155", fontSize: 13, fontWeight: "800", marginTop: 22, marginBottom: 9 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  choice: { overflow: "hidden", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: "#475569", fontSize: 12, fontWeight: "700" },
+  choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
+  rosterHeader: { marginTop: 26, marginBottom: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  sectionTitle: { color: "#142B3A", fontSize: 16, fontWeight: "900" },
+  hint: { color: "#94A3B8", fontSize: 11, lineHeight: 17, marginTop: 8 },
+  studentRow: { backgroundColor: "#FFFFFF", borderRadius: 12, borderWidth: 1, borderColor: "#E2EAF0", padding: 14, marginBottom: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  studentInfo: { flex: 1 },
+  studentName: { color: "#1E293B", fontSize: 13, fontWeight: "800" },
+  studentAdmission: { color: "#94A3B8", fontSize: 11, marginTop: 4 },
+  status: { overflow: "hidden", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, fontSize: 10, fontWeight: "900" },
+  present: { color: "#166534", backgroundColor: "#DCFCE7" },
+  absent: { color: "#991B1B", backgroundColor: "#FEE2E2" },
+  late: { color: "#92400E", backgroundColor: "#FEF3C7" },
+  submit: { backgroundColor: "#0B6E99", padding: 16, alignItems: "center", borderRadius: 12, marginTop: 16 },
+  submitDisabled: { opacity: 0.55 },
+  submitText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  muted: { color: "#64748B", fontSize: 13 },
+  offline: { color: "#8A4B08", backgroundColor: "#FFF2D8", padding: 10, borderRadius: 9, marginTop: 14, fontSize: 12 },
+  error: { color: "#B91C1C", backgroundColor: "#FEE2E2", padding: 10, borderRadius: 9, marginTop: 14, fontSize: 12 },
+  success: { color: "#166534", backgroundColor: "#DCFCE7", padding: 10, borderRadius: 9, marginTop: 14, fontSize: 12 },
+});
