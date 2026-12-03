@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useAuth } from "@/contexts/AuthContext";
+import { sessionStorage } from "@/services/session";
+import { fetchRoleDashboard, type DashboardPayload } from "@/services/dashboard";
+import { offlineRepository } from "@/database/offlineRepository";
+import type { UserRole } from "@/types/roles";
+
+type Props = { role: UserRole; title: string };
+
+const roleDescriptions: Record<UserRole, string> = {
+  school_admin: "Your school's operations, academics and finance at a glance.",
+  teacher: "Your assigned classes, students and teaching activities.",
+  student: "Your learning profile and academic information.",
+  parent: "Your children's learning and school updates.",
+  super_admin: "Platform-wide school and subscription overview.",
+};
+
+function humanize(value: string) {
+  return value
+    .replace(/([A-Z])/g, " $1")
+    .replace(/[_-]/g, " ")
+    .replace(/^./, (letter) => letter.toUpperCase());
+}
+
+function displayValue(value: unknown): string | null {
+  if (typeof value === "number") return value.toLocaleString();
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string") return value.length > 64 ? `${value.slice(0, 61)}…` : value;
+  return null;
+}
+
+function statsFrom(data: DashboardPayload): Array<[string, string]> {
+  const source = data.stats && typeof data.stats === "object"
+    ? data.stats as Record<string, unknown>
+    : data;
+  return Object.entries(source)
+    .filter(([key, value]) => !key.toLowerCase().includes("alltime"))
+    .map(([key, value]) => {
+      const formatted = displayValue(value);
+      return formatted ? [humanize(key), formatted] as [string, string] : null;
+    })
+    .filter((entry): entry is [string, string] => Boolean(entry))
+    .slice(0, 8);
+}
+
+function listFrom(data: DashboardPayload): Array<{ title: string; subtitle: string }> {
+  const keys = ["recentAnnouncements", "announcements", "recentTenants", "recentPayments", "children", "recentResults"];
+  for (const key of keys) {
+    const value = data[key];
+    if (Array.isArray(value) && value.length) {
+      return value.slice(0, 5).map((item, index) => {
+        const row = item as Record<string, unknown>;
+        const title = String(
+          row.title ?? row.name ?? row.fullName ??
+          [row.firstName, row.lastName].filter(Boolean).join(" ") ??
+          `Item ${index + 1}`
+        );
+        const subtitle = String(
+          row.message ?? row.className ?? row.status ?? row.email ?? row.createdAt ?? ""
+        );
+        return { title: title === "undefined" || !title ? `Item ${index + 1}` : title, subtitle };
+      });
+    }
+  }
+  return [];
+}
+
+export function RoleDashboardScreen({ role, title }: Props) {
+  const { user, signOut, isOfflineSession } = useAuth();
+  const [data, setData] = useState<DashboardPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [offline, setOffline] = useState(isOfflineSession);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async (manual = false) => {
+    if (!user?.id) return;
+    if (manual) setRefreshing(true);
+    else setLoading(true);
+    setError("");
+
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Your session has ended. Please sign in again.");
+      const result = await fetchRoleDashboard(role, token);
+      setData(result);
+      setOffline(false);
+      await offlineRepository.putCache(
+        { accountId: user.id, schoolId: user.schoolId },
+        "role-dashboard",
+        role,
+        result,
+        5 * 60 * 1000,
+      );
+    } catch (caught) {
+      const cached = await offlineRepository.getCache<DashboardPayload>(
+        { accountId: user.id, schoolId: user.schoolId },
+        "role-dashboard",
+        role,
+        { allowStale: true },
+      ).catch(() => null);
+      if (cached) {
+        setData(cached.value);
+        setOffline(true);
+      } else {
+        setError(caught instanceof Error ? caught.message : "Unable to load dashboard.");
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [role, user?.id, user?.schoolId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const stats = data ? statsFrom(data) : [];
+  const items = data ? listFrom(data) : [];
+  const profile = data && role === "student" ? data : null;
+  const firstName = user?.firstName || "there";
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
+    >
+      <View style={styles.topBar}>
+        <View>
+          <Text style={styles.brand}>EduTrack</Text>
+          <Text style={styles.eyebrow}>{humanize(role)}</Text>
+        </View>
+        <Pressable onPress={() => void signOut()} style={styles.signOut}>
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.hero}>
+        <Text style={styles.greeting}>Hello, {firstName}</Text>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.description}>{roleDescriptions[role]}</Text>
+        {(offline || isOfflineSession) && (
+          <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
+        )}
+      </View>
+
+      {loading && !data ? (
+        <View style={styles.loading}><ActivityIndicator size="large" color="#0B6E99" /><Text style={styles.muted}>Loading your workspace…</Text></View>
+      ) : error && !data ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>Dashboard unavailable</Text>
+          <Text style={styles.muted}>{error}</Text>
+          <Pressable onPress={() => void load(true)} style={styles.retry}><Text style={styles.retryText}>Try again</Text></Pressable>
+        </View>
+      ) : (
+        <>
+          {stats.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Overview</Text>
+              <View style={styles.grid}>
+                {stats.map(([label, value]) => (
+                  <View key={label} style={styles.statCard}>
+                    <Text style={styles.statValue}>{value}</Text>
+                    <Text style={styles.statLabel}>{label}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {profile && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Student profile</Text>
+              <View style={styles.panel}>
+                <ProfileRow label="Full name" value={profile.fullName} />
+                <ProfileRow label="Admission number" value={profile.admissionNumber} />
+                <ProfileRow label="Gender" value={profile.gender} />
+                <ProfileRow label="Class" value={(profile.class as Record<string, unknown> | null)?.name} />
+              </View>
+            </View>
+          )}
+
+          {items.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>
+                {role === "parent" ? "Children and updates" : role === "super_admin" ? "Recent schools and activity" : "Recent updates"}
+              </Text>
+              <View style={styles.panel}>
+                {items.map((item, index) => (
+                  <View key={`${item.title}-${index}`} style={[styles.listItem, index > 0 && styles.listDivider]}>
+                    <Text style={styles.itemTitle}>{item.title}</Text>
+                    {!!item.subtitle && <Text style={styles.itemSubtitle}>{item.subtitle}</Text>}
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {!stats.length && !items.length && !profile && (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>Your workspace is ready</Text>
+              <Text style={styles.muted}>There is no dashboard information to display yet.</Text>
+            </View>
+          )}
+        </>
+      )}
+
+      <Text style={styles.footer}>EduTrack · Secure school management</Text>
+    </ScrollView>
+  );
+}
+
+function ProfileRow({ label, value }: { label: string; value: unknown }) {
+  const textValue = displayValue(value) ?? "Not available";
+  return (
+    <View style={styles.profileRow}>
+      <Text style={styles.profileLabel}>{label}</Text>
+      <Text style={styles.profileValue}>{textValue}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#F3F7FB" },
+  content: { padding: 20, paddingTop: 54, paddingBottom: 40 },
+  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  brand: { color: "#0B6E99", fontSize: 18, fontWeight: "900", letterSpacing: 0.5 },
+  eyebrow: { color: "#64748B", fontSize: 11, fontWeight: "700", marginTop: 3, textTransform: "uppercase" },
+  signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
+  signOutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
+  hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 22 },
+  greeting: { color: "#CBEAF6", fontSize: 13, fontWeight: "700" },
+  title: { color: "#FFFFFF", fontSize: 25, fontWeight: "900", marginTop: 7 },
+  description: { color: "#E0F2F8", fontSize: 13, lineHeight: 20, marginTop: 8 },
+  offlinePill: { alignSelf: "flex-start", backgroundColor: "#FFF2D8", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, marginTop: 13 },
+  offlineText: { color: "#8A4B08", fontSize: 11, fontWeight: "800" },
+  section: { marginTop: 25 },
+  sectionTitle: { color: "#142B3A", fontSize: 17, fontWeight: "900", marginBottom: 12 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  statCard: { width: "48%", flexGrow: 1, minHeight: 92, backgroundColor: "#FFFFFF", borderRadius: 15, padding: 15, borderWidth: 1, borderColor: "#E2EAF0" },
+  statValue: { color: "#0B6E99", fontSize: 23, fontWeight: "900" },
+  statLabel: { color: "#64748B", fontSize: 12, fontWeight: "700", marginTop: 6 },
+  panel: { backgroundColor: "#FFFFFF", borderRadius: 15, borderWidth: 1, borderColor: "#E2EAF0", paddingHorizontal: 15 },
+  listItem: { paddingVertical: 14 },
+  listDivider: { borderTopWidth: 1, borderTopColor: "#EDF2F6" },
+  itemTitle: { color: "#1E293B", fontSize: 14, fontWeight: "800" },
+  itemSubtitle: { color: "#64748B", fontSize: 12, lineHeight: 18, marginTop: 4 },
+  profileRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: "#EDF2F6" },
+  profileLabel: { color: "#64748B", fontSize: 12 },
+  profileValue: { color: "#1E293B", fontSize: 12, fontWeight: "800", maxWidth: "58%", textAlign: "right" },
+  loading: { padding: 35, alignItems: "center", gap: 12 },
+  muted: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
+  empty: { backgroundColor: "#FFFFFF", borderRadius: 15, padding: 20, marginTop: 22, borderWidth: 1, borderColor: "#E2EAF0" },
+  emptyTitle: { color: "#1E293B", fontSize: 16, fontWeight: "900" },
+  retry: { alignSelf: "flex-start", backgroundColor: "#0B6E99", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginTop: 14 },
+  retryText: { color: "#FFFFFF", fontWeight: "800" },
+  footer: { color: "#94A3B8", textAlign: "center", fontSize: 11, marginTop: 32 },
+});
