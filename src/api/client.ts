@@ -180,6 +180,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         }
         throw new ApiError("Network unavailable after refreshing your session.", 0);
       }
+    } else if (await sessionStorage.getRefreshToken()) {
+      // Refresh was temporarily unreachable; keep the cached offline identity.
+      throw new ApiError("Network unavailable while refreshing your session.", 0);
     }
   }
 
