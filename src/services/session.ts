@@ -30,6 +30,9 @@ export const sessionStorage = {
   savePendingPayment: (reference: string, invoiceId: string) =>
     SecureStore.setItemAsync(PENDING_PAYMENT_KEY, JSON.stringify({ reference, invoiceId })),
   clearPendingPayment: () => SecureStore.deleteItemAsync(PENDING_PAYMENT_KEY),
+  savePendingOnboarding: (reference: string) => SecureStore.setItemAsync(PENDING_ONBOARDING_KEY, reference),
+  getPendingOnboarding: () => SecureStore.getItemAsync(PENDING_ONBOARDING_KEY),
+  clearPendingOnboarding: () => SecureStore.deleteItemAsync(PENDING_ONBOARDING_KEY),
   saveSession: async (accessToken: string, refreshToken: string) => {
     await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken);
     await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
@@ -41,6 +44,7 @@ export const sessionStorage = {
       SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
       SecureStore.deleteItemAsync(USER_SNAPSHOT_KEY),
       SecureStore.deleteItemAsync(PENDING_PAYMENT_KEY),
+      SecureStore.deleteItemAsync(PENDING_ONBOARDING_KEY),
     ]);
     invalidationListeners.forEach((listener) => listener());
   },
