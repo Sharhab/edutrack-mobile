@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -10,6 +12,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
@@ -27,6 +31,9 @@ type Tenant = {
   subscriptionExpiresAt?: string;
   trialEndsAt?: string;
 };
+
+type AdminAccount = { _id: string; firstName?: string; lastName?: string; email?: string; isActive?: boolean; lastLogin?: string };
+type AdminCredentials = { schoolName: string; admin: { _id: string; name: string; email: string }; temporaryPassword: string; mustChangePassword: boolean };
 
 type TenantForm = {
   plan: "starter" | "growth" | "premium";
@@ -52,6 +59,11 @@ export function SuperAdminSchoolsScreen() {
     expiryDate: "", trialEndsAt: "", isActive: false,
   });
   const [saving, setSaving] = useState(false);
+  const [adminSchool, setAdminSchool] = useState<Tenant | null>(null);
+  const [admins, setAdmins] = useState<AdminAccount[]>([]);
+  const [loadingAdmins, setLoadingAdmins] = useState(false);
+  const [resettingAdminId, setResettingAdminId] = useState("");
+  const [adminCredentials, setAdminCredentials] = useState<AdminCredentials | null>(null);
 
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
@@ -122,6 +134,77 @@ export function SuperAdminSchoolsScreen() {
     }
   }
 
+
+  async function openAdmins(school: Tenant) {
+    setAdminSchool(school); setAdmins([]); setAdminCredentials(null);
+    setLoadingAdmins(true); setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      setAdmins(await apiRequest<AdminAccount[]>(`/super-admin/tenants/${encodeURIComponent(school._id)}/admins`, { token }));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load school administrators.");
+    } finally {
+      setLoadingAdmins(false);
+    }
+  }
+
+  function confirmAdminPasswordReset(admin: AdminAccount) {
+    if (!adminSchool) return;
+    Alert.alert(
+      "Reset school administrator password?",
+      `A new temporary password will be generated for ${admin.email || "this administrator"} and the current password will stop working.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Reset password", style: "destructive", onPress: () => { void resetAdminPassword(admin); } },
+      ],
+    );
+  }
+
+  async function resetAdminPassword(admin: AdminAccount) {
+    if (!adminSchool) return;
+    setResettingAdminId(admin._id); setError(""); setMessage(""); setAdminCredentials(null);
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const result = await apiRequest<AdminCredentials>(
+        `/super-admin/tenants/${encodeURIComponent(adminSchool._id)}/admins/${encodeURIComponent(admin._id)}/reset-password`,
+        { method: "POST", token },
+      );
+      setAdminCredentials(result);
+      setMessage("Administrator password reset. Deliver the temporary credentials privately.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to reset administrator password.");
+    } finally {
+      setResettingAdminId("");
+    }
+  }
+
+  async function shareAdminWhatsApp() {
+    if (!adminCredentials) return;
+    const text = [
+      "EduTrack School Administrator Login",
+      `School: ${adminCredentials.schoolName}`,
+      `Administrator: ${adminCredentials.admin.name}`,
+      `Email: ${adminCredentials.admin.email}`,
+      `Temporary password: ${adminCredentials.temporaryPassword}`,
+      "Change this temporary password immediately after signing in.",
+    ].join("\\n");
+    try { await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`); }
+    catch { setError("Unable to open WhatsApp sharing."); }
+  }
+
+  async function shareAdminPdf() {
+    if (!adminCredentials) return;
+    const safe = (value: string) => value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial;padding:25px;color:#172b3a}.slip{border:1px solid #cbd5e1;border-radius:12px;padding:25px}.brand{color:#0b6e99;font-weight:bold}.line{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:13px 0}.label{color:#64748b}.value{font-weight:bold}.note{color:#9a3412;font-size:11px;margin-top:20px}</style></head><body><main class="slip"><div class="brand">EduTrack</div><h2>School Administrator Login Slip</h2><p>${safe(adminCredentials.schoolName)}</p><div class="line"><span class="label">Administrator</span><strong class="value">${safe(adminCredentials.admin.name)}</strong></div><div class="line"><span class="label">Email</span><strong class="value">${safe(adminCredentials.admin.email)}</strong></div><div class="line"><span class="label">Temporary password</span><strong class="value">${safe(adminCredentials.temporaryPassword)}</strong></div><p class="note">Keep this slip private. Change the temporary password immediately after signing in.</p></main></body></html>`;
+    try {
+      const file = await Print.printToFileAsync({ html });
+      if (!await Sharing.isAvailableAsync()) throw new Error("Sharing is not available on this device.");
+      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", dialogTitle: "Print or share administrator login slip", UTI: "com.adobe.pdf" });
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Unable to create administrator login slip."); }
+  }
+
   const active = schools.filter((school) => school.isActive).length;
 
   return (
@@ -154,6 +237,7 @@ export function SuperAdminSchoolsScreen() {
           </View>
           {!!school.subscriptionExpiresAt && <Text style={styles.meta}>Subscription expires {new Date(school.subscriptionExpiresAt).toLocaleDateString()}</Text>}
           <Pressable onPress={() => openManage(school)} style={styles.manageButton}><Text style={styles.manageText}>Manage school access & plan</Text></Pressable>
+          <Pressable onPress={() => void openAdmins(school)} style={styles.adminButton}><Text style={styles.adminButtonText}>School administrators & password reset</Text></Pressable>
         </View>
       ))}
       {!loading && !schools.length && !error && <View style={styles.card}><Text style={styles.schoolName}>No schools found</Text></View>}
@@ -184,6 +268,41 @@ export function SuperAdminSchoolsScreen() {
           <Pressable onPress={() => setSelected(null)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></Pressable>
         </ScrollView>
       </Modal>
+
+      <Modal visible={Boolean(adminSchool)} animationType="slide" onRequestClose={() => setAdminSchool(null)}>
+        <ScrollView style={styles.modal} contentContainerStyle={styles.modalContent}>
+          <Text style={styles.brand}>EduTrack · Super Admin</Text>
+          <Text style={styles.title}>School administrator accounts</Text>
+          <Text style={styles.subtitle}>{adminSchool?.name}</Text>
+          {!!error && <Text style={styles.error}>{error}</Text>}
+          {!!message && <Text style={styles.success}>{message}</Text>}
+          {loadingAdmins ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : admins.map((admin) => (
+            <View key={admin._id} style={styles.adminCard}>
+              <Text style={styles.adminName}>{[admin.firstName, admin.lastName].filter(Boolean).join(" ") || "School administrator"}</Text>
+              <Text style={styles.meta}>{admin.email}</Text>
+              <Text style={styles.meta}>Account: {admin.isActive ? "Active" : "Inactive"} · Last login: {admin.lastLogin ? new Date(admin.lastLogin).toLocaleDateString() : "Not recorded"}</Text>
+              <Pressable disabled={Boolean(resettingAdminId) || !admin.isActive} onPress={() => confirmAdminPasswordReset(admin)} style={[styles.resetButton, (!admin.isActive || Boolean(resettingAdminId)) && styles.disabled]}>
+                <Text style={styles.resetText}>{resettingAdminId === admin._id ? "Resetting…" : "Generate new temporary password"}</Text>
+              </Pressable>
+            </View>
+          ))}
+          {!loadingAdmins && !admins.length && <Text style={styles.meta}>No school administrator accounts found.</Text>}
+          {adminCredentials && (
+            <View style={styles.credentialsCard}>
+              <Text style={styles.adminName}>New temporary credentials</Text>
+              <Text style={styles.meta}>{adminCredentials.schoolName} · {adminCredentials.admin.name}</Text>
+              <Text style={styles.credential}>Email: {adminCredentials.admin.email}</Text>
+              <Text style={styles.credential}>Temporary password: {adminCredentials.temporaryPassword}</Text>
+              <Text style={styles.hint}>The administrator must change this password after signing in.</Text>
+              <View style={styles.credentialActions}>
+                <Pressable onPress={() => void shareAdminWhatsApp()} style={styles.shareButton}><Text style={styles.shareText}>Share via WhatsApp</Text></Pressable>
+                <Pressable onPress={() => void shareAdminPdf()} style={styles.shareButton}><Text style={styles.shareText}>Print / share PDF</Text></Pressable>
+              </View>
+            </View>
+          )}
+          <Pressable onPress={() => setAdminSchool(null)} style={styles.cancelButton}><Text style={styles.cancelText}>Close</Text></Pressable>
+        </ScrollView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -208,6 +327,17 @@ const styles = StyleSheet.create({
   meta: { color: "#94A3B8", fontSize: 11, marginTop: 6 },
   details: { flexDirection: "row", gap: 8, marginTop: 12 },
   detail: { color: "#475569", backgroundColor: "#F1F5F9", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6, fontSize: 10, textTransform: "capitalize" },
+  adminButton: { backgroundColor: "#EAF2FF", borderRadius: 9, padding: 12, alignItems: "center", marginTop: 8 },
+  adminButtonText: { color: "#1D4ED8", fontSize: 11, fontWeight: "900" },
+  adminCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 12, padding: 14, marginTop: 12 },
+  adminName: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
+  resetButton: { backgroundColor: "#FFF1F0", borderRadius: 9, padding: 11, alignItems: "center", marginTop: 10 },
+  resetText: { color: "#B91C1C", fontSize: 10, fontWeight: "900" },
+  credentialsCard: { backgroundColor: "#DCFCE7", borderRadius: 12, padding: 14, marginTop: 15 },
+  credential: { color: "#14532D", fontSize: 12, fontWeight: "900", marginTop: 8 },
+  credentialActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  shareButton: { backgroundColor: "#166534", borderRadius: 8, paddingHorizontal: 11, paddingVertical: 8 },
+  shareText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
   manageButton: { backgroundColor: "#DFF2FA", borderRadius: 9, padding: 12, alignItems: "center", marginTop: 13 },
   manageText: { color: "#075985", fontSize: 11, fontWeight: "900" },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", padding: 10, borderRadius: 9, marginTop: 14, fontSize: 12 },
