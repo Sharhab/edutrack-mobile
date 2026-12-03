@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +9,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
@@ -96,6 +99,34 @@ export function TeacherEnrollmentScreen() {
     }
   }
 
+
+  async function shareWhatsApp() {
+    if (!created?.loginCredentials) return;
+    const credentials = created.loginCredentials;
+    const text = [
+      "EduTrack Teacher Login",
+      `Name: ${created.firstName || created.userId?.firstName || ""} ${created.lastName || created.userId?.lastName || ""}`,
+      `Employee ID: ${credentials.employeeId || created.employeeId || ""}`,
+      `Email: ${credentials.email || ""}`,
+      `Temporary password: ${credentials.temporaryPassword || ""}`,
+      "Keep these credentials private and change the password after first sign-in.",
+    ].join("\n");
+    try { await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`); }
+    catch { setError("Unable to open WhatsApp sharing."); }
+  }
+
+  async function sharePdf() {
+    if (!created?.loginCredentials) return;
+    const credentials = created.loginCredentials;
+    const safe = (value: string) => value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial;padding:25px;color:#172b3a}.slip{border:1px solid #cbd5e1;border-radius:12px;padding:25px}.brand{color:#0b6e99;font-weight:bold}.line{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:13px 0}.label{color:#64748b}.value{font-weight:bold}.note{color:#9a3412;font-size:11px;margin-top:20px}</style></head><body><main class="slip"><div class="brand">EduTrack</div><h2>Teacher Login Slip</h2><p>${safe(`${created.firstName || created.userId?.firstName || ""} ${created.lastName || created.userId?.lastName || ""}`)}</p><div class="line"><span class="label">Employee ID</span><strong class="value">${safe(credentials.employeeId || created.employeeId || "")}</strong></div><div class="line"><span class="label">Email</span><strong class="value">${safe(credentials.email || "")}</strong></div><div class="line"><span class="label">Temporary password</span><strong class="value">${safe(credentials.temporaryPassword || "")}</strong></div><p class="note">Keep this slip private. Change your password after your first sign-in.</p></main></body></html>`;
+    try {
+      const file = await Print.printToFileAsync({ html });
+      if (!await Sharing.isAvailableAsync()) throw new Error("Sharing is not available on this device.");
+      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", dialogTitle: "Print or share teacher login slip", UTI: "com.adobe.pdf" });
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Unable to create teacher login slip."); }
+  }
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
@@ -113,6 +144,10 @@ export function TeacherEnrollmentScreen() {
               {!!created.loginCredentials.email && <Text style={styles.credential}>Email: {created.loginCredentials.email}</Text>}
               <Text style={styles.credential}>Temporary password: {created.loginCredentials.temporaryPassword}</Text>
               <Text style={styles.successText}>Deliver the temporary password securely to the teacher.</Text>
+              <View style={styles.credentialActions}>
+                <Pressable onPress={() => void shareWhatsApp()} style={styles.credentialButton}><Text style={styles.credentialButtonText}>Share via WhatsApp</Text></Pressable>
+                <Pressable onPress={() => void sharePdf()} style={styles.credentialButton}><Text style={styles.credentialButtonText}>Print / share PDF</Text></Pressable>
+              </View>
             </>
           )}
         </View>
@@ -163,5 +198,8 @@ const styles = StyleSheet.create({
   successTitle: { color: "#166534", fontWeight: "900", fontSize: 15 },
   successText: { color: "#166534", fontSize: 12, lineHeight: 18, marginTop: 8 },
   credentialLabel: { color: "#14532D", fontSize: 11, fontWeight: "900", marginTop: 13 },
+  credentialActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  credentialButton: { backgroundColor: "#166534", borderRadius: 8, paddingHorizontal: 11, paddingVertical: 8 },
+  credentialButtonText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
   credential: { color: "#14532D", fontSize: 13, fontWeight: "900", marginTop: 6 },
 });
