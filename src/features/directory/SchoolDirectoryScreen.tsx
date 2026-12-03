@@ -122,6 +122,11 @@ export function SchoolDirectoryScreen() {
               <Text style={styles.editText}>Edit student</Text>
             </Pressable>
           )}
+          {type === "teachers" && (
+            <Pressable onPress={() => router.push(`/(admin)/teachers/${String(item._id ?? item.id)}` as never)} style={styles.editButton}>
+              <Text style={styles.editText}>Edit teacher</Text>
+            </Pressable>
+          )}
         </View>
       ))}
       {!loading && !filtered.length && !error && <View style={styles.empty}><Text style={styles.itemTitle}>No matching records</Text><Text style={styles.subtitle}>Try another search or select a different directory.</Text></View>}
