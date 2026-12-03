@@ -31,6 +31,7 @@ This plan covers the native Android and iOS app for all five EduTrack roles. The
 - Academic session and term creation, date editing and current-period selection.
 - School-defined grading scales and student psychomotor/affective trait assessments.
 - School profile, color branding, logo, principal signature and school stamp uploads.
+- Public school onboarding with 7-day trial, paid subscription checkout, logo upload and Paystack payment-return verification.
 - School announcements.
 - School fee plans, class assignment, invoice views, manual payments, payment history and receipt PDF sharing.
 
