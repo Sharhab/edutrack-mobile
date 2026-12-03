@@ -145,6 +145,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Classes", href: "./classes" },
       { label: "Subjects", href: "./subjects" },
       { label: "Academic periods", href: "./academic-periods" },
+      { label: "School profile", href: "./school-profile" },
       { label: "Results", href: "./results" },
       { label: "Grading scale", href: "./grading-scale" },
       { label: "Academic periods", href: "./academic-periods" },
