@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
@@ -41,6 +42,7 @@ const dateOnly = (value?: string) => value ? new Date(value).toISOString().slice
 
 export function SuperAdminSchoolsScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [schools, setSchools] = useState<Tenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -154,6 +156,7 @@ export function SuperAdminSchoolsScreen() {
           </View>
           {!!school.subscriptionExpiresAt && <Text style={styles.meta}>Subscription expires {new Date(school.subscriptionExpiresAt).toLocaleDateString()}</Text>}
           <Pressable onPress={() => openManage(school)} style={styles.manageButton}><Text style={styles.manageText}>Manage school access & plan</Text></Pressable>
+          <Pressable onPress={() => router.push(`/(super-admin)/schools/${school._id}/admins` as never)} style={styles.adminButton}><Text style={styles.adminButtonText}>School administrators & password resets</Text></Pressable>
         </View>
       ))}
       {!loading && !schools.length && !error && <View style={styles.card}><Text style={styles.schoolName}>No schools found</Text></View>}
@@ -210,6 +213,8 @@ const styles = StyleSheet.create({
   detail: { color: "#475569", backgroundColor: "#F1F5F9", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6, fontSize: 10, textTransform: "capitalize" },
   manageButton: { backgroundColor: "#DFF2FA", borderRadius: 9, padding: 12, alignItems: "center", marginTop: 13 },
   manageText: { color: "#075985", fontSize: 11, fontWeight: "900" },
+  adminButton: { borderWidth: 1, borderColor: "#0B6E99", borderRadius: 9, padding: 11, alignItems: "center", marginTop: 8 },
+  adminButtonText: { color: "#0B6E99", fontSize: 10, fontWeight: "900" },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", padding: 10, borderRadius: 9, marginTop: 14, fontSize: 12 },
   success: { color: "#166534", backgroundColor: "#DCFCE7", padding: 10, borderRadius: 9, marginTop: 14, fontSize: 12 },
   modal: { flex: 1, backgroundColor: "#F3F7FB" },
