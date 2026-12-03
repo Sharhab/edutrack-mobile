@@ -92,7 +92,9 @@ export function SchoolSettingsScreen() {
       const selection = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: true,
-        quality: 0.85,
+        quality: 0.7,
+        maxWidth: 1200,
+        maxHeight: 1200,
       });
       if (selection.canceled || !selection.assets[0]) return;
       const asset = selection.assets[0];
