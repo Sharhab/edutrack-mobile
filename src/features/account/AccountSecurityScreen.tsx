@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
+import { enablePushNotifications, disablePushNotifications } from "@/services/pushNotifications";
 import { sessionStorage } from "@/services/session";
 import {
   changePassword,
@@ -28,6 +29,7 @@ export function AccountSecurityScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -67,6 +69,38 @@ export function AccountSecurityScreen() {
       setError(caught instanceof Error ? caught.message : "Unable to revoke device session.");
     } finally {
       setBusyId("");
+    }
+  }
+
+  async function enablePush() {
+    setPushBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await enablePushNotifications(token);
+      setMessage("Push notifications are enabled on this device.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to enable push notifications.");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function disablePush() {
+    setPushBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await disablePushNotifications(token);
+      setMessage("Push notifications have been disabled on this device.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to disable push notifications.");
+    } finally {
+      setPushBusy(false);
     }
   }
 
@@ -124,6 +158,19 @@ export function AccountSecurityScreen() {
       </View>
 
       <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Push notifications</Text>
+        <Text style={styles.help}>Receive school announcements and important account alerts on this device.</Text>
+        <View style={styles.pushActions}>
+          <Pressable disabled={pushBusy} onPress={() => void enablePush()} style={[styles.pushEnable, pushBusy && styles.disabled]}>
+            <Text style={styles.pushEnableText}>{pushBusy ? "Updating…" : "Enable alerts"}</Text>
+          </Pressable>
+          <Pressable disabled={pushBusy} onPress={() => void disablePush()} style={[styles.pushDisable, pushBusy && styles.disabled]}>
+            <Text style={styles.pushDisableText}>Disable</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.section}>
         <Text style={styles.sectionTitle}>Change password</Text>
         <Text style={styles.help}>Changing your password signs out all mobile devices. You will need to sign in again.</Text>
         <Text style={styles.label}>Current password</Text>
@@ -158,6 +205,11 @@ const styles = StyleSheet.create({
   revoke: { borderWidth: 1, borderColor: "#FECACA", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
   revokeText: { color: "#B91C1C", fontSize: 11, fontWeight: "800" },
   emptyText: { color: "#64748B", fontSize: 12, marginTop: 12 },
+  pushActions: { flexDirection: "row", gap: 8, marginTop: 14 },
+  pushEnable: { backgroundColor: "#0B6E99", borderRadius: 9, paddingHorizontal: 13, paddingVertical: 10 },
+  pushEnableText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  pushDisable: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, paddingHorizontal: 13, paddingVertical: 10 },
+  pushDisableText: { color: "#475569", fontSize: 11, fontWeight: "900" },
   help: { color: "#64748B", fontSize: 12, lineHeight: 18, marginTop: 8 },
   label: { color: "#334155", fontSize: 12, fontWeight: "800", marginTop: 15, marginBottom: 7 },
   input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, color: "#1E293B", fontSize: 13 },
