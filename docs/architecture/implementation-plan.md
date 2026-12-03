@@ -39,7 +39,7 @@ This plan covers the native Android and iOS app for all five EduTrack roles. The
 - Results, report-card views, timetable, attendance, CBT and school communication modules.
 - CBT exam creation and safe draft editing, exam result overview, submitted-attempt answer review, audited manual score adjustment and result synchronization.
 - Parent invoices and payments, receipt PDF sharing and Paystack return deep-link verification screen.
-- Super-admin tenant access/plan controls, subscription management and payment records.
+- Super-admin tenant access/plan controls, subscription management, payment records and school-admin password reset with printable/WhatsApp credential delivery.
 - Push notification registration and notification tap routing.
 
 ### Release configuration
