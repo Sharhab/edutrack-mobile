@@ -15,6 +15,7 @@ This checklist is a release gate, not a statement that the app is already store-
 ## Backend dependencies
 
 - [ ] Review, test, merge and deploy backend mobile-device-session PR #4.
+- [ ] Review, test, merge and deploy backend academic-context PR #5, parent-payment ownership PR #6, offline-sync PR #7, report-card PR #8, push-notification PR #9, CBT draft-editing PR #10, parent-password PR #11 and audited score-adjustment PR #12.
 - [ ] Review, test, merge and deploy backend offline-sync/idempotency changes before enabling automatic attendance synchronization in production.
 - [ ] Confirm production CORS, rate limits, JWT, refresh-token rotation and mobile session revocation.
 - [ ] Confirm tenant isolation and role permissions for all five roles.
