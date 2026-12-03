@@ -138,6 +138,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Enroll student", href: "./enroll-student" },
       { label: "Student login accounts", href: "./student-accounts" },
       { label: "Add teacher", href: "./add-teacher" },
+      { label: "Add parent", href: "./add-parent" },
       { label: "Classes", href: "./classes" },
       { label: "Results", href: "./results" },
       { label: "Grading scale", href: "./grading-scale" },
