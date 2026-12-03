@@ -20,6 +20,7 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-secure-store",
     "expo-sqlite",
+    ["expo-image-picker", { photosPermission: "EduTrack lets school administrators select their school logo and official signature images." }],
     [
       "expo-location",
       {
