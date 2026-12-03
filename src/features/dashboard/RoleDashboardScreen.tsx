@@ -132,6 +132,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   if (role === "school_admin") {
     shortcuts.push(
       { label: "CBT exams", href: "./exams" },
+      { label: "Create exam", href: "./create-exam" },
       { label: "Finance", href: "./finance" },
       { label: "Fee management", href: "./fee-management" },
       { label: "Directory", href: "./directory" },
