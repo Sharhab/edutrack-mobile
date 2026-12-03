@@ -149,6 +149,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
     shortcuts.push(
       { label: "Timetable", href: "./timetable" },
       { label: "Results", href: "./results" },
+      { label: "Report card", href: "./report-card" },
       { label: "CBT exams", href: "./exams" },
     );
   } else if (role === "parent") {
@@ -156,6 +157,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Fees", href: "./finance" },
       { label: "Timetable", href: "./timetable" },
       { label: "Results", href: "./results" },
+      { label: "Report card", href: "./report-card" },
     );
   } else if (role === "super_admin") {
     shortcuts.push({ label: "Schools", href: "./schools" });
