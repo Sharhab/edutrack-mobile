@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -115,6 +116,23 @@ export function ParentEditScreen() {
     }
   }
 
+
+  function deleteParent() {
+    Alert.alert("Delete parent account?", "This removes the parent login and parent profile. This action cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => { void (async () => {
+        try {
+          const token = await sessionStorage.getToken();
+          if (!token) throw new Error("Please sign in again.");
+          await apiRequest(`/parents/${encodeURIComponent(id)}`, { method: "DELETE", token });
+          router.back();
+        } catch (caught) {
+          setError(caught instanceof Error ? caught.message : "Unable to delete parent.");
+        }
+      })(); } },
+    ]);
+  }
+
   if (loading) return <View style={styles.center}><ActivityIndicator color="#0B6E99" size="large" /></View>;
 
   return (
@@ -148,6 +166,7 @@ export function ParentEditScreen() {
       <Pressable disabled={saving} onPress={() => void save()} style={[styles.save, saving && styles.disabled]}>
         {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.saveText}>Save changes</Text>}
       </Pressable>
+      <Pressable onPress={deleteParent} style={styles.deleteButton}><Text style={styles.deleteText}>Delete parent account</Text></Pressable>
       <Pressable onPress={() => router.back()} style={styles.back}><Text style={styles.backText}>Back to directory</Text></Pressable>
     </ScrollView>
   );
@@ -170,6 +189,8 @@ const styles = StyleSheet.create({
   save: { backgroundColor: "#0B6E99", borderRadius: 10, padding: 15, alignItems: "center", marginTop: 22 },
   saveText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   disabled: { opacity: 0.5 },
+  deleteButton: { backgroundColor: "#FFF1F0", borderRadius: 10, padding: 13, alignItems: "center", marginTop: 10 },
+  deleteText: { color: "#B91C1C", fontSize: 11, fontWeight: "900" },
   back: { alignSelf: "center", padding: 13 },
   backText: { color: "#64748B", fontSize: 11, fontWeight: "800" },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
