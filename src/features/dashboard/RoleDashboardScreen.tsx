@@ -135,6 +135,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Finance", href: "./finance" },
       { label: "Directory", href: "./directory" },
       { label: "Enroll student", href: "./enroll-student" },
+      { label: "Add parent", href: "./add-parent" },
       { label: "Add teacher", href: "./add-teacher" },
       { label: "Classes", href: "./classes" },
       { label: "Results", href: "./results" },
