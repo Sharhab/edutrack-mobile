@@ -67,7 +67,7 @@ export function SchoolSettingsScreen() {
         currentSession: String(profile.currentSession ?? "").trim(),
         currentTerm: String(profile.currentTerm ?? "").trim(),
         themeColor: colors.primary || "#06B6D4",
-        brandColors: colors,
+        brandColors: Object.fromEntries(Object.entries(colors).filter(([, value]) => /^#[0-9a-fA-F]{6}$/.test(value))),
       };
       const result = await apiRequest<{ profile: Profile }>("/settings/school-profile", {
         method: "PUT", token, body: payload,
