@@ -138,6 +138,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Add teacher", href: "./add-teacher" },
       { label: "Classes", href: "./classes" },
       { label: "Results", href: "./results" },
+      { label: "Staff attendance settings", href: "./teacher-attendance-settings" },
     );
   } else if (role === "teacher") {
     shortcuts.push(
