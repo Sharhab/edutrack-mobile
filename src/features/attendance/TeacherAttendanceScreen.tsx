@@ -230,10 +230,10 @@ export function TeacherAttendanceScreen() {
               </Pressable>
             );
           })}
-          <Pressable disabled={saving || offline} onPress={() => void submitRegister()} style={[styles.submit, (saving || offline) && styles.submitDisabled]}>
-            {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>{offline ? "Reconnect to submit" : "Submit attendance"}</Text>}
+          <Pressable disabled={saving} onPress={() => void submitRegister()} style={[styles.submit, saving && styles.submitDisabled]}>
+            {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>{offline ? "Submit or save offline draft" : "Submit attendance"}</Text>}
           </Pressable>
-          {offline && <Text style={styles.hint}>The offline draft is saved on this device. It will need synchronization after the API supports safe idempotent sync.</Text>}
+          {offline && <Text style={styles.hint}>If the connection is unavailable, the register will be saved as a local draft. It will need synchronization after the API supports safe idempotent sync.</Text>}
         </>
       )}
     </ScrollView>
