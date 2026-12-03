@@ -31,7 +31,7 @@ type Props = { role: "student" | "parent" };
 export function ResultsScreen({ role }: Props) {
   const { user } = useAuth();
   const [children, setChildren] = useState<Child[]>([]);
-  const [studentId, setStudentId] = useState("");
+  const [studentId, setStudentId] = useState(user?.studentId ?? "");
   const [results, setResults] = useState<ResultItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
@@ -84,7 +84,7 @@ export function ResultsScreen({ role }: Props) {
         30 * 60 * 1000,
       );
     } catch (caught) {
-      const cacheKey = studentId || "self";
+      const cacheKey = studentId || user?.studentId || "self";
       const cached = await offlineRepository.getCache<ResultItem[]>(
         partition, "student-results", cacheKey, { allowStale: true }
       ).catch(() => null);
@@ -97,7 +97,7 @@ export function ResultsScreen({ role }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [role, user?.id, partition, studentId]);
+  }, [role, user?.id, user?.studentId, partition, studentId]);
 
   useEffect(() => { void load(); }, [load]);
 
