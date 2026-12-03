@@ -237,3 +237,27 @@ export async function apiUpload<T>(
   }
   return (payload.data ?? payload) as T;
 }
+
+export async function apiPublicUpload<T>(path: string, body: FormData): Promise<T> {
+  if (!API_BASE_URL) {
+    throw new ApiError("API URL is not configured. Set EXPO_PUBLIC_API_BASE_URL.", 0);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...(await getMobileDeviceHeaders()),
+      },
+      body,
+    });
+  } catch (cause) {
+    throw new ApiError(cause instanceof Error ? cause.message : "Network unavailable.", 0);
+  }
+  const payload = (await response.json().catch(() => ({}))) as ApiEnvelope<T>;
+  if (!response.ok || payload.success === false) {
+    throw new ApiError(payload.message ?? `Request failed (${response.status})`, response.status);
+  }
+  return (payload.data ?? payload) as T;
+}
