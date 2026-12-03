@@ -4,6 +4,7 @@ const ACCESS_TOKEN_KEY = "edutrack.access-token";
 const REFRESH_TOKEN_KEY = "edutrack.refresh-token";
 const USER_SNAPSHOT_KEY = "edutrack.user-snapshot";
 const PENDING_PAYMENT_KEY = "edutrack.pending-payment";
+const PENDING_ONBOARDING_KEY = "edutrack.pending-onboarding";
 const invalidationListeners = new Set<() => void>();
 
 export function subscribeToSessionInvalidation(listener: () => void) {
