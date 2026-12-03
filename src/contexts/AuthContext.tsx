@@ -88,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const session: AuthSession = await performLogin(input);
     if (user && (user.id !== session.user.id || user.schoolId !== session.user.schoolId)) {
       await offlineRepository.clearAccountPartition({ accountId: user.id, schoolId: user.schoolId });
+      await sessionStorage.clearPendingPayment();
     }
     await sessionStorage.saveSession(session.token, session.refreshToken);
     await sessionStorage.saveUserSnapshot(session.user);
