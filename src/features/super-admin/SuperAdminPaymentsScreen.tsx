@@ -44,7 +44,7 @@ export function SuperAdminPaymentsScreen() {
 
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
-    manual ? setLoading(true) : setLoading(true);
+    setLoading(true);
     setError("");
     try {
       const token = await sessionStorage.getToken();
