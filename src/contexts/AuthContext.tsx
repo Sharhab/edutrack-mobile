@@ -87,6 +87,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (input: LoginInput) => {
     const session: AuthSession = await performLogin(input);
     if (user && (user.id !== session.user.id || user.schoolId !== session.user.schoolId)) {
+      const previousToken = await sessionStorage.getToken();
+      if (previousToken) await disablePushNotifications(previousToken).catch(() => {});
       await offlineRepository.clearAccountPartition({ accountId: user.id, schoolId: user.schoolId });
       await sessionStorage.clearPendingPayment();
     }
