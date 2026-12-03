@@ -136,7 +136,7 @@ export function SuperAdminSchoolsScreen() {
 
 
   async function openAdmins(school: Tenant) {
-    setAdminSchool(school); setAdmins([]); setAdminCredentials(null);
+    setAdminSchool(school); setAdmins([]); setAdminCredentials(null); setMessage("");
     setLoadingAdmins(true); setError("");
     try {
       const token = await sessionStorage.getToken();
