@@ -186,7 +186,7 @@ export function ParentPaymentsScreen() {
         .footer{margin-top:30px;color:#64748b;font-size:11px}
       </style></head><body><main class="receipt">
         <h1>${safe(school.name || "EduTrack School")}</h1><div class="muted">${safe(school.address)} · ${safe(school.phone)}</div>
-        <h2>Payment receipt</h2><div class="row"><span>Receipt number</span><strong>${safe(detail.receiptNumber ?? receipt.receiptNumber)}</strong></div>
+        <h2>Payment receipt</h2><div class="row"><span>Receipt number</span><strong>${safe(detail.receiptNumber ?? detail.receiptId ?? receipt.receiptNumber)}</strong></div>
         <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
         <div class="row"><span>Admission number</span><strong>${safe(student?.admissionNumber)}</strong></div>
         <div class="row"><span>Purpose</span><strong>${safe(detail.title ?? receipt.title ?? "School fees")}</strong></div>
