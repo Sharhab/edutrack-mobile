@@ -54,7 +54,8 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
 6. **Finance**
    - [x] Parent current-term fee overview and child balances.
    - [x] School admin finance summary.
-   - [ ] Secure parent invoice listing and Paystack handoff/verification.
+   - [x] Secure parent invoice listing, Paystack checkout handoff and online verification flow.
+   - [ ] Validate payment return/deep-link behavior and complete school admin invoice/payment management.
    - [ ] School fee plan, invoice, receipt and payment management.
    - [ ] Super admin subscription and tenant billing workflows.
    - [ ] Payment callback/deep-link contract.
