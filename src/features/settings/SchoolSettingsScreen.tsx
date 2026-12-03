@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { apiRequest } from "@/api/client";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { apiRequest, apiUpload } from "@/api/client";
 import { sessionStorage } from "@/services/session";
 
 type Profile = Record<string, unknown>;
@@ -16,6 +17,7 @@ export function SchoolSettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [uploadingAsset, setUploadingAsset] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -81,6 +83,52 @@ export function SchoolSettingsScreen() {
     }
   }
 
+  async function uploadAsset(kind: "logo" | "principal-signature" | "stamp") {
+    setError("");
+    setMessage("");
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) throw new Error("Allow photo-library access to choose the image.");
+      const selection = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        quality: 0.85,
+      });
+      if (selection.canceled || !selection.assets[0]) return;
+      const asset = selection.assets[0];
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const formData = new FormData();
+      formData.append(kind === "logo" ? "logo" : "image", {
+        uri: asset.uri,
+        name: asset.fileName ?? `${kind}.jpg`,
+        type: asset.mimeType ?? "image/jpeg",
+      } as unknown as Blob);
+      setUploadingAsset(kind);
+      const endpoint = kind === "logo" ? "/settings/school-profile/logo" : `/settings/school-profile/${kind}`;
+      await apiUpload(endpoint, formData, token);
+      setMessage(kind === "logo" ? "School logo uploaded." : kind === "stamp" ? "School stamp uploaded." : "Principal signature uploaded.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to upload image.");
+    } finally {
+      setUploadingAsset("");
+    }
+  }
+
+  async function deleteLogo() {
+    setError(""); setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/settings/school-profile/logo", { method: "DELETE", token });
+      setMessage("School logo deleted.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to delete school logo.");
+    }
+  }
+
   const profileFields = [
     ["schoolName", "School name"], ["email", "School email"], ["phone", "Phone"],
     ["address", "Address"], ["principalName", "Principal name"], ["motto", "School motto"],
@@ -128,6 +176,21 @@ export function SchoolSettingsScreen() {
             ))}
             <Text style={styles.helper}>Use HEX colors such as #0B6E99. Leave optional colors empty to use the app's defaults.</Text>
           </View>
+          <View style={styles.panel}>
+            <Text style={styles.sectionTitle}>School assets</Text>
+            {typeof profile.logo === "string" && !!profile.logo && <Image source={{ uri: profile.logo }} style={styles.logoPreview} resizeMode="contain" />}
+            <Pressable disabled={Boolean(uploadingAsset)} onPress={() => void uploadAsset("logo")} style={styles.assetButton}>
+              <Text style={styles.assetButtonText}>{uploadingAsset === "logo" ? "Uploading logo…" : "Upload school logo"}</Text>
+            </Pressable>
+            {!!profile.logo && <Pressable onPress={() => void deleteLogo()} style={styles.deleteAsset}><Text style={styles.deleteAssetText}>Remove school logo</Text></Pressable>}
+            <Pressable disabled={Boolean(uploadingAsset)} onPress={() => void uploadAsset("principal-signature")} style={styles.assetButton}>
+              <Text style={styles.assetButtonText}>{uploadingAsset === "principal-signature" ? "Uploading signature…" : "Upload principal signature"}</Text>
+            </Pressable>
+            <Pressable disabled={Boolean(uploadingAsset)} onPress={() => void uploadAsset("stamp")} style={styles.assetButton}>
+              <Text style={styles.assetButtonText}>{uploadingAsset === "stamp" ? "Uploading stamp…" : "Upload school stamp"}</Text>
+            </Pressable>
+            <Text style={styles.helper}>These assets are used by supported school documents and report-card workflows.</Text>
+          </View>
           <Pressable disabled={saving} onPress={() => void save()} style={[styles.submit, saving && styles.disabled]}>
             {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>Save school settings</Text>}
           </Pressable>
@@ -149,6 +212,11 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, padding: 12, color: "#1E293B", fontSize: 13, backgroundColor: "#FFFFFF" },
   multiline: { minHeight: 75, textAlignVertical: "top" },
   colorRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  logoPreview: { width: 120, height: 80, alignSelf: "flex-start", marginTop: 14 },
+  assetButton: { backgroundColor: "#DFF2FA", borderRadius: 9, padding: 12, alignItems: "center", marginTop: 10 },
+  assetButtonText: { color: "#075985", fontSize: 11, fontWeight: "900" },
+  deleteAsset: { alignSelf: "flex-start", paddingVertical: 7 },
+  deleteAssetText: { color: "#B91C1C", fontSize: 10, fontWeight: "800" },
   swatch: { width: 35, height: 35, borderRadius: 9, borderWidth: 1, borderColor: "#CBD5E1" },
   colorInput: { flex: 1 },
   helper: { color: "#829AB1", fontSize: 11, lineHeight: 17, marginTop: 12 },
