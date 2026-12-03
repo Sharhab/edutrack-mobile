@@ -11,6 +11,7 @@ import { ApiError, apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
+import { syncPendingAttendanceOperations } from "@/services/offlineSync";
 
 type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
 type ClassItem = { _id: string; name: string };
@@ -39,6 +40,7 @@ export function TeacherAttendanceScreen() {
   const [statuses, setStatuses] = useState<Record<string, AttendanceStatus>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [offline, setOffline] = useState(false);
@@ -126,6 +128,24 @@ export function TeacherAttendanceScreen() {
     });
   }
 
+  async function syncDrafts() {
+    setSyncing(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const summary = await syncPendingAttendanceOperations(token, partition);
+      setMessage(
+        `Sync finished: ${summary.synced} submitted, ${summary.failed} failed, ${summary.conflicts} need review.`
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to synchronize offline attendance.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   async function submitRegister() {
     if (!classId || !sessionId || !termId || !students.length) {
       setError("Select a class and academic period, then load its students.");
@@ -180,6 +200,9 @@ export function TeacherAttendanceScreen() {
       <Text style={styles.title}>Class attendance</Text>
       <Text style={styles.subtitle}>Select your class and mark each learner present, absent or late.</Text>
       {offline && <Text style={styles.offline}>Offline · saved data may be out of date</Text>}
+      <Pressable disabled={syncing} onPress={() => void syncDrafts()} style={[styles.syncButton, syncing && styles.submitDisabled]}>
+        <Text style={styles.syncText}>{syncing ? "Synchronizing…" : "Sync saved attendance drafts"}</Text>
+      </Pressable>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
@@ -262,6 +285,8 @@ const styles = StyleSheet.create({
   present: { color: "#166534", backgroundColor: "#DCFCE7" },
   absent: { color: "#991B1B", backgroundColor: "#FEE2E2" },
   late: { color: "#92400E", backgroundColor: "#FEF3C7" },
+  syncButton: { alignSelf: "flex-start", borderWidth: 1, borderColor: "#0B6E99", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, marginTop: 14 },
+  syncText: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
   submit: { backgroundColor: "#0B6E99", padding: 16, alignItems: "center", borderRadius: 12, marginTop: 16 },
   submitDisabled: { opacity: 0.55 },
   submitText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
