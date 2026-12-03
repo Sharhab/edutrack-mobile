@@ -106,8 +106,6 @@ export function StudentEditScreen() {
           email: form.email.trim(),
           phone: form.phone.trim(),
           address: form.address.trim(),
-          // Preserve existing parent links when editing core student details.
-          parentIds: profile?.parentIds ?? [],
         },
       });
       setMessage("Student record updated successfully.");
