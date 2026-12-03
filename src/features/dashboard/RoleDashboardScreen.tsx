@@ -142,9 +142,14 @@ export function RoleDashboardScreen({ role, title }: Props) {
         </View>
         <View style={styles.topActions}>
           {role === "school_admin" && (
-            <Pressable onPress={() => router.push("./exams" as never)} style={styles.notificationButton}>
-              <Text style={styles.notificationText}>CBT exams</Text>
-            </Pressable>
+            <>
+              <Pressable onPress={() => router.push("./exams" as never)} style={styles.notificationButton}>
+                <Text style={styles.notificationText}>CBT exams</Text>
+              </Pressable>
+              <Pressable onPress={() => router.push("./finance" as never)} style={styles.notificationButton}>
+                <Text style={styles.notificationText}>Finance</Text>
+              </Pressable>
+            </>
           )}
           {role === "teacher" && (
             <>
@@ -155,6 +160,11 @@ export function RoleDashboardScreen({ role, title }: Props) {
                 <Text style={styles.notificationText}>Timetable</Text>
               </Pressable>
             </>
+          )}
+          {role === "parent" && (
+            <Pressable onPress={() => router.push("./finance" as never)} style={styles.notificationButton}>
+              <Text style={styles.notificationText}>Fees</Text>
+            </Pressable>
           )}
           {(role === "parent" || role === "student") && (
             <>
