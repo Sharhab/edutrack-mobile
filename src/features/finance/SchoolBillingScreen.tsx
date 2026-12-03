@@ -105,7 +105,7 @@ export function SchoolBillingScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Billing & subscription</Text>
-      <Text style={styles.subtitle}>Review your school's plan, access status, expiry and payment history.</Text>
+      <Text style={styles.subtitle}>Review your school&apos;s plan, access status, expiry and payment history.</Text>
       {offline && <Text style={styles.offline}>Offline · showing saved billing information</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
       {loading && !snapshot ? <ActivityIndicator size="large" color="#0B6E99" style={{ marginTop: 35 }} /> : snapshot && (
@@ -150,7 +150,7 @@ export function SchoolBillingScreen() {
               <Text style={styles.status}>{label(item.data.status)}</Text>
             </View>
           ))}
-          <Text style={styles.notice}>Billing information is read-only here. Payment confirmation and subscription activation remain controlled by EduTrack's verified Paystack backend.</Text>
+          <Text style={styles.notice}>Billing information is read-only here. Payment confirmation and subscription activation remain controlled by EduTrack&apos;s verified Paystack backend.</Text>
         </>
       )}
     </ScrollView>
