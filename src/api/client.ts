@@ -182,6 +182,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       }
     } else if (await sessionStorage.getRefreshToken()) {
       // Refresh was temporarily unreachable; keep the cached offline identity.
+      if (cacheable) {
+        const cached = await getOfflineCache<T>(path);
+        if (cached !== null) return cached;
+      }
       throw new ApiError("Network unavailable while refreshing your session.", 0);
     }
   }
