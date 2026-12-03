@@ -33,7 +33,7 @@ export function PaymentReturnScreen() {
     }
   }
 
-  useEffect(() => { void verify(); }, [params.reference, params.trxref, user?.role]);
+  useEffect(() => { void verify(); }, [verify]);
 
   return (
     <View style={styles.screen}>
