@@ -187,6 +187,24 @@ export const offlineRepository = {
     }));
   },
 
+  async markOperationProcessing(operationId: string) {
+    const database = await getDatabase();
+    await database.runAsync(
+      `UPDATE sync_outbox SET status = 'syncing', attempts = attempts + 1,
+       last_error = NULL, updated_at = CURRENT_TIMESTAMP WHERE operation_id = ?`,
+      operationId,
+    );
+  },
+
+  async markOperationSynced(operationId: string) {
+    const database = await getDatabase();
+    await database.runAsync(
+      `UPDATE sync_outbox SET status = 'synced', last_error = NULL,
+       updated_at = CURRENT_TIMESTAMP WHERE operation_id = ?`,
+      operationId,
+    );
+  },
+
   async markOperationFailed(operationId: string, message: string) {
     const database = await getDatabase();
     await database.runAsync(
