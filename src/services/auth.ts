@@ -85,7 +85,7 @@ export async function login(input: LoginInput): Promise<AuthSession> {
   return normalizeSession(result);
 }
 
-export async function getCurrentUser(token: string): Promise<AuthenticatedUser> {
+export async function getCurrentUser(token: string): Promise<AuthenticatedUser & { mustChangePassword?: boolean }> {
   const user = await apiRequest<Record<string, unknown>>("/auth/me", { token });
   const role = user.role as UserRole;
   if (!role) throw new Error("The server did not return the signed-in user's role.");
@@ -98,6 +98,7 @@ export async function getCurrentUser(token: string): Promise<AuthenticatedUser> 
     firstName: typeof user.firstName === "string" ? user.firstName : undefined,
     lastName: typeof user.lastName === "string" ? user.lastName : undefined,
     email: typeof user.email === "string" ? user.email : undefined,
+    mustChangePassword: Boolean(user.mustChangePassword),
   };
 }
 
