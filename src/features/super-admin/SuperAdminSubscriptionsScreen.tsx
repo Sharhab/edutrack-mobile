@@ -57,14 +57,14 @@ export function SuperAdminSubscriptionsScreen() {
       ]);
       setSubscriptions(result);
       setTenants(schoolRows);
-      if (!schoolId && schoolRows.length) setSchoolId(schoolRows[0]._id);
+      setSchoolId((current) => current || schoolRows[0]?._id || "");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load subscriptions.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id, schoolId]);
+  }, [user?.id]);
 
   useEffect(() => { void load(); }, [load]);
 
