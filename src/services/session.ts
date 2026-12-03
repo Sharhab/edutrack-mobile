@@ -9,7 +9,7 @@ const invalidationListeners = new Set<() => void>();
 
 export function subscribeToSessionInvalidation(listener: () => void) {
   invalidationListeners.add(listener);
-  return () => invalidationListeners.delete(listener);
+  return () => { invalidationListeners.delete(listener); };
 }
 
 export const sessionStorage = {
