@@ -13,6 +13,7 @@ import { ApiError } from "@/api/client";
 import { getCurrentUser, login as performLogin, logout as performLogout, type AuthSession, type LoginInput } from "@/services/auth";
 import { sessionStorage, subscribeToSessionInvalidation } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
+import { disablePushNotifications } from "@/services/pushNotifications";
 
 type AuthContextValue = {
   user: (AuthenticatedUser & { mustChangePassword?: boolean }) | null;
@@ -97,7 +98,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const token = await sessionStorage.getToken();
     try {
-      if (token) await performLogout(token);
+      if (token) {
+        await disablePushNotifications(token).catch(() => {});
+        await performLogout(token);
+      }
     } finally {
       if (user) {
         await offlineRepository.clearAccountPartition({ accountId: user.id, schoolId: user.schoolId });
