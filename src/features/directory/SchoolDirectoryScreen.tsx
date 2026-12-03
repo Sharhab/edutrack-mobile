@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRouter } from "expo-router";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
 
@@ -40,6 +41,7 @@ function itemSubtitle(item: DirectoryItem, type: DirectoryType) {
 
 export function SchoolDirectoryScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [type, setType] = useState<DirectoryType>("students");
   const [items, setItems] = useState<DirectoryItem[]>([]);
   const [query, setQuery] = useState("");
@@ -115,6 +117,11 @@ export function SchoolDirectoryScreen() {
           <Text style={styles.itemTitle}>{itemTitle(item, type)}</Text>
           {!!itemSubtitle(item, type) && <Text style={styles.itemSubtitle}>{itemSubtitle(item, type)}</Text>}
           {type === "students" && typeof item.status === "string" && <Text style={styles.status}>{item.status}</Text>}
+          {type === "students" && (
+            <Pressable onPress={() => router.push(`/(admin)/students/${String(item._id ?? item.id)}` as never)} style={styles.editButton}>
+              <Text style={styles.editText}>Edit student</Text>
+            </Pressable>
+          )}
         </View>
       ))}
       {!loading && !filtered.length && !error && <View style={styles.empty}><Text style={styles.itemTitle}>No matching records</Text><Text style={styles.subtitle}>Try another search or select a different directory.</Text></View>}
@@ -134,6 +141,8 @@ const styles = StyleSheet.create({
   search: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 11, padding: 13, marginTop: 15, color: "#1E293B", fontSize: 13 },
   offline: { color: "#8A4B08", backgroundColor: "#FFF2D8", borderRadius: 9, padding: 10, marginTop: 13, fontSize: 11 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 13, fontSize: 12 },
+  editButton: { alignSelf: "flex-start", backgroundColor: "#E4F4FA", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 10 },
+  editText: { color: "#075985", fontSize: 10, fontWeight: "900" },
   item: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 12, padding: 14, marginTop: 9 },
   itemTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
   itemSubtitle: { color: "#64748B", fontSize: 11, marginTop: 5 },
