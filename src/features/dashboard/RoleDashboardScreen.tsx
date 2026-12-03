@@ -142,6 +142,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Add parent", href: "./add-parent" },
       { label: "Classes", href: "./classes" },
       { label: "Subjects", href: "./subjects" },
+      { label: "Academic periods", href: "./academic-periods" },
       { label: "Results", href: "./results" },
       { label: "Grading scale", href: "./grading-scale" },
       { label: "Staff attendance settings", href: "./teacher-attendance-settings" },
