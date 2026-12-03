@@ -19,7 +19,7 @@ export async function syncPendingAttendanceOperations(
 
   for (const item of operations) {
     // Conflicts require review; do not automatically replay them.
-    if (item.status === "conflict" || item.status === "syncing" || item.status === "synced") {
+    if (item.status === "conflict" || item.status === "synced") {
       continue;
     }
 
