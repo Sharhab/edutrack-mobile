@@ -102,7 +102,7 @@ export function SchoolOnboardingScreen() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { setError("Allow photo-library access to choose the school logo."); return; }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"], allowsEditing: true, quality: 0.7, maxWidth: 1200, maxHeight: 1200,
+      mediaTypes: ["images"], allowsEditing: true, quality: 0.7,
     });
     if (!result.canceled && result.assets[0]) setLogo(result.assets[0]);
   }
