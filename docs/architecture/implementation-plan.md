@@ -1,86 +1,101 @@
 # Mobile implementation plan
 
-EduTrack Mobile is being built against the existing EduTrack API. Android and iOS are in scope, all five account roles are supported, and offline access is a core requirement.
+EduTrack Mobile targets Android and iOS, supports all five account roles, and treats offline access as a core requirement. The app reuses the existing EduTrack API; MongoDB remains server-only.
 
-## Delivery sequence
+## Delivery sequence and current progress
 
 1. **Foundation and authentication**
-   - [x] Expo Router project foundation, typed roles and secure token storage.
-   - [x] Mobile login contract for school admin, teacher, student, parent and super admin.
-   - [x] Access-token refresh, refresh-token rotation client, single-flight refresh and device session APIs.
+   - [x] Expo Router foundation, typed roles and secure token storage.
+   - [x] Login flows for school admin, teacher, student, parent and super admin.
+   - [x] Access-token refresh, single-flight refresh and device-session API integration.
    - [x] Persistent device identity and offline profile restoration.
-   - [ ] Backend mobile-session PR reviewed, merged and deployed.
+   - [x] Device-session management and password-change UI.
+   - [ ] Backend mobile-session PR #4 reviewed, merged and deployed.
    - [ ] TypeScript and native runtime verification.
 
 2. **Role dashboards and navigation**
-   - [x] Shared dashboard data loader and account-scoped offline dashboard cache.
-   - [x] Connect the five dashboard/profile endpoints to role landing screens.
-   - [ ] Build full role navigation and settings/profile screens.
-   - [ ] Add device-session management UI and notifications.
+   - [x] Shared role dashboard loader and account-scoped offline cache.
+   - [x] Connect all five dashboard/profile API endpoints.
+   - [x] Notification inbox with mark-read actions and offline cache.
+   - [x] School admin student/teacher/class read-only directory.
+   - [x] Super admin tenant list and status overview.
+   - [ ] Full create/edit workflows, school profile/settings and expanded tenant controls.
 
 3. **Offline foundation**
-   - [x] SQLite database bootstrap and schema migration.
+   - [x] SQLite database bootstrap and versioned schema migration.
    - [x] Account/school partitioning and expiring resource cache.
    - [x] Attendance-register draft outbox with unique operation IDs.
-   - [ ] Backend capability/version endpoint and idempotent sync endpoint.
-   - [ ] Retry/backoff worker, sync conflict UI, and migration tests.
-   - [ ] Clear account data on logout and account switch.
+   - [x] Client sync worker with retry, conflict and completion states.
+   - [ ] Backend idempotent mobile-sync PR #7 reviewed, merged and deployed.
+   - [ ] Background connectivity-triggered synchronization and conflict-resolution UI.
+   - [x] Clear account cache and credentials on logout/account switch.
 
 4. **Attendance and device capabilities**
-   - [ ] Teacher class and student lists.
-   - [ ] Class attendance register, online submission and supported offline draft queue.
-   - [ ] GPS permissions and geofence UX for configured clock-in/out workflows.
-   - [ ] Keep GPS clock-in/out online; never queue location-based attendance.
+   - [x] Teacher class and student roster loading.
+   - [x] Class attendance register with present/absent/late marking.
+   - [x] Local attendance draft queue and manual sync action.
+   - [ ] GPS permission and geofence UX for configured teacher clock-in/out.
+   - [ ] GPS clock-in/out remains online; never queue location-based attendance.
 
 5. **Academics**
-   - [ ] Classes, subjects and academic-period selection.
-   - [ ] Role-aware timetables.
+   - [x] Teacher, student and parent timetable viewing.
+   - [x] Student and parent results viewing with offline cache.
    - [ ] Teacher result context and result entry.
-   - [ ] Student/parent results and report-card viewing.
+   - [ ] School admin result generation, publishing and locking.
+   - [ ] Report-card viewing, cumulative reports and download/print.
    - [ ] School-defined grading scales and trait assessments.
+   - [ ] Full class, subject and academic-period administration.
 
 6. **Finance**
-   - [ ] School fee structures, student fee balances, invoices and receipts.
-   - [ ] Parent fee summaries and payment history.
-   - [ ] Online Paystack payment handoff and verification.
-   - [ ] Subscription and tenant billing tools for super admins.
+   - [x] Parent current-term fee overview and child balances.
+   - [x] School admin finance summary.
+   - [ ] Secure parent invoice listing and Paystack handoff/verification.
+   - [ ] School fee plan, invoice, receipt and payment management.
+   - [ ] Super admin subscription and tenant billing workflows.
+   - [ ] Payment callback/deep-link contract.
    - Payment processing remains online and is never placed in the offline outbox.
 
 7. **Students, staff and school administration**
-   - [ ] Student, parent, teacher and class directories with role-safe create/edit flows.
-   - [ ] Enrollment and student login credential management.
-   - [ ] School profile, settings, announcements and academic calendar.
-   - [ ] Super admin tenant monitoring, control and school-admin password reset.
-   - Sensitive operations must be audited and server-authorized.
+   - [x] Read-only school directory for students, teachers and classes.
+   - [ ] Student enrollment/editing and CSV import.
+   - [ ] Student login credential generation, reset and credential delivery.
+   - [ ] Teacher and parent creation/editing and assignment workflows.
+   - [ ] Academic calendar, school profile, settings and announcements management.
+   - [ ] Sensitive operations require server-side authorization and audit logging.
 
 8. **CBT, communications and release**
-   - [ ] Student CBT listing, attempt start, answer saving and online final submission.
-   - [ ] Admin exam management and attempt review.
+   - [x] Student CBT exam listing, attempt start/resume, answer saving and online final submission.
+   - [x] School admin exam list and publish/close controls.
+   - [ ] Exam creation and attempt review screens.
    - [ ] Push notification registration, receipt and cleanup.
-   - [ ] Accessibility, localization-ready text, error states and performance.
+   - [ ] Accessibility, localization, offline conflict UX and performance review.
    - [ ] EAS Android/iOS build profiles, privacy review and store readiness.
 
-## Existing API contracts identified
+## Existing API contracts used
 
-- Dashboards: `GET /dashboard/school-admin`, `GET /dashboard/teacher`, `GET /parent/dashboard`, `GET /super-admin/dashboard`.
-- Student profile: `GET /student-portal/me`.
-- Teacher portal: `GET /teacher/portal`, `GET /teacher/classes/:classId/students`, `POST /teacher/attendance`.
-- Attendance: `/attendance` (school admin/teacher).
-- Timetables: `/teacher/timetable`, `/student/timetable`, `/parent/timetable`.
-- Results: `/results` with teacher context, student results and school-admin management routes.
-- CBT: `/cbt/exams`.
-- Notifications: `/notifications`.
-- Parent portal: `/parent/dashboard`, `/parent/children`, child invoices/results/finance.
-- Super admin: `/super-admin/dashboard`, `/super-admin/tenants`, tenant monitoring and controls.
+- Dashboards: /dashboard/school-admin, /dashboard/teacher, /parent/dashboard, /super-admin/dashboard.
+- Student profile and academic context: /student-portal/me, /student-portal/academic-context (backend PR #5).
+- Teacher attendance: /teacher/portal, /teacher/classes/:classId/students, /teacher/attendance.
+- Offline sync: /mobile-sync/operations (backend PR #7).
+- Timetables: /teacher/timetable, /student/timetable, /parent/timetable.
+- Results: /results/student/:studentId and /results/teacher/results/context.
+- CBT: /cbt/exams and student attempt endpoints.
+- Notifications: /notifications.
+- Parent finance: /parent/dashboard.
+- School admin finance: /dashboard/school-admin/finance.
+- Super admin tenants: /super-admin/tenants.
+- Device sessions: /auth/devices and /auth/devices/:sessionId.
 
-The exact request and response DTOs must be inspected before each module is wired; do not assume that similarly named web screens use identical payloads.
+Exact DTOs must be inspected before each new module is wired. Do not assume that similarly named web screens use identical payloads.
 
 ## Backend prerequisites
 
 - Mobile refresh-token rotation and per-device session revocation (backend PR #4).
+- Student read-only academic context (backend PR #5).
+- Parent invoice ownership checks before payment initiation/verification (backend PR #6).
+- Idempotent attendance sync (backend PR #7).
 - Push notification token registration and cleanup.
-- Idempotent offline sync endpoint and server-side operation deduplication.
-- Explicit conflict responses and capability/version endpoint.
+- Capability/version endpoint and explicit conflict responses.
 - Audit logging for sensitive administrative operations.
 
 ## Guardrails
@@ -89,5 +104,6 @@ The exact request and response DTOs must be inspected before each module is wire
 - Derive school tenancy from the verified access token on the server.
 - Backend role checks remain mandatory; hiding UI routes is not authorization.
 - Partition cached data and outbox work by account and school.
-- Do not queue Paystack transactions, CBT final submission or GPS clock-in/out for offline execution.
-- Keep offline data visibly marked as potentially stale; server remains authoritative.
+- Do not queue Paystack transactions, CBT final submission or GPS clock-in/out.
+- Mark cached data as potentially stale; the server remains authoritative.
+- All PRs remain drafts until integration, security, TypeScript and device tests pass.
