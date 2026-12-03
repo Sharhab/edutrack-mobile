@@ -54,7 +54,7 @@ EduTrack Mobile targets Android and iOS, supports all five account roles, and tr
    - [x] Student and parent term report-card viewing.
    - [x] Cumulative annual report viewing and A4 PDF export/share.
    - [x] School-defined grading-scale administration.
-   - [ ] Trait-assessment administration.
+   - [x] Trait-assessment administration for school admins and assigned class teachers.
    - [x] Class and subject management, academic session/term setup and school grading-scale configuration.
    - [ ] Full attendance trait/skill assessment and school calendar management.
 
