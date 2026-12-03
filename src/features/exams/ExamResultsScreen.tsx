@@ -29,6 +29,8 @@ export function ExamResultsScreen() {
   const [data, setData] = useState<ExamResults | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(async () => {
     if (!user?.id || !id) return;
@@ -47,6 +49,26 @@ export function ExamResultsScreen() {
 
   useEffect(() => { void load(); }, [load]);
 
+
+  async function syncResults() {
+    setSyncing(true); setError(""); setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const result = await apiRequest<Record<string, unknown>>(`/cbt/exams/${encodeURIComponent(id)}/sync-results`, {
+        method: "POST", token,
+      });
+      setMessage(String(result.message ?? "Exam results synchronized to the academic result records."));
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to synchronize CBT results.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+
+
   if (loading) return <View style={styles.center}><ActivityIndicator color="#0B6E99" size="large" /></View>;
 
   return (
@@ -55,6 +77,8 @@ export function ExamResultsScreen() {
       <Text style={styles.title}>Exam results</Text>
       <Text style={styles.subtitle}>{data?.exam.title || "Examination"}</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!message && <Text style={styles.success}>{message}</Text>}
+      {data && <Pressable disabled={syncing} onPress={() => void syncResults()} style={styles.syncButton}><Text style={styles.syncText}>{syncing ? "Synchronizing…" : "Synchronize scores to student results"}</Text></Pressable>}
       {data && (
         <>
           <View style={styles.summary}>
@@ -106,5 +130,8 @@ const styles = StyleSheet.create({
   reviewButton: { alignSelf: "flex-start", backgroundColor: "#E4F4FA", borderRadius: 8, paddingHorizontal: 11, paddingVertical: 8, marginTop: 12 },
   reviewText: { color: "#075985", fontSize: 10, fontWeight: "900" },
   empty: { color: "#64748B", fontSize: 12, marginTop: 20 },
+  syncButton: { backgroundColor: "#0B6E99", borderRadius: 9, padding: 12, alignItems: "center", marginTop: 15 },
+  syncText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  success: { color: "#166534", backgroundColor: "#DCFCE7", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
 });
