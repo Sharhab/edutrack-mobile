@@ -30,8 +30,12 @@ export const sessionStorage = {
   savePendingPayment: (reference: string, invoiceId: string) =>
     SecureStore.setItemAsync(PENDING_PAYMENT_KEY, JSON.stringify({ reference, invoiceId })),
   clearPendingPayment: () => SecureStore.deleteItemAsync(PENDING_PAYMENT_KEY),
-  savePendingOnboarding: (reference: string) => SecureStore.setItemAsync(PENDING_ONBOARDING_KEY, reference),
-  getPendingOnboarding: () => SecureStore.getItemAsync(PENDING_ONBOARDING_KEY),
+  savePendingOnboarding: (reference: string, slug: string) => SecureStore.setItemAsync(PENDING_ONBOARDING_KEY, JSON.stringify({ reference, slug })),
+  getPendingOnboarding: async (): Promise<{ reference: string; slug: string } | null> => {
+    const value = await SecureStore.getItemAsync(PENDING_ONBOARDING_KEY);
+    if (!value) return null;
+    try { return JSON.parse(value) as { reference: string; slug: string }; } catch { return null; }
+  },
   clearPendingOnboarding: () => SecureStore.deleteItemAsync(PENDING_ONBOARDING_KEY),
   saveSession: async (accessToken: string, refreshToken: string) => {
     await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken);
