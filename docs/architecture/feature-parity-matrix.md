@@ -24,7 +24,7 @@ The mobile app is designed to carry the operational workflows of the existing Ed
 
 ## Backend dependencies
 
-The mobile screens are implemented against the API contracts in backend draft PRs #4–#12. Those PRs must be reviewed, merged and deployed before complete end-to-end testing. The app PR must remain draft until the dependencies and mobile builds are validated.
+The mobile screens are implemented against the API contracts in backend draft PRs #4–#13. Those PRs must be reviewed, merged and deployed before complete end-to-end testing. The app PR must remain draft until the dependencies and mobile builds are validated.
 
 ## Known scope boundaries
 
