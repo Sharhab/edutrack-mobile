@@ -94,10 +94,11 @@ export async function login(input: LoginInput): Promise<AuthSession> {
 
 export async function getCurrentUser(token: string): Promise<AuthenticatedUser & { mustChangePassword?: boolean }> {
   const user = await apiRequest<Record<string, unknown>>("/auth/me", { token });
-  const role = user.role;
-  if (typeof role !== "string" || !USER_ROLES.includes(role as UserRole)) {
+  const roleValue = user.role;
+  if (typeof roleValue !== "string" || !USER_ROLES.includes(roleValue as UserRole)) {
     throw new Error("The server did not return a supported signed-in account role.");
   }
+  const role = roleValue as UserRole;
   const userId = String(user._id ?? user.id ?? "").trim();
   if (!userId) throw new Error("The server did not return a valid signed-in account ID.");
 
