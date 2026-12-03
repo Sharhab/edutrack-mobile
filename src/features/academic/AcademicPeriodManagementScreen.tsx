@@ -26,6 +26,9 @@ export function AcademicPeriodManagementScreen() {
   const [termEnd, setTermEnd] = useState("");
   const [termOrder, setTermOrder] = useState("1");
   const [selectedSession, setSelectedSession] = useState("");
+  const [selectedTermId, setSelectedTermId] = useState("");
+  const [editTermStart, setEditTermStart] = useState("");
+  const [editTermEnd, setEditTermEnd] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -151,6 +154,38 @@ export function AcademicPeriodManagementScreen() {
   }
 
   const visibleTerms = terms.filter((term) => term.sessionId === selectedSession);
+  const selectedTerm = visibleTerms.find((term) => term._id === selectedTermId);
+
+  useEffect(() => {
+    const current = visibleTerms.find((term) => term.isCurrent) ?? visibleTerms[0];
+    setSelectedTermId((existing) => visibleTerms.some((term) => term._id === existing) ? existing : current?._id || "");
+  }, [selectedSession, terms]);
+
+  useEffect(() => {
+    setEditTermStart(selectedTerm?.startDate ? String(selectedTerm.startDate).slice(0, 10) : "");
+    setEditTermEnd(selectedTerm?.endDate ? String(selectedTerm.endDate).slice(0, 10) : "");
+  }, [selectedTermId, selectedTerm?.startDate, selectedTerm?.endDate]);
+
+  async function saveTermDates() {
+    if (!selectedTermId) return;
+    if (editTermStart && editTermEnd && editTermStart > editTermEnd) {
+      setError("The term closing date cannot be before its start date.");
+      return;
+    }
+    setSaving(true); setError(""); setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const updated = await apiRequest<AcademicItem>(`/terms/${encodeURIComponent(selectedTermId)}`, {
+        method: "PATCH", token,
+        body: { startDate: editTermStart || null, endDate: editTermEnd || null },
+      });
+      setTerms((current) => current.map((term) => term._id === selectedTermId ? { ...term, startDate: updated.startDate, endDate: updated.endDate } : term));
+      setMessage("Academic calendar dates saved successfully.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to save academic calendar dates.");
+    } finally { setSaving(false); }
+  }
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -195,10 +230,25 @@ export function AcademicPeriodManagementScreen() {
                   <Text style={styles.periodName}>{item.name} {item.isCurrent ? "· CURRENT" : ""}</Text>
                   <Text style={styles.meta}>Order {item.order ?? "—"} · {item.startDate ? new Date(item.startDate).toLocaleDateString() : "No start date"} — {item.endDate ? new Date(item.endDate).toLocaleDateString() : "No end date"}</Text>
                 </View>
-                {!item.isCurrent && <Pressable disabled={saving} onPress={() => void setCurrent("terms", item._id)} style={styles.action}><Text style={styles.actionText}>Set current</Text></Pressable>}
+                <View style={styles.termActions}>
+                  <Pressable onPress={() => setSelectedTermId(item._id)} style={styles.action}><Text style={styles.actionText}>Edit dates</Text></Pressable>
+                  {!item.isCurrent && <Pressable disabled={saving} onPress={() => void setCurrent("terms", item._id)} style={styles.action}><Text style={styles.actionText}>Set current</Text></Pressable>}
+                </View>}
               </View>
             ))}
           </View>
+
+
+          {selectedTerm && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Edit academic calendar dates · {selectedTerm.name}</Text>
+              <Text style={styles.label}>Term start date (YYYY-MM-DD)</Text>
+              <TextInput value={editTermStart} onChangeText={setEditTermStart} style={styles.input} placeholder="2026-09-01" />
+              <Text style={styles.label}>Term closing date (YYYY-MM-DD)</Text>
+              <TextInput value={editTermEnd} onChangeText={setEditTermEnd} style={styles.input} placeholder="2026-12-18" />
+              <Pressable disabled={saving} onPress={() => void saveTermDates()} style={[styles.primary, saving && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Saving dates…" : "Save academic dates"}</Text></Pressable>
+            </View>
+          )}
 
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Create term</Text>
@@ -228,6 +278,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900" },
   period: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: "#EDF2F6", paddingTop: 11, marginTop: 11 },
   periodInfo: { flex: 1 },
+  termActions: { flexDirection: "row", gap: 6, marginLeft: 8 },
   periodName: { color: "#1E293B", fontSize: 12, fontWeight: "900" },
   meta: { color: "#64748B", fontSize: 10, marginTop: 5 },
   action: { backgroundColor: "#E4F4FA", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginLeft: 8 },
