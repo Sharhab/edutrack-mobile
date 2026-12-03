@@ -25,7 +25,7 @@ type TimetableEntry = {
   teacherId?: { firstName?: string; lastName?: string };
 };
 
-type Props = { role: "teacher" | "parent" };
+type Props = { role: "teacher" | "parent" | "student" };
 
 export function TimetableScreen({ role }: Props) {
   const { user } = useAuth();
@@ -53,7 +53,21 @@ export function TimetableScreen({ role }: Props) {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
 
-      if (role === "teacher") {
+      if (role === "student") {
+        const context = await apiRequest<{ session?: Item | null; term?: Item | null }>(
+          "/student-portal/academic-context",
+          { token },
+        );
+        const studentSessions = context.session ? [context.session] : [];
+        const studentTerms = context.term ? [context.term] : [];
+        setSessions(studentSessions);
+        setTerms(studentTerms);
+        setSessionId(context.session?._id ?? "");
+        setTermId(context.term?._id ?? "");
+        await offlineRepository.putCache(partition, "timetable-options", role, {
+          sessions: studentSessions, terms: studentTerms,
+        }, 30 * 60 * 1000);
+      } else if (role === "teacher") {
         const context = await apiRequest<{
           sessions: Item[];
           terms: Item[];
@@ -132,7 +146,9 @@ export function TimetableScreen({ role }: Props) {
       const query = new URLSearchParams({ sessionId, termId });
       const path = role === "teacher"
         ? `/teacher/timetable?${query.toString()}`
-        : `/parent/timetable?${query.toString()}&studentId=${encodeURIComponent(studentId)}`;
+        : role === "student"
+          ? `/student/timetable?${query.toString()}`
+          : `/parent/timetable?${query.toString()}&studentId=${encodeURIComponent(studentId)}`;
       const result = await apiRequest<TimetableEntry[]>(path, { token });
       setEntries(result);
       setOffline(false);
@@ -172,7 +188,7 @@ export function TimetableScreen({ role }: Props) {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Timetable</Text>
-      <Text style={styles.subtitle}>{role === "teacher" ? "Your teaching schedule" : "Your child's class schedule"}</Text>
+      <Text style={styles.subtitle}>{role === "teacher" ? "Your teaching schedule" : role === "student" ? "Your class schedule" : "Your child's class schedule"}</Text>
       {offline && <Text style={styles.offline}>Offline · showing saved timetable</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
 
