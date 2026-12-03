@@ -90,7 +90,7 @@ export function SchoolOnboardingScreen() {
     try {
       const result = await apiPublicUpload<PaymentInit>("/onboarding/paystack/initialize", formData(true));
       if (!result.authorizationUrl || !result.reference) throw new Error("Payment checkout could not be initialized.");
-      await sessionStorage.savePendingOnboarding(result.reference);
+      await sessionStorage.savePendingOnboarding(result.reference, slug.trim().toLowerCase());
       await Linking.openURL(result.authorizationUrl);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to initialize school subscription payment.");
