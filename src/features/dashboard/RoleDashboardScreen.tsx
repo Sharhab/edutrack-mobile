@@ -142,8 +142,18 @@ export function RoleDashboardScreen({ role, title }: Props) {
         </View>
         <View style={styles.topActions}>
           {role === "teacher" && (
-            <Pressable onPress={() => router.push("./attendance" as never)} style={styles.notificationButton}>
-              <Text style={styles.notificationText}>Attendance</Text>
+            <>
+              <Pressable onPress={() => router.push("./attendance" as never)} style={styles.notificationButton}>
+                <Text style={styles.notificationText}>Attendance</Text>
+              </Pressable>
+              <Pressable onPress={() => router.push("./timetable" as never)} style={styles.notificationButton}>
+                <Text style={styles.notificationText}>Timetable</Text>
+              </Pressable>
+            </>
+          )}
+          {role === "parent" && (
+            <Pressable onPress={() => router.push("./timetable" as never)} style={styles.notificationButton}>
+              <Text style={styles.notificationText}>Timetable</Text>
             </Pressable>
           )}
           <Pressable onPress={() => router.push("./notifications" as never)} style={styles.notificationButton}>
