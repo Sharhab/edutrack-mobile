@@ -37,7 +37,7 @@ This plan covers the native Android and iOS app for all five EduTrack roles. The
 ### Teaching, learning and platform administration
 - Teacher/student/parent dashboards and role-based feature routes.
 - Results, report-card views, timetable, attendance, CBT and school communication modules.
-- CBT exam creation, exam result overview and submitted-attempt answer review.
+- CBT exam creation and safe draft editing, exam result overview, submitted-attempt answer review, audited manual score adjustment and result synchronization.
 - Parent invoices and payments, receipt PDF sharing and Paystack return deep-link verification screen.
 - Super-admin tenant access/plan controls, subscription management and payment records.
 - Push notification registration and notification tap routing.
@@ -51,7 +51,7 @@ This plan covers the native Android and iOS app for all five EduTrack roles. The
 
 These items need additional API support or product decisions before they can be considered complete:
 
-1. **CBT manual score adjustment and audit history:** no suitable backend endpoint was found; do not allow the app to modify marks without server-side authorization and audit logging.
+1. **CBT draft editing and manual score adjustment:** mobile UI is implemented and depends on backend PRs #10 and #12 being reviewed, merged and deployed.
 2. **Academic calendar events/holidays:** the API currently exposes academic session and term dates, not a full event calendar.
 3. **Parent password reset:** the current API exposes student and teacher reset endpoints; parent reset requires a backend endpoint.
 4. **File-based CSV selection:** mobile currently supports paste-from-spreadsheet CSV with preview and bulk-upsert; a native file picker can be added if required.
