@@ -45,7 +45,7 @@ export function SchoolOnboardingScreen() {
       plan,
       billingCycle,
     };
-    if (includeCallback) fields.callbackUrl = "edutrack://onboarding-payment-return";
+    if (includeCallback) fields.callbackUrl = process.env.EXPO_PUBLIC_ONBOARDING_CALLBACK_URL || "edutrack://onboarding-payment-return";
     Object.entries(fields).forEach(([key, value]) => data.append(key, value));
     if (logo) {
       const extension = logo.uri.split(".").pop()?.split("?")[0] || "jpg";
