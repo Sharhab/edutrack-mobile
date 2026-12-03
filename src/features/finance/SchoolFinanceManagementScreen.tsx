@@ -98,11 +98,10 @@ export function SchoolFinanceManagementScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const [classRows, sessionRows, termRows, planRows, feeRows, paymentRows, receiptRows] = await Promise.all([
+      const [classRows, sessionRows, termRows, planRows, feeRows, invoiceRows, paymentRows, receiptRows] = await Promise.all([
         apiRequest<Item[]>("/classes", { token }),
         apiRequest<Item[]>("/sessions", { token }),
         apiRequest<Item[]>("/terms", { token }),
-        apiRequest<FeePlan[]>("/finance/fees/plans", { token }),
         apiRequest<FeePlan[]>("/finance/fees/plans", { token }),
         apiRequest<StudentFee[]>("/finance/fees/student-fees", { token }),
         apiRequest<Invoice[]>("/finance/fees/invoices", { token }),
