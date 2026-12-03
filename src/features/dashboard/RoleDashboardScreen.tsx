@@ -144,6 +144,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Grading scale", href: "./grading-scale" },
       { label: "Academic setup", href: "./academics" },
       { label: "Results", href: "./results" },
+      { label: "Announcements", href: "./announcements" },
     );
   } else if (role === "teacher") {
     shortcuts.push(
