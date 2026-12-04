@@ -13,7 +13,12 @@ import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
 import { shareCumulativeReportCardPdf, shareTermReportCardPdf } from "@/services/reportCardPdf";
 
-type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string | { _id?: string } };
+
+function getSessionId(value: Item["sessionId"]): string {
+  if (!value) return "";
+  return typeof value === "object" ? String(value._id ?? "") : String(value);
+}
 type Child = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string };
 type SubjectResult = {
   subjectName: string;
@@ -116,8 +121,8 @@ export function ReportCardScreen({ role }: Props) {
         setSessions(sessionRows);
         setTerms(termRows);
         const currentSession = context.session ?? sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
-        const currentTerm = context.term ?? termRows.find((item) => item.sessionId === currentSession?._id && item.isCurrent)
-          ?? termRows.find((item) => item.sessionId === currentSession?._id) ?? termRows[0];
+        const currentTerm = context.term ?? termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id && item.isCurrent)
+          ?? termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id) ?? termRows[0];
         setSessionId(currentSession?._id ?? "");
         setTermId(currentTerm?._id ?? "");
         setStudentId(user.studentId ?? "");
@@ -254,8 +259,8 @@ export function ReportCardScreen({ role }: Props) {
         {sessions.map((item) => (
           <Pressable key={item._id} onPress={() => {
             setSessionId(item._id);
-            const nextTerm = terms.find((term) => term.sessionId === item._id && term.isCurrent)
-              ?? terms.find((term) => term.sessionId === item._id);
+            const nextTerm = terms.find((term) => getSessionId(term.sessionId) === item._id && term.isCurrent)
+              ?? terms.find((term) => getSessionId(term.sessionId) === item._id);
             setTermId(nextTerm?._id ?? "");
           }}>
             <Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text>
@@ -266,7 +271,7 @@ export function ReportCardScreen({ role }: Props) {
         <>
           <Text style={styles.label}>Term</Text>
           <View style={styles.choices}>
-            {terms.filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => (
+            {terms.filter((item) => !getSessionId(item.sessionId) || getSessionId(item.sessionId) === sessionId).map((item) => (
               <Pressable key={item._id} onPress={() => setTermId(item._id)}>
                 <Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text>
               </Pressable>
