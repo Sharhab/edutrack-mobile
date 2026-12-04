@@ -124,7 +124,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
 
   useEffect(() => { void load(); }, [load]);
 
-  const stats = data ? statsFrom(data) : [];
+  // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
+  const stats = data && role !== "student" ? statsFrom(data) : [];
   const items = data ? listFrom(data, role) : [];
   const profile = data && role === "student" ? data : null;
   const firstName = user?.firstName || "there";
