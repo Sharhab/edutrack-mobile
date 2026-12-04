@@ -47,6 +47,7 @@ export function StudentExamsScreen() {
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLoadedAnswers = useRef("");
   const autosaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const localDraftQueue = useRef<Promise<void>>(Promise.resolve());
   const submitting = useRef(false);
 
   const loadExams = useCallback(async () => {
@@ -71,13 +72,24 @@ export function StudentExamsScreen() {
   // The account/school partition prevents another signed-in user from reading this draft.
   useEffect(() => {
     if (!active || !user?.id || submitting.current) return;
-    void offlineRepository.putCache(
-      accountPartition,
-      "cbt-answer-draft",
-      active.attemptId,
-      { answers, examId: active.exam._id, deadline: active.deadline },
-      null,
-    ).catch(() => {
+    const draftSnapshot = {
+      answers,
+      examId: active.exam._id,
+      deadline: active.deadline,
+    };
+    // Serialize local writes too: slow SQLite writes must never let an older
+    // answer snapshot land after a newer one.
+    const persistPromise = localDraftQueue.current
+      .catch(() => undefined)
+      .then(() => offlineRepository.putCache(
+        accountPartition,
+        "cbt-answer-draft",
+        active.attemptId,
+        draftSnapshot,
+        null,
+      ));
+    localDraftQueue.current = persistPromise;
+    void persistPromise.catch(() => {
       setError("Your answers could not be saved on this device. Keep the app open and connected.");
     });
   }, [active?.attemptId, answers, user?.id, user?.schoolId]);
@@ -193,6 +205,7 @@ export function StudentExamsScreen() {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       // Persist the latest selections locally and remotely before final submission.
+      await localDraftQueue.current;
       await offlineRepository.putCache(
         accountPartition,
         "cbt-answer-draft",
@@ -258,7 +271,7 @@ export function StudentExamsScreen() {
             })}
           </View>
         ))}
-        <Text style={styles.warning}>Keep your device connected. CBT answers and final submission require an active connection.</Text>
+        <Text style={styles.warning}>Your answer selections are saved on this device and will be restored if you reopen the attempt. You must reconnect to save answers to the school server and submit the examination.</Text>
         <Pressable disabled={saving} onPress={() => void saveAnswers()} style={[styles.secondaryButton, saving && styles.disabled]}>
           <Text style={styles.secondaryText}>{saving ? "Saving…" : "Save answers"}</Text>
         </Pressable>
