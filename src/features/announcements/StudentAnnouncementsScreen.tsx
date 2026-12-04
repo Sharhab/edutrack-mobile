@@ -17,7 +17,6 @@ export function StudentAnnouncementsScreen() {
   const [items, setItems] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async (manual = false) => {
@@ -27,7 +26,6 @@ export function StudentAnnouncementsScreen() {
     try {
       const rows = await apiRequest<Announcement[]>("/announcements");
       setItems(Array.isArray(rows) ? rows : []);
-      setOffline(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load announcements.");
     } finally {
@@ -44,7 +42,6 @@ export function StudentAnnouncementsScreen() {
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>School announcements</Text>
       <Text style={styles.subtitle}>Updates shared by your school for students and the whole school community.</Text>
-      {offline && <Text style={styles.offline}>Offline · showing saved announcements</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
       {loading && !items.length ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 36 }} /> :
         items.length ? items.map((item) => {
