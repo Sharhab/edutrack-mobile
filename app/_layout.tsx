@@ -19,7 +19,7 @@ function RootNavigator() {
 
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      if (!user) return;
+      if (!user || user.mustChangePassword) return;
       const notificationId = response.notification.request.identifier;
       if (handledResponse.current === notificationId) return;
       handledResponse.current = notificationId;
@@ -30,7 +30,7 @@ function RootNavigator() {
   }, [router, user]);
 
   useEffect(() => {
-    if (isLoading || !user) return;
+    if (isLoading || !user || user.mustChangePassword) return;
     void Notifications.getLastNotificationResponseAsync().then((response) => {
       if (!response) return;
       const notificationId = response.notification.request.identifier;
