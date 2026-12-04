@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -41,6 +41,9 @@ export function StudentExamsScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastLoadedAnswers = useRef("");
 
   const loadExams = useCallback(async () => {
     if (!user?.id) return;
@@ -60,6 +63,35 @@ export function StudentExamsScreen() {
 
   useEffect(() => { void loadExams(); }, [loadExams]);
 
+  // Debounce saves after every answer change.
+  useEffect(() => {
+    if (!active) return;
+    const snapshot = JSON.stringify(answers);
+    if (snapshot === lastLoadedAnswers.current) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+
+    autoSaveTimer.current = setTimeout(() => {
+      void (async () => {
+        setAutoSaveStatus("saving");
+        try {
+          const token = await sessionStorage.getToken();
+          if (!token) throw new Error("Please sign in again.");
+          await apiRequest("/cbt/exams/attempts/" + encodeURIComponent(active.attemptId) + "/answers", {
+            method: "PATCH", body: { answers }, token,
+          });
+          lastLoadedAnswers.current = snapshot;
+          setAutoSaveStatus("saved");
+        } catch {
+          setAutoSaveStatus("failed");
+        }
+      })();
+    }, 800);
+
+    return () => {
+      if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    };
+  }, [active?.attemptId, answers]);
+
   async function startExam(examId: string) {
     setError("");
     setMessage("");
@@ -72,7 +104,10 @@ export function StudentExamsScreen() {
         token,
       });
       setActive(result);
-      setAnswers(result.answers ?? {});
+      const restoredAnswers = result.answers ?? {};
+      lastLoadedAnswers.current = JSON.stringify(restoredAnswers);
+      setAnswers(restoredAnswers);
+      setAutoSaveStatus("saved");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to start this examination.");
       await loadExams();
@@ -83,6 +118,7 @@ export function StudentExamsScreen() {
 
   async function saveAnswers() {
     if (!active) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     setSaving(true);
     setError("");
     setMessage("");
@@ -94,8 +130,11 @@ export function StudentExamsScreen() {
         body: { answers },
         token,
       });
+      lastLoadedAnswers.current = JSON.stringify(answers);
+      setAutoSaveStatus("saved");
       setMessage("Your answers have been saved to the school server.");
     } catch (caught) {
+      setAutoSaveStatus("failed");
       setError(caught instanceof Error ? caught.message : "Answers could not be saved. Keep this screen open and retry.");
     } finally {
       setSaving(false);
@@ -137,6 +176,9 @@ export function StudentExamsScreen() {
         <Text style={styles.brand}>EduTrack CBT</Text>
         <Text style={styles.title}>{active.exam.title}</Text>
         <Text style={styles.subtitle}>Deadline: {new Date(active.deadline).toLocaleString()}</Text>
+        <Text style={styles.autoSave}>
+          {autoSaveStatus === "saving" ? "Saving your answers…" : autoSaveStatus === "saved" ? "Answers saved" : autoSaveStatus === "failed" ? "Save failed · check your connection and tap Save answers" : "Answers will save automatically"}
+        </Text>
         {!!active.exam.instructions && <Text style={styles.instructions}>{active.exam.instructions}</Text>}
         {!!error && <Text style={styles.error}>{error}</Text>}
         {!!message && <Text style={styles.success}>{message}</Text>}
@@ -228,6 +270,7 @@ const styles = StyleSheet.create({
   optionSelected: { backgroundColor: "#E4F4FA", borderColor: "#0B6E99" },
   optionLabel: { color: "#475569", fontSize: 13, lineHeight: 19 },
   optionLabelSelected: { color: "#075985", fontWeight: "800" },
+  autoSave: { color: "#0B6E99", fontSize: 11, fontWeight: "800", marginTop: 9 },
   warning: { color: "#92400E", backgroundColor: "#FFF2D8", padding: 12, borderRadius: 10, marginTop: 18, fontSize: 12, lineHeight: 18 },
   secondaryButton: { borderWidth: 1, borderColor: "#0B6E99", borderRadius: 11, padding: 15, alignItems: "center", marginTop: 15 },
   secondaryText: { color: "#0B6E99", fontWeight: "900" },
