@@ -35,8 +35,11 @@ type Invoice = {
   invoiceNumber?: string;
   title?: string;
   amount?: number;
+  totalAmount?: number;
   amountPaid?: number;
+  balanceAmount?: number;
   balance?: number;
+  paymentStatus?: string;
   status?: string;
   dueDate?: string;
   createdAt?: string;
@@ -155,7 +158,7 @@ export function ParentPaymentsScreen() {
       setPendingInvoice("");
       await sessionStorage.clearPendingPayment();
       setMessage("Payment verified successfully. Your invoice has been updated.");
-      await loadInvoices();
+      await Promise.all([loadInvoices(), loadReceipts()]);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Payment is not yet verified. Try again after completing Paystack checkout.");
     } finally {
@@ -244,16 +247,18 @@ export function ParentPaymentsScreen() {
 
       <Text style={styles.sectionTitle}>Invoices</Text>
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : invoices.length ? invoices.map((invoice) => {
-        const paid = invoice.status === "paid";
+        const paid = (invoice.paymentStatus ?? invoice.status) === "paid";
+        const invoiceTotal = invoice.totalAmount ?? invoice.amount ?? 0;
+        const invoiceBalance = invoice.balanceAmount ?? invoice.balance ?? (Number(invoiceTotal) - Number(invoice.amountPaid || 0));
         return (
           <View key={invoice._id} style={styles.invoice}>
             <View style={styles.invoiceTop}>
               <Text style={styles.invoiceTitle}>{invoice.title || invoice.invoiceNumber || "School invoice"}</Text>
               <Text style={[styles.status, paid ? styles.paid : styles.unpaid]}>{invoice.status || "pending"}</Text>
             </View>
-            <View style={styles.row}><Text style={styles.rowLabel}>Invoice amount</Text><Text style={styles.amount}>{money(invoice.amount)}</Text></View>
+            <View style={styles.row}><Text style={styles.rowLabel}>Invoice amount</Text><Text style={styles.amount}>{money(invoiceTotal)}</Text></View>
             <View style={styles.row}><Text style={styles.rowLabel}>Paid</Text><Text style={styles.amount}>{money(invoice.amountPaid)}</Text></View>
-            <View style={styles.row}><Text style={styles.rowLabel}>Balance</Text><Text style={styles.amount}>{money(invoice.balance ?? (Number(invoice.amount || 0) - Number(invoice.amountPaid || 0)))}</Text></View>
+            <View style={styles.row}><Text style={styles.rowLabel}>Balance</Text><Text style={styles.amount}>{money(invoiceBalance)}</Text></View>
             {!!invoice.dueDate && <Text style={styles.date}>Due {new Date(invoice.dueDate).toLocaleDateString()}</Text>}
             {!paid && (
               <Pressable disabled={!!busyId || !!pendingReference} onPress={() => void startPayment(invoice)} style={[styles.payButton, (busyId === invoice._id || !!pendingReference) && styles.disabled]}>
