@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Alert,
@@ -48,6 +49,7 @@ const dateOnly = (value?: string) => value ? new Date(value).toISOString().slice
 
 export function SuperAdminSchoolsScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [schools, setSchools] = useState<Tenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -237,6 +239,7 @@ export function SuperAdminSchoolsScreen() {
           </View>
           {!!school.subscriptionExpiresAt && <Text style={styles.meta}>Subscription expires {new Date(school.subscriptionExpiresAt).toLocaleDateString()}</Text>}
           <Pressable onPress={() => openManage(school)} style={styles.manageButton}><Text style={styles.manageText}>Manage school access & plan</Text></Pressable>
+          <Pressable onPress={() => router.push(`/(super-admin)/schools/${school._id}/admins` as never)} style={styles.adminButton}><Text style={styles.adminButtonText}>School administrators & password resets</Text></Pressable>
           <Pressable onPress={() => void openAdmins(school)} style={styles.adminButton}><Text style={styles.adminButtonText}>School administrators & password reset</Text></Pressable>
         </View>
       ))}
