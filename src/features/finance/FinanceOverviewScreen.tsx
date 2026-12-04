@@ -166,7 +166,7 @@ export function FinanceOverviewScreen({ role }: Props) {
           )}
           <Text style={styles.notice}>
             {role === "parent"
-              ? "Payment initiation and verification will be enabled after the mobile payment callback and parent-ownership checks are finalized. No payment is processed offline."
+              ? "Online payments are verified by Paystack before EduTrack updates the invoice. Payment collection requires an internet connection."
               : "Financial totals follow the selected academic period. Payment collection and reconciliation remain online."}
           </Text>
         </>
