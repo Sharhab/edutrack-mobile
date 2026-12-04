@@ -1,6 +1,6 @@
 # EduTrack Mobile implementation status
 
-Updated: 3 December 2026
+Updated: 4 December 2026
 
 This plan covers the native Android and iOS app for all five EduTrack roles. The web app and existing API remain the system of record. Mobile changes are developed on reviewable GitHub branches and must preserve school tenant isolation.
 
@@ -11,14 +11,14 @@ This plan covers the native Android and iOS app for all five EduTrack roles. The
 - Role-aware navigation for super admin, school admin, teacher, student and parent.
 - Secure access/refresh token storage, persistent device identity, refresh rotation client, single-flight refresh and logout.
 - Device session management API integration and account-scoped offline data partitioning.
-- Backend dependency: Sharhab/edutrack PR #4 must be reviewed, merged and deployed before end-to-end mobile login is validated.
+- Backend mobile device sessions, refresh-token rotation, password-reset invalidation and first-login password enforcement are merged into backend `main`. Backend deployment and staging end-to-end validation remain pending.
 
 ### Offline and attendance
 - SQLite local cache and account-scoped sync outbox.
 - Offline attendance draft creation and reconnect-triggered synchronization while the app is active.
 - Conflict/failed draft visibility and explicit local discard for conflict/failed records.
 - GPS permission, location services and geofence-aware attendance UX where configured.
-- Backend idempotent sync dependency must be reviewed and deployed before production auto-sync is enabled.
+- Atomic idempotent attendance sync is merged into backend `main`; it requires MongoDB replica-set support and staging integration tests before production auto-sync is enabled.
 
 ### School administration
 - Student and teacher enrollment, editing, deletion and password reset.
@@ -59,14 +59,14 @@ These are not blockers to the core web-feature parity, but should be considered 
 3. **Accessibility and localization polish:** complete screen-reader labels, dynamic font scaling, Hausa/English localization and RTL layout in a dedicated pass.
 4. **Paystack callback verification:** the app route and custom scheme are implemented, but the redirect must be verified with Paystack on physical Android and iOS devices.
 5. **Receipt reconciliation/refunds:** receipt PDF sharing uses server-confirmed receipt data. Reconciliation and refund workflows require API support and product requirements.
-6. **Backend dependencies:** CBT draft editing, audited score adjustment, mobile sessions, offline sync, report cards, push notifications, academic context and parent password reset and school onboarding profile fields are implemented in the mobile client and depend on backend PRs #4–#13 being reviewed, merged and deployed.
+6. **Backend integration:** the required mobile APIs for CBT draft editing and score adjustment, mobile sessions, offline sync, student report cards and academic context, push notifications, parent password resets and school onboarding profile fields are merged into backend `main`. Production use still depends on deploying that backend revision and completing staging verification.
 
 ## Mandatory validation before release
 
 No production readiness is claimed until all of the following are completed:
 
 - Run TypeScript, lint and Expo production builds.
-- Merge and deploy backend mobile-session and idempotent offline-sync changes.
+- Deploy the integrated backend `main` revision to staging and validate mobile sessions, first-login password changes and atomic offline attendance sync against MongoDB replica-set infrastructure.
 - Test all five roles on physical Android and iOS devices.
 - Test refresh rotation, replay detection, revoked devices, logout and account switching.
 - Test offline attendance, reconnect sync, conflict review and account partitioning.
