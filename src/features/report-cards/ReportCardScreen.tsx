@@ -137,8 +137,8 @@ export function ReportCardScreen({ role }: Props) {
         setTerms(termRows);
         setStudentId((current) => current || childRows[0]?._id || "");
         const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
-        const currentTerm = termRows.find((item) => item.sessionId === currentSession?._id && item.isCurrent)
-          ?? termRows.find((item) => item.sessionId === currentSession?._id) ?? termRows[0];
+        const currentTerm = termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id && item.isCurrent)
+          ?? termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id) ?? termRows[0];
         setSessionId(currentSession?._id ?? "");
         setTermId(currentTerm?._id ?? "");
       }
