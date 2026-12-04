@@ -75,6 +75,25 @@ export const offlineRepository = {
     );
   },
 
+  async deleteCache(
+    partition: AccountPartition,
+    resource: string,
+    key: string,
+  ) {
+    await ensurePartition(partition);
+    const database = await getDatabase();
+    const [accountId, schoolId] = partitionValues(partition);
+    const result = await database.runAsync(
+      `DELETE FROM cached_records
+       WHERE account_id = ? AND school_id = ? AND resource = ? AND record_key = ?`,
+      accountId,
+      schoolId,
+      resource,
+      key,
+    );
+    return result.changes > 0;
+  },
+
   async getCache<T>(
     partition: AccountPartition,
     resource: string,
