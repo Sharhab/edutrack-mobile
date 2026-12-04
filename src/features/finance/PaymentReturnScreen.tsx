@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { apiRequest } from "@/api/client";
@@ -12,7 +12,7 @@ export function PaymentReturnScreen() {
   const [status, setStatus] = useState<"checking" | "success" | "pending" | "error">("checking");
   const [message, setMessage] = useState("Checking the Paystack transaction with EduTrack…");
 
-  async function verify() {
+  const verify = useCallback(async () => {
     setStatus("checking");
     setMessage("Checking the Paystack transaction with EduTrack…");
     try {
@@ -31,7 +31,7 @@ export function PaymentReturnScreen() {
       setStatus("pending");
       setMessage(text);
     }
-  }
+  }, [params.reference, params.trxref, user?.role]);
 
   useEffect(() => { void verify(); }, [verify]);
 
