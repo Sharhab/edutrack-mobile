@@ -39,7 +39,7 @@ function displayValue(value: unknown): string | null {
   return null;
 }
 
-function statsFrom(data: DashboardPayload): Array<[string, string]> {
+function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, string]> {
   const source = data.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
     : data;
@@ -66,7 +66,7 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
       const school = row.schoolId && typeof row.schoolId === "object" ? row.schoolId as Record<string, unknown> : null;
       const title = String(row.title ?? row.name ?? school?.name ?? row.fullName ?? (personName || `Item ${index + 1}`));
       const subtitle = String(
-        row.message ?? row.className ?? row.status ?? row.email ?? (row.amount !== undefined ? `Amount: ${String(row.amount)}` : row.createdAt ?? "")
+        row.message || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "") || (row.createdAt ? String(row.createdAt) : "")
       );
       return {
         title: title === "undefined" || !title ? `Item ${index + 1}` : title,
@@ -126,7 +126,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
-  const stats = data && role !== "student" ? statsFrom(data) : [];
+  const stats = data && role !== "student" ? statsFrom(data, role) : [];
   const items = data ? listFrom(data, role) : [];
   const profile = data && role === "student" ? data : null;
   const firstName = user?.firstName || "there";
@@ -187,7 +187,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Notifications", href: "./notifications" },
     );
   } else if (role === "super_admin") {
-    shortcuts.push({ label: "Schools", href: "./schools" }, { label: "Subscriptions", href: "./subscriptions" }, { label: "Payments", href: "./payments" });
+    shortcuts.push({ label: "Schools", href: "./schools" }, { label: "School monitoring", href: "./monitoring" }, { label: "Subscriptions", href: "./subscriptions" }, { label: "Payments", href: "./payments" });
   }
 
   return (

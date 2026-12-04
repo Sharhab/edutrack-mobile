@@ -44,4 +44,9 @@ Previously fetched, non-sensitive operational data may be cached with expiry. Dr
 
 ## Development
 
-The initial repository foundation is being established in small, reviewable steps. See `docs/architecture/implementation-plan.md` for the rollout sequence.
+The native app implementation is being delivered in reviewable GitHub PRs. The main mobile implementation is tracked in [PR #1](https://github.com/Sharhab/edutrack-mobile/pull/1) and remains a draft until backend dependencies and Android/iOS validation are complete.
+
+- [Role-based feature parity matrix](docs/architecture/feature-parity-matrix.md)
+- [Implementation status and remaining gaps](docs/architecture/implementation-plan.md)
+- [Android/iOS store readiness checklist](docs/release/store-readiness.md)
+- [Mobile authentication lifecycle](docs/authentication/mobile-session-lifecycle.md)

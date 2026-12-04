@@ -1,2 +1,10 @@
 import { Stack } from "expo-router";
-export default function TeacherLayout() { return <Stack />; }
+import { RoleGuard } from "@/navigation/RoleGuard";
+
+export default function TeacherLayout() {
+  return (
+    <RoleGuard role="teacher">
+      <Stack />
+    </RoleGuard>
+  );
+}
