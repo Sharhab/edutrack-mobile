@@ -175,7 +175,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
     );
   } else if (role === "parent") {
     shortcuts.push(
-      { label: "My children", href: "./children" },
       { label: "Fees & balances", href: "./finance" },
       { label: "Pay invoices", href: "./payments" },
       { label: "Timetable", href: "./timetable" },
