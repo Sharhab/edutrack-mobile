@@ -1,0 +1,353 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { apiRequest } from "@/api/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { sessionStorage } from "@/services/session";
+import { offlineRepository } from "@/database/offlineRepository";
+
+type ExamSummary = {
+  _id: string;
+  title: string;
+  instructions?: string;
+  durationMinutes: number;
+  startsAt: string;
+  endsAt: string;
+  availability: "upcoming" | "available" | "in_progress" | "submitted";
+  attemptId?: string | null;
+  score?: number | null;
+  totalMarks?: number | null;
+};
+
+type ExamQuestion = { _id: string; text: string; options: string[]; marks: number };
+type ActiveExam = {
+  attemptId: string;
+  deadline: string;
+  exam: { _id: string; title: string; instructions?: string; durationMinutes: number; questions: ExamQuestion[] };
+  answers: Record<string, number>;
+};
+
+export function StudentExamsScreen() {
+  const { user } = useAuth();
+  const accountPartition = { accountId: user?.id ?? "", schoolId: user?.schoolId };
+  const [exams, setExams] = useState<ExamSummary[]>([]);
+  const [active, setActive] = useState<ActiveExam | null>(null);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastLoadedAnswers = useRef("");
+  const autosaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const localDraftQueue = useRef<Promise<void>>(Promise.resolve());
+  const submitting = useRef(false);
+
+  const loadExams = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const result = await apiRequest<ExamSummary[]>("/cbt/exams/student", { token });
+      setExams(result);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load examinations.");
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => { void loadExams(); }, [loadExams]);
+
+  // Persist the active attempt locally before relying on network autosave.
+  // The account/school partition prevents another signed-in user from reading this draft.
+  useEffect(() => {
+    if (!active || !user?.id || submitting.current) return;
+    const draftSnapshot = {
+      answers,
+      examId: active.exam._id,
+      deadline: active.deadline,
+    };
+    // Serialize local writes too: slow SQLite writes must never let an older
+    // answer snapshot land after a newer one.
+    const persistPromise = localDraftQueue.current
+      .catch(() => undefined)
+      .then(() => offlineRepository.putCache(
+        accountPartition,
+        "cbt-answer-draft",
+        active.attemptId,
+        draftSnapshot,
+        null,
+      ));
+    localDraftQueue.current = persistPromise;
+    void persistPromise.catch(() => {
+      setError("Your answers could not be saved on this device. Keep the app open and connected.");
+    });
+  }, [active?.attemptId, answers, user?.id, user?.schoolId]);
+
+  // Debounce saves after every answer change.
+  useEffect(() => {
+    if (!active || submitting.current) return;
+    const snapshot = JSON.stringify(answers);
+    if (snapshot === lastLoadedAnswers.current) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+
+    autoSaveTimer.current = setTimeout(() => {
+      if (submitting.current) return;
+      const savePromise = autosaveQueue.current.catch(() => undefined).then(async () => {
+        // Submission takes ownership of the final snapshot. Queued autosaves
+        // that have not started must not run after submission begins.
+        if (submitting.current) return;
+        setAutoSaveStatus("saving");
+        try {
+          const token = await sessionStorage.getToken();
+          if (!token) throw new Error("Please sign in again.");
+          await apiRequest("/cbt/exams/attempts/" + encodeURIComponent(active.attemptId) + "/answers", {
+            method: "PATCH", body: { answers }, token,
+          });
+          lastLoadedAnswers.current = snapshot;
+          setAutoSaveStatus("saved");
+        } catch {
+          setAutoSaveStatus("failed");
+        }
+      });
+      autosaveQueue.current = savePromise;
+    }, 800);
+
+    return () => {
+      if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    };
+  }, [active?.attemptId, answers]);
+
+  async function startExam(examId: string) {
+    setError("");
+    setMessage("");
+    setSaving(true);
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const result = await apiRequest<ActiveExam>(`/cbt/exams/${encodeURIComponent(examId)}/start`, {
+        method: "POST",
+        token,
+      });
+      const localDraft = await offlineRepository.getCache<{
+        answers: Record<string, number>;
+        examId: string;
+        deadline: string;
+      }>(accountPartition, "cbt-answer-draft", result.attemptId, { allowStale: true }).catch(() => null);
+      const serverAnswers = result.answers ?? {};
+      const restoredAnswers =
+        localDraft?.value.examId === result.exam._id &&
+        localDraft.value.deadline === result.deadline
+          ? { ...serverAnswers, ...localDraft.value.answers }
+          : serverAnswers;
+      setActive(result);
+      lastLoadedAnswers.current = JSON.stringify(restoredAnswers);
+      setAnswers(restoredAnswers);
+      setAutoSaveStatus("saved");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to start this examination.");
+      await loadExams();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveAnswers() {
+    if (!active) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      // Finish any older autosave first so it cannot overwrite this snapshot.
+      await autosaveQueue.current;
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest(`/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/answers`, {
+        method: "PATCH",
+        body: { answers },
+        token,
+      });
+      lastLoadedAnswers.current = JSON.stringify(answers);
+      setAutoSaveStatus("saved");
+      setMessage("Your answers have been saved to the school server.");
+    } catch (caught) {
+      setAutoSaveStatus("failed");
+      setError(caught instanceof Error ? caught.message : "Answers could not be saved. Keep this screen open and retry.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function submitExam() {
+    if (!active) return;
+    submitting.current = true;
+    if (autoSaveTimer.current) {
+      clearTimeout(autoSaveTimer.current);
+      autoSaveTimer.current = null;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      // Wait for a pending debounced save so it cannot overwrite the final answer snapshot.
+      await autosaveQueue.current;
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      // Persist the latest selections locally and remotely before final submission.
+      await localDraftQueue.current;
+      await offlineRepository.putCache(
+        accountPartition,
+        "cbt-answer-draft",
+        active.attemptId,
+        { answers, examId: active.exam._id, deadline: active.deadline },
+        null,
+      );
+      await apiRequest(`/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/answers`, {
+        method: "PATCH",
+        body: { answers },
+        token,
+      });
+      const result = await apiRequest<{ score: number; totalMarks: number }>(
+        `/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/submit`,
+        { method: "POST", token },
+      );
+      setMessage(`Exam submitted. Score: ${result.score} / ${result.totalMarks}.`);
+      await offlineRepository.deleteCache(
+        accountPartition,
+        "cbt-answer-draft",
+        active.attemptId,
+      ).catch(() => undefined);
+      setActive(null);
+      setAnswers({});
+      await loadExams();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Exam submission failed. Reconnect and try again.");
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
+  }
+
+  if (active) {
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <Text style={styles.brand}>EduTrack CBT</Text>
+        <Text style={styles.title}>{active.exam.title}</Text>
+        <Text style={styles.subtitle}>Deadline: {new Date(active.deadline).toLocaleString()}</Text>
+        <Text style={styles.autoSave}>
+          {autoSaveStatus === "saving" ? "Saving your answers…" : autoSaveStatus === "saved" ? "Answers saved" : autoSaveStatus === "failed" ? "Save failed · check your connection and tap Save answers" : "Answers will save automatically"}
+        </Text>
+        {!!active.exam.instructions && <Text style={styles.instructions}>{active.exam.instructions}</Text>}
+        {!!error && <Text style={styles.error}>{error}</Text>}
+        {!!message && <Text style={styles.success}>{message}</Text>}
+        {active.exam.questions.map((question, index) => (
+          <View key={question._id} style={styles.questionCard}>
+            <Text style={styles.questionNumber}>Question {index + 1} · {question.marks} mark(s)</Text>
+            <Text style={styles.questionText}>{question.text}</Text>
+            {question.options.map((option, optionIndex) => {
+              const selected = answers[question._id] === optionIndex;
+              return (
+                <Pressable
+                  key={`${question._id}-${optionIndex}`}
+                  onPress={() => { if (!submitting.current) setAnswers((current) => ({ ...current, [question._id]: optionIndex })); }}
+                  style={[styles.option, selected && styles.optionSelected]}
+                >
+                  <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>
+                    {String.fromCharCode(65 + optionIndex)}. {option}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+        <Text style={styles.warning}>Your answer selections are saved on this device and will be restored if you reopen the attempt. You must reconnect to save answers to the school server and submit the examination.</Text>
+        <Pressable disabled={saving} onPress={() => void saveAnswers()} style={[styles.secondaryButton, saving && styles.disabled]}>
+          <Text style={styles.secondaryText}>{saving ? "Saving…" : "Save answers"}</Text>
+        </Pressable>
+        <Pressable disabled={saving} onPress={() => void submitExam()} style={[styles.submitButton, saving && styles.disabled]}>
+          <Text style={styles.submitText}>Submit examination</Text>
+        </Pressable>
+        <Pressable disabled={saving} onPress={() => setActive(null)} style={styles.backButton}>
+          <Text style={styles.backText}>Return to exam list</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.brand}>EduTrack</Text>
+      <Text style={styles.title}>My CBT exams</Text>
+      <Text style={styles.subtitle}>Published examinations assigned to your class.</Text>
+      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!message && <Text style={styles.success}>{message}</Text>}
+      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : exams.length ? exams.map((exam) => (
+        <View key={exam._id} style={styles.examCard}>
+          <Text style={styles.examTitle}>{exam.title}</Text>
+          <Text style={styles.examMeta}>{exam.durationMinutes} minutes · Opens {new Date(exam.startsAt).toLocaleString()}</Text>
+          <View style={styles.examBottom}>
+            <Text style={styles.availability}>{exam.availability.replace("_", " ")}</Text>
+            {exam.availability === "submitted" ? (
+              <Text style={styles.result}>{exam.score ?? "—"} / {exam.totalMarks ?? "—"}</Text>
+            ) : exam.availability === "available" || exam.availability === "in_progress" ? (
+              <Pressable disabled={saving} onPress={() => void startExam(exam._id)} style={styles.startButton}>
+                <Text style={styles.startText}>{exam.availability === "in_progress" ? "Resume" : "Start exam"}</Text>
+              </Pressable>
+            ) : <Text style={styles.locked}>Not open yet</Text>}
+          </View>
+        </View>
+      )) : <View style={styles.empty}><Text style={styles.examTitle}>No examinations available</Text><Text style={styles.subtitle}>Your school exams will appear here when published.</Text></View>}
+      <Pressable onPress={() => void loadExams()} style={styles.refresh}><Text style={styles.refreshText}>Refresh exams</Text></Pressable>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#F3F7FB" },
+  content: { padding: 20, paddingTop: 54, paddingBottom: 45 },
+  brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
+  title: { color: "#142B3A", fontSize: 26, fontWeight: "900", marginTop: 22 },
+  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
+  examCard: { backgroundColor: "#FFFFFF", borderRadius: 14, borderWidth: 1, borderColor: "#E2EAF0", padding: 16, marginTop: 13 },
+  examTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900" },
+  examMeta: { color: "#64748B", fontSize: 11, marginTop: 7 },
+  examBottom: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 15 },
+  availability: { color: "#0B6E99", textTransform: "capitalize", fontSize: 11, fontWeight: "800" },
+  result: { color: "#166534", fontSize: 14, fontWeight: "900" },
+  locked: { color: "#94A3B8", fontSize: 11 },
+  startButton: { backgroundColor: "#0B6E99", borderRadius: 9, paddingHorizontal: 14, paddingVertical: 9 },
+  startText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
+  empty: { backgroundColor: "#FFFFFF", padding: 20, borderRadius: 13, marginTop: 22 },
+  refresh: { alignSelf: "center", padding: 13, marginTop: 18 },
+  refreshText: { color: "#0B6E99", fontWeight: "800" },
+  instructions: { color: "#475569", backgroundColor: "#FFFFFF", borderRadius: 12, padding: 14, marginTop: 14, lineHeight: 20 },
+  questionCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 14, padding: 16, marginTop: 14 },
+  questionNumber: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
+  questionText: { color: "#1E293B", fontSize: 15, lineHeight: 23, fontWeight: "700", marginTop: 10, marginBottom: 8 },
+  option: { borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 10, padding: 12, marginTop: 8 },
+  optionSelected: { backgroundColor: "#E4F4FA", borderColor: "#0B6E99" },
+  optionLabel: { color: "#475569", fontSize: 13, lineHeight: 19 },
+  optionLabelSelected: { color: "#075985", fontWeight: "800" },
+  autoSave: { color: "#0B6E99", fontSize: 11, fontWeight: "800", marginTop: 9 },
+  warning: { color: "#92400E", backgroundColor: "#FFF2D8", padding: 12, borderRadius: 10, marginTop: 18, fontSize: 12, lineHeight: 18 },
+  secondaryButton: { borderWidth: 1, borderColor: "#0B6E99", borderRadius: 11, padding: 15, alignItems: "center", marginTop: 15 },
+  secondaryText: { color: "#0B6E99", fontWeight: "900" },
+  submitButton: { backgroundColor: "#0B6E99", borderRadius: 11, padding: 16, alignItems: "center", marginTop: 10 },
+  submitText: { color: "#FFFFFF", fontWeight: "900" },
+  backButton: { padding: 15, alignItems: "center" },
+  backText: { color: "#64748B", fontWeight: "700" },
+  disabled: { opacity: 0.55 },
+  error: { color: "#B91C1C", backgroundColor: "#FEE2E2", padding: 10, borderRadius: 9, marginTop: 14, fontSize: 12 },
+  success: { color: "#166534", backgroundColor: "#DCFCE7", padding: 10, borderRadius: 9, marginTop: 14, fontSize: 12 },
+});

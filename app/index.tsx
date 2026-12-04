@@ -9,6 +9,7 @@ export default function Index() {
     return <View style={styles.loading}><ActivityIndicator size="large" color="#0B6E99" /></View>;
   }
   if (!user) return <Redirect href="/(auth)/welcome" />;
+  if (user.mustChangePassword) return <Redirect href="/(auth)/force-password-change" />;
 
   switch (user.role) {
     case "super_admin": return <Redirect href="/(super-admin)" />;

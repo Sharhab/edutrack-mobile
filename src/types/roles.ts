@@ -12,6 +12,7 @@ export type AuthenticatedUser = {
   id: string;
   role: UserRole;
   schoolId: string | null;
+  studentId?: string;
   firstName?: string;
   lastName?: string;
   email?: string;

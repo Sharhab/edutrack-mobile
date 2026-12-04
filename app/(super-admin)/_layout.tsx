@@ -1,2 +1,10 @@
 import { Stack } from "expo-router";
-export default function SuperAdminLayout() { return <Stack />; }
+import { RoleGuard } from "@/navigation/RoleGuard";
+
+export default function SuperAdminLayout() {
+  return (
+    <RoleGuard role="super_admin">
+      <Stack />
+    </RoleGuard>
+  );
+}
