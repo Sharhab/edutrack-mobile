@@ -173,6 +173,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Results", href: "./results" },
       { label: "Report card", href: "./report-card" },
       { label: "CBT exams", href: "./exams" },
+      { label: "My class & subjects", href: "./classes" },
       { label: "Announcements", href: "./announcements" },
     );
   } else if (role === "parent") {
