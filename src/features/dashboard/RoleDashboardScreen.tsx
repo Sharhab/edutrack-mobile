@@ -50,7 +50,7 @@ function statsFrom(data: DashboardPayload): Array<[string, string]> {
       return formatted ? [humanize(key), formatted] as [string, string] : null;
     })
     .filter((entry): entry is [string, string] => Boolean(entry))
-    .slice(0, 8);
+    .slice(0, role === "super_admin" ? 10 : 8);
 }
 
 function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string; subtitle: string }> {
@@ -63,9 +63,10 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
     return value.map((item, index) => {
       const row = item as Record<string, unknown>;
       const personName = [row.firstName, row.lastName].filter(Boolean).join(" ");
-      const title = String(row.title ?? row.name ?? row.fullName ?? personName ?? `Item ${index + 1}`);
+      const school = row.schoolId && typeof row.schoolId === "object" ? row.schoolId as Record<string, unknown> : null;
+      const title = String(row.title ?? row.name ?? school?.name ?? row.fullName ?? (personName || `Item ${index + 1}`));
       const subtitle = String(
-        row.message ?? row.className ?? row.status ?? row.email ?? row.createdAt ?? ""
+        row.message ?? row.className ?? row.status ?? row.email ?? (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "") ?? row.createdAt ?? ""
       );
       return {
         title: title === "undefined" || !title ? `Item ${index + 1}` : title,
