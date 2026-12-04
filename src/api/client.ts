@@ -31,6 +31,7 @@ const CACHEABLE_GET_PATHS = new Set([
   "/sessions",
   "/terms",
   "/announcements",
+  "/student-portal/classes",
   "/settings/school-profile/branding",
 ]);
 
