@@ -1,8 +1,10 @@
 # Mobile authentication lifecycle
 
-The mobile app uses the mobile device-session contract added by the API branch
-`feature/mobile-device-sessions` (backend PR #4). This app branch depends on
-that API change being merged and deployed before mobile login can complete.
+The mobile app uses the mobile device-session contract now merged into backend
+`main` (integrated through backend PR #15). The contract includes short-lived
+access tokens, rotating refresh tokens, server-side device revocation and
+first-login password-change enforcement. The backend revision must be deployed
+to the target environment before end-to-end mobile login can be validated.
 
 ## Login
 
@@ -32,9 +34,12 @@ token, refresh token, and authenticated user.
 ## Logout and device management
 
 Logout calls `POST /auth/logout` and clears local credentials even if the
-network request fails. The auth service also exposes functions for
-`GET /auth/devices` and `DELETE /auth/devices/:sessionId`; device-management
-screens can be added in a later step.
+network request fails. The Account Security screen lists active devices through
+`GET /auth/devices` and revokes a selected device through
+`DELETE /auth/devices/:sessionId`. Password changes invalidate the user's
+mobile sessions and push registrations. Accounts marked `mustChangePassword`
+are routed to the forced password-change screen; the backend blocks other
+protected API access until the change is completed.
 
 ## Tenant and role security
 
@@ -51,7 +56,8 @@ from credentials and must continue to be partitioned by account and school.
 
 ## Dependency and validation
 
-This implementation must be integrated with backend PR #4 before runtime
-validation. Verify login, refresh rotation, session revocation, logout, and
-role isolation for all five roles on both iOS and Android. A full offline
-restart test is also required before release.
+The device-session and first-login enforcement changes are merged into backend
+`main`; runtime validation requires that backend revision to be deployed.
+Verify login, refresh rotation and replay detection, session revocation, logout,
+forced password changes and role isolation for all five roles on both iOS and
+Android. A full offline restart test is also required before release.
