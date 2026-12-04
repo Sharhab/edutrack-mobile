@@ -295,8 +295,8 @@ export function LessonNotesScreen() {
   );
 }
 
-function EditableField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return <View><Text style={styles.label}>{label}</Text><TextInput value={value} onChangeText={onChange} style={[styles.input, styles.multiline]} multiline textAlignVertical="top" /></View>;
+function EditableField({ label, value, onChange, editable = true }: { label: string; value: string; onChange: (value: string) => void; editable?: boolean }) {
+  return <View><Text style={styles.label}>{label}</Text><TextInput value={value} onChangeText={onChange} editable={editable} style={[styles.input, styles.multiline]} multiline textAlignVertical="top" /></View>;
 }
 
 const styles = StyleSheet.create({
