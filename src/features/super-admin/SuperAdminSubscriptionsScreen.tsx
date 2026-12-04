@@ -16,11 +16,11 @@ import { sessionStorage } from "@/services/session";
 type Tenant = { _id: string; name: string; slug?: string };
 type Plan = "starter" | "growth" | "premium";
 type Cycle = "monthly" | "quarterly" | "yearly";
-type Status = "trial" | "active" | "expired" | "pending" | "cancelled" | "past_due" | "suspended";
+type Status = "trial" | "active" | "expired" | "pending" | "cancelled" | "past_due";
 
 type Subscription = {
   _id: string;
-  school?: { name?: string; slug?: string } | string;
+  schoolId?: { _id?: string; name?: string; slug?: string } | string;
   schoolName?: string;
   plan?: string;
   status?: string;
@@ -74,7 +74,7 @@ export function SuperAdminSubscriptionsScreen() {
 
   function beginEdit(item: Subscription) {
     setEditingId(item._id);
-    setSchoolId(typeof item.school === "object" ? (item.school as { _id?: string })._id || "" : "");
+    setSchoolId(typeof item.schoolId === "object" ? item.schoolId?._id || "" : item.schoolId || "");
     setPlan((item.plan as Plan) || "starter");
     setBillingCycle((item.billingCycle as Cycle) || "monthly");
     setStatus((item.status as Status) || "pending");
@@ -122,7 +122,7 @@ export function SuperAdminSubscriptionsScreen() {
     }
   }
   const schoolName = (item: Subscription) =>
-    typeof item.school === "object" ? item.school?.name || item.schoolName || "School" : item.schoolName || item.school || "School";
+    typeof item.schoolId === "object" ? item.schoolId?.name || item.schoolName || "School" : item.schoolName || item.schoolId || "School";
 
   return (
     <ScrollView
@@ -169,7 +169,7 @@ export function SuperAdminSubscriptionsScreen() {
         </View>
         <Text style={styles.formLabel}>Status</Text>
         <View style={styles.choices}>
-          {(["trial", "active", "pending", "past_due", "suspended", "expired", "cancelled"] as Status[]).map((item) => (
+          {(["trial", "active", "pending", "past_due", "expired", "cancelled"] as Status[]).map((item) => (
             <Pressable key={item} onPress={() => setStatus(item)}><Text style={[styles.choice, status === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>
           ))}
         </View>
