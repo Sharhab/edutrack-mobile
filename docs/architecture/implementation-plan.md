@@ -27,6 +27,7 @@ This plan covers the native Android and iOS app for all five EduTrack roles. The
 - Parent account creation, editing, deletion, student linking, password reset and printable/shareable parent login slips.
 - Teacher login credential slips and WhatsApp delivery.
 - Class create/edit/delete, class-teacher assignment and Form Master assignment/reassignment with history.
+- Teacher Form Master portal with assigned classes and authenticated student-roster access.
 - Subject administration and class-specific subject assignment.
 - Academic session and term creation, date editing and current-period selection.
 - School-defined grading scales and student psychomotor/affective trait assessments.
