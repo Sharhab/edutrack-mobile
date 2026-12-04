@@ -44,6 +44,8 @@ export function StudentExamsScreen() {
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLoadedAnswers = useRef("");
+  const autosaveInFlight = useRef<Promise<void> | null>(null);
+  const submitting = useRef(false);
 
   const loadExams = useCallback(async () => {
     if (!user?.id) return;
@@ -65,13 +67,14 @@ export function StudentExamsScreen() {
 
   // Debounce saves after every answer change.
   useEffect(() => {
-    if (!active) return;
+    if (!active || submitting.current) return;
     const snapshot = JSON.stringify(answers);
     if (snapshot === lastLoadedAnswers.current) return;
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
 
     autoSaveTimer.current = setTimeout(() => {
-      void (async () => {
+      if (submitting.current) return;
+      const savePromise = (async () => {
         setAutoSaveStatus("saving");
         try {
           const token = await sessionStorage.getToken();
@@ -85,6 +88,10 @@ export function StudentExamsScreen() {
           setAutoSaveStatus("failed");
         }
       })();
+      autosaveInFlight.current = savePromise;
+      void savePromise.finally(() => {
+        if (autosaveInFlight.current === savePromise) autosaveInFlight.current = null;
+      });
     }, 800);
 
     return () => {
@@ -143,10 +150,17 @@ export function StudentExamsScreen() {
 
   async function submitExam() {
     if (!active) return;
+    submitting.current = true;
+    if (autoSaveTimer.current) {
+      clearTimeout(autoSaveTimer.current);
+      autoSaveTimer.current = null;
+    }
     setSaving(true);
     setError("");
     setMessage("");
     try {
+      // Wait for a pending debounced save so it cannot overwrite the final answer snapshot.
+      if (autosaveInFlight.current) await autosaveInFlight.current;
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       // Persist the latest selections first. Final submission is always online.
@@ -166,6 +180,7 @@ export function StudentExamsScreen() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Exam submission failed. Reconnect and try again.");
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   }
