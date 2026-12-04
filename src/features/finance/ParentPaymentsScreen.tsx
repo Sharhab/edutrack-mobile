@@ -42,7 +42,7 @@ type Invoice = {
   createdAt?: string;
 };
 
-const PAYMENT_CALLBACK_URL = process.env.EXPO_PUBLIC_PAYSTACK_CALLBACK_URL || "edutrack://payment-return";
+const PAYMENT_CALLBACK_URL = "edutrack://payment-return";
 
 export function ParentPaymentsScreen() {
   const { user } = useAuth();
@@ -124,7 +124,7 @@ export function ParentPaymentsScreen() {
         {
           method: "POST",
           token,
-          body: { invoiceId: invoice._id, callbackUrl: PAYMENT_CALLBACK_URL },
+          body: { invoiceId: invoice._id },
         },
       );
       setPendingReference(result.reference);
