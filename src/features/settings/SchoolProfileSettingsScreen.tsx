@@ -233,7 +233,7 @@ export function SchoolProfileSettingsScreen() {
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Report card comments</Text>
-        <Text style={styles.helper}>Optional school-wide overrides. Leave either field blank to keep EduTrack's automatic performance-based comment.</Text>
+        <Text style={styles.helper}>Optional school-wide overrides. Leave either field blank to keep EduTrack&apos;s automatic performance-based comment.</Text>
         <Text style={styles.label}>Class teacher comment</Text>
         <TextInput multiline maxLength={500} value={form.teacherComment} onChangeText={(value) => update("teacherComment", value)} style={[styles.input, styles.multiline]} placeholder="Enter the comment to appear on student report cards…" textAlignVertical="top" />
         <Text style={styles.label}>Principal comment</Text>
