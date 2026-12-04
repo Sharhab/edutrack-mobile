@@ -154,6 +154,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Trait assessment", href: "./traits" },
       { label: "School profile", href: "./school-profile" },
       { label: "Results", href: "./results" },
+      { label: "Trait assessments", href: "./trait-assessments" },
       { label: "Grading scale", href: "./grading-scale" },
       { label: "School profile & branding", href: "./settings" },
       { label: "Announcements", href: "./announcements" },
@@ -166,6 +167,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Staff clock-in", href: "./staff-attendance" },
       { label: "Timetable", href: "./timetable" },
       { label: "Enter results", href: "./results" },
+      { label: "Trait assessments", href: "./trait-assessments" },
       { label: "Trait assessment", href: "./traits" },
     );
   } else if (role === "student") {
