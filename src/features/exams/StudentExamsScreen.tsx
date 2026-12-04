@@ -190,7 +190,14 @@ export function StudentExamsScreen() {
       if (autosaveInFlight.current) await autosaveInFlight.current;
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      // Persist the latest selections first. Final submission is always online.
+      // Persist the latest selections locally and remotely before final submission.
+      await offlineRepository.putCache(
+        accountPartition,
+        "cbt-answer-draft",
+        active.attemptId,
+        { answers, examId: active.exam._id, deadline: active.deadline },
+        null,
+      );
       await apiRequest(`/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/answers`, {
         method: "PATCH",
         body: { answers },
@@ -201,18 +208,11 @@ export function StudentExamsScreen() {
         { method: "POST", token },
       );
       setMessage(`Exam submitted. Score: ${result.score} / ${result.totalMarks}.`);
-      await offlineRepository.getCache(accountPartition, "cbt-answer-draft", active.attemptId, { allowStale: true })
-        .then(async () => {
-          // Remove only this account's completed attempt draft.
-          const database = await import("@/database/client").then((module) => module.getDatabase());
-          await database.runAsync(
-            "DELETE FROM cached_records WHERE account_id = ? AND school_id = ? AND resource = ? AND record_key = ?",
-            accountPartition.accountId,
-            accountPartition.schoolId ?? "",
-            "cbt-answer-draft",
-            active.attemptId,
-          );
-        }).catch(() => undefined);
+      await offlineRepository.deleteCache(
+        accountPartition,
+        "cbt-answer-draft",
+        active.attemptId,
+      ).catch(() => undefined);
       setActive(null);
       setAnswers({});
       await loadExams();
