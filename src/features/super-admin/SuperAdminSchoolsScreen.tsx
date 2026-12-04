@@ -189,7 +189,7 @@ export function SuperAdminSchoolsScreen() {
       `Email: ${adminCredentials.admin.email}`,
       `Temporary password: ${adminCredentials.temporaryPassword}`,
       "Change this temporary password immediately after signing in.",
-    ].join("\\n");
+    ].join("\n");
     try { await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`); }
     catch { setError("Unable to open WhatsApp sharing."); }
   }
