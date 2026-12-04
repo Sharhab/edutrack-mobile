@@ -28,6 +28,7 @@ type Profile = {
   logo?: string;
   logoUrl?: string;
   brandColors?: Record<string, string>;
+  reportCardComments?: { teacher?: string; principal?: string };
 };
 
 const colorFields = ["primary", "secondary", "accent", "background", "surface", "text"] as const;
@@ -38,6 +39,7 @@ export function SchoolProfileSettingsScreen() {
   const [form, setForm] = useState({
     schoolName: "", email: "", phone: "", address: "", principalName: "",
     currentSession: "", currentTerm: "", themeColor: "#0B6E99", motto: "",
+    teacherComment: "", principalComment: "",
   });
   const [brandColors, setBrandColors] = useState<Record<string, string>>({
     primary: "#0B6E99", secondary: "#075985", accent: "#22C55E",
@@ -69,6 +71,8 @@ export function SchoolProfileSettingsScreen() {
         currentTerm: value.currentTerm || "",
         themeColor: value.themeColor || "#0B6E99",
         motto: value.motto || "",
+        teacherComment: value.reportCardComments?.teacher || "",
+        principalComment: value.reportCardComments?.principal || "",
       });
       setBrandColors((current) => ({ ...current, ...(value.brandColors || {}) }));
     } catch (caught) {
@@ -113,6 +117,10 @@ export function SchoolProfileSettingsScreen() {
           currentSession: form.currentSession.trim(),
           currentTerm: form.currentTerm.trim(),
           motto: form.motto.trim(),
+          reportCardComments: {
+            teacher: form.teacherComment.trim(),
+            principal: form.principalComment.trim(),
+          },
           brandColors,
         },
       });
@@ -224,6 +232,16 @@ export function SchoolProfileSettingsScreen() {
       </View>
 
       <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Report card comments</Text>
+        <Text style={styles.helper}>Optional school-wide overrides. Leave either field blank to keep EduTrack's automatic performance-based comment.</Text>
+        <Text style={styles.label}>Class teacher comment</Text>
+        <TextInput multiline maxLength={500} value={form.teacherComment} onChangeText={(value) => update("teacherComment", value)} style={[styles.input, styles.multiline]} placeholder="Enter the comment to appear on student report cards…" textAlignVertical="top" />
+        <Text style={styles.label}>Principal comment</Text>
+        <TextInput multiline maxLength={500} value={form.principalComment} onChangeText={(value) => update("principalComment", value)} style={[styles.input, styles.multiline]} placeholder="Enter the official principal comment…" textAlignVertical="top" />
+        <Text style={styles.helper}>Each comment can contain up to 500 characters. Saving updates report cards on web and mobile.</Text>
+      </View>
+
+      <View style={styles.card}>
         <Text style={styles.sectionTitle}>Brand colors</Text>
         <Text style={styles.label}>Primary theme color</Text>
         <TextInput value={form.themeColor} onChangeText={(value) => update("themeColor", value)} style={styles.input} autoCapitalize="characters" placeholder="#0B6E99" />
@@ -259,6 +277,7 @@ const styles = StyleSheet.create({
   removeText: { color: "#B91C1C", fontSize: 10, fontWeight: "900" },
   label: { color: "#475569", fontSize: 11, fontWeight: "800", marginTop: 13, marginBottom: 6, textTransform: "capitalize" },
   input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 11, color: "#1E293B", fontSize: 12 },
+  multiline: { minHeight: 100, textAlignVertical: "top" },
   save: { backgroundColor: "#0B6E99", borderRadius: 10, padding: 15, alignItems: "center", marginTop: 20 },
   saveText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   disabled: { opacity: 0.5 },
