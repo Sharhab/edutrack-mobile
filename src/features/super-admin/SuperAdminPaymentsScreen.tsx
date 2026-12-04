@@ -14,7 +14,12 @@ import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
 type Tenant = { _id: string; name: string };
-type Subscription = { _id: string; schoolId?: string; plan?: string; status?: string };
+type Subscription = {
+  _id: string;
+  schoolId?: { _id?: string; name?: string } | string;
+  plan?: string;
+  status?: string;
+};
 type Payment = {
   _id: string;
   schoolId?: { name?: string } | string;
@@ -41,6 +46,9 @@ export function SuperAdminPaymentsScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  const getSubscriptionSchoolId = (item: Subscription) =>
+    typeof item.schoolId === "object" ? item.schoolId?._id || "" : item.schoolId || "";
 
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
@@ -128,7 +136,7 @@ export function SuperAdminPaymentsScreen() {
         </View>
         <Text style={styles.label}>Subscription (optional)</Text>
         <View style={styles.choices}>
-          {subscriptions.filter((item) => !item.schoolId || item.schoolId === schoolId).map((item) => (
+          {subscriptions.filter((item) => getSubscriptionSchoolId(item) === schoolId).map((item) => (
             <Pressable key={item._id} onPress={() => setSubscriptionId(item._id)}>
               <Text style={[styles.choice, subscriptionId === item._id && styles.choiceActive]}>{item.plan || "Subscription"} · {item.status || "unknown"}</Text>
             </Pressable>
