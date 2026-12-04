@@ -46,7 +46,7 @@ export function StudentExamsScreen() {
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLoadedAnswers = useRef("");
-  const autosaveInFlight = useRef<Promise<void> | null>(null);
+  const autosaveQueue = useRef<Promise<void>>(Promise.resolve());
   const submitting = useRef(false);
 
   const loadExams = useCallback(async () => {
@@ -91,7 +91,10 @@ export function StudentExamsScreen() {
 
     autoSaveTimer.current = setTimeout(() => {
       if (submitting.current) return;
-      const savePromise = (async () => {
+      const savePromise = autosaveQueue.current.catch(() => undefined).then(async () => {
+        // Submission takes ownership of the final snapshot. Queued autosaves
+        // that have not started must not run after submission begins.
+        if (submitting.current) return;
         setAutoSaveStatus("saving");
         try {
           const token = await sessionStorage.getToken();
@@ -104,11 +107,8 @@ export function StudentExamsScreen() {
         } catch {
           setAutoSaveStatus("failed");
         }
-      })();
-      autosaveInFlight.current = savePromise;
-      void savePromise.finally(() => {
-        if (autosaveInFlight.current === savePromise) autosaveInFlight.current = null;
       });
+      autosaveQueue.current = savePromise;
     }, 800);
 
     return () => {
@@ -157,6 +157,8 @@ export function StudentExamsScreen() {
     setError("");
     setMessage("");
     try {
+      // Finish any older autosave first so it cannot overwrite this snapshot.
+      await autosaveQueue.current;
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       await apiRequest(`/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/answers`, {
@@ -187,7 +189,7 @@ export function StudentExamsScreen() {
     setMessage("");
     try {
       // Wait for a pending debounced save so it cannot overwrite the final answer snapshot.
-      if (autosaveInFlight.current) await autosaveInFlight.current;
+      await autosaveQueue.current;
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       // Persist the latest selections locally and remotely before final submission.
@@ -245,7 +247,7 @@ export function StudentExamsScreen() {
               return (
                 <Pressable
                   key={`${question._id}-${optionIndex}`}
-                  onPress={() => setAnswers((current) => ({ ...current, [question._id]: optionIndex }))}
+                  onPress={() => { if (!submitting.current) setAnswers((current) => ({ ...current, [question._id]: optionIndex })); }}
                   style={[styles.option, selected && styles.optionSelected]}
                 >
                   <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>
