@@ -44,7 +44,7 @@ function statsFrom(data: DashboardPayload): Array<[string, string]> {
     ? data.stats as Record<string, unknown>
     : data;
   return Object.entries(source)
-    .filter(([key, value]) => !key.toLowerCase().includes("alltime"))
+    .filter(([key]) => !key.toLowerCase().includes("alltime"))
     .map(([key, value]) => {
       const formatted = displayValue(value);
       return formatted ? [humanize(key), formatted] as [string, string] : null;
