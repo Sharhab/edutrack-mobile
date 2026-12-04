@@ -53,26 +53,26 @@ function statsFrom(data: DashboardPayload): Array<[string, string]> {
     .slice(0, 8);
 }
 
-function listFrom(data: DashboardPayload): Array<{ title: string; subtitle: string }> {
-  const keys = ["recentAnnouncements", "announcements", "recentTenants", "recentPayments", "children", "recentResults"];
-  for (const key of keys) {
+function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string; subtitle: string }> {
+  const keys = role === "parent"
+    ? ["children", "announcements"]
+    : ["recentAnnouncements", "announcements", "recentTenants", "recentPayments", "children", "recentResults"];
+  return keys.flatMap((key) => {
     const value = data[key];
-    if (Array.isArray(value) && value.length) {
-      return value.slice(0, 5).map((item, index) => {
-        const row = item as Record<string, unknown>;
-        const title = String(
-          row.title ?? row.name ?? row.fullName ??
-          [row.firstName, row.lastName].filter(Boolean).join(" ") ??
-          `Item ${index + 1}`
-        );
-        const subtitle = String(
-          row.message ?? row.className ?? row.status ?? row.email ?? row.createdAt ?? ""
-        );
-        return { title: title === "undefined" || !title ? `Item ${index + 1}` : title, subtitle };
-      });
-    }
-  }
-  return [];
+    if (!Array.isArray(value)) return [];
+    return value.map((item, index) => {
+      const row = item as Record<string, unknown>;
+      const personName = [row.firstName, row.lastName].filter(Boolean).join(" ");
+      const title = String(row.title ?? row.name ?? row.fullName ?? personName ?? `Item ${index + 1}`);
+      const subtitle = String(
+        row.message ?? row.className ?? row.status ?? row.email ?? row.createdAt ?? ""
+      );
+      return {
+        title: title === "undefined" || !title ? `Item ${index + 1}` : title,
+        subtitle,
+      };
+    });
+  }).slice(0, role === "parent" ? 10 : 5);
 }
 
 export function RoleDashboardScreen({ role, title }: Props) {
@@ -125,7 +125,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   const stats = data ? statsFrom(data) : [];
-  const items = data ? listFrom(data) : [];
+  const items = data ? listFrom(data, role) : [];
   const profile = data && role === "student" ? data : null;
   const firstName = user?.firstName || "there";
   const shortcuts: Array<{ label: string; href: string }> = [];
@@ -172,14 +172,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Results", href: "./results" },
       { label: "Report card", href: "./report-card" },
       { label: "CBT exams", href: "./exams" },
-    );
-  } else if (role === "parent") {
-    shortcuts.push(
-      { label: "Fees", href: "./finance" },
-      { label: "Pay invoices", href: "./payments" },
-      { label: "Timetable", href: "./timetable" },
-      { label: "Results", href: "./results" },
-      { label: "Report card", href: "./report-card" },
     );
   } else if (role === "super_admin") {
     shortcuts.push({ label: "Schools", href: "./schools" }, { label: "Subscriptions", href: "./subscriptions" }, { label: "Payments", href: "./payments" });
