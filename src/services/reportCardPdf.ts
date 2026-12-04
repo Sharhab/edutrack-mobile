@@ -8,6 +8,7 @@ type TermReport = {
   results: Array<{ subjectName: string; ca1?: number | null; ca2?: number | null; assignment?: number | null; exam?: number | null; total?: number | null; grade?: string; remark?: string }>;
   summary: { averageScore: number | null; positionLabel?: string; position?: number | null; subjectsCount: number; totalScore: number };
   attendance?: { present?: number; absent?: number; late?: number; percentage?: number };
+  comments?: { classTeacher?: string; principal?: string };
 };
 
 type AnnualReport = {
@@ -96,6 +97,10 @@ export async function shareTermReportCardPdf(report: TermReport) {
     <table><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Assignment</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>
     <h2>Attendance</h2>
     <div class="panel">Present: ${escapeHtml(report.attendance?.present ?? 0)} · Absent: ${escapeHtml(report.attendance?.absent ?? 0)} · Late: ${escapeHtml(report.attendance?.late ?? 0)} · Attendance: ${escapeHtml(report.attendance?.percentage ?? 0)}%</div>
+    <h2>Class teacher comment</h2>
+    <div class="panel">${escapeHtml(report.comments?.classTeacher || "No teacher comment available.")}</div>
+    <h2>Principal comment</h2>
+    <div class="panel">${escapeHtml(report.comments?.principal || "No principal comment available.")}</div>
   `;
 
   const html = baseHtml("Term Report Card", report.student, report.session.name, report.term.name, body);
