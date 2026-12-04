@@ -1,0 +1,449 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { apiRequest } from "@/api/client";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import { useAuth } from "@/contexts/AuthContext";
+import { sessionStorage } from "@/services/session";
+
+type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type FeePlan = {
+  _id: string;
+  title: string;
+  amount: number;
+  description?: string;
+  paymentPolicy?: { mode?: string; minimumPaymentAmount?: number; installmentAmount?: number };
+};
+type StudentFee = {
+  _id: string;
+  studentId: { _id: string; firstName: string; lastName: string; admissionNumber?: string } | string;
+  title?: string;
+  totalAmount?: number;
+  amountExpected?: number;
+  amountPaid?: number;
+  balance?: number;
+  status?: string;
+};
+type Invoice = {
+  _id: string;
+  invoiceNumber?: string;
+  title?: string;
+  studentId: { firstName?: string; lastName?: string; admissionNumber?: string } | string;
+  amount?: number;
+  totalAmount?: number;
+  amountPaid?: number;
+  balance?: number;
+  status?: string;
+  dueDate?: string;
+};
+type Payment = {
+  _id: string;
+  studentId?: { firstName?: string; lastName?: string } | string;
+  amount: number;
+  method?: string;
+  status?: string;
+  createdAt?: string;
+};
+
+type Receipt = { _id: string; paymentId?: string; receiptNumber?: string; amount?: number; amountPaid?: number; method?: string; status?: string; reference?: string; title?: string; session?: string; term?: string; createdAt?: string; studentId?: { firstName?: string; lastName?: string; admissionNumber?: string } };
+type Tab = "plans" | "invoices" | "payments" | "receipts";
+
+function studentName(student: StudentFee["studentId"]) {
+  if (typeof student === "string") return "Student";
+  return [student.firstName, student.lastName].filter(Boolean).join(" ") || "Student";
+}
+
+export function SchoolFinanceManagementScreen() {
+  const { user } = useAuth();
+  const [classes, setClasses] = useState<Item[]>([]);
+  const [sessions, setSessions] = useState<Item[]>([]);
+  const [terms, setTerms] = useState<Item[]>([]);
+  const [plans, setPlans] = useState<FeePlan[]>([]);
+  const [studentFees, setStudentFees] = useState<StudentFee[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [sharingReceipt, setSharingReceipt] = useState("");
+  const [tab, setTab] = useState<Tab>("plans");
+  const [classId, setClassId] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
+  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [policy, setPolicy] = useState<"full_only" | "flexible_partial" | "fixed_installment">("full_only");
+  const [minimumPayment, setMinimumPayment] = useState("");
+  const [installmentAmount, setInstallmentAmount] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState("");
+  const [selectedFee, setSelectedFee] = useState<StudentFee | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank_transfer" | "pos">("cash");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const [classRows, sessionRows, termRows, planRows, feeRows, invoiceRows, paymentRows, receiptRows] = await Promise.all([
+        apiRequest<Item[]>("/classes", { token }),
+        apiRequest<Item[]>("/sessions", { token }),
+        apiRequest<Item[]>("/terms", { token }),
+        apiRequest<FeePlan[]>("/finance/fees/plans", { token }),
+        apiRequest<StudentFee[]>("/finance/fees/student-fees", { token }),
+        apiRequest<Invoice[]>("/finance/fees/invoices", { token }),
+        apiRequest<Payment[]>("/finance/fees/payments", { token }),
+        apiRequest<Receipt[]>("/receipts", { token }),
+      ]);
+      setClasses(classRows);
+      setSessions(sessionRows);
+      setTerms(termRows);
+      setPlans(planRows);
+      setStudentFees(feeRows);
+      setInvoices(invoiceRows);
+      setPayments(paymentRows);
+      setReceipts(receiptRows);
+      const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
+      const currentTerm = termRows.find((item) => item.isCurrent && (!item.sessionId || item.sessionId === currentSession?._id))
+        ?? termRows.find((item) => !item.sessionId || item.sessionId === currentSession?._id)
+        ?? termRows[0];
+      setClassId((current) => current || classRows[0]?._id || "");
+      setSessionId((current) => current || currentSession?._id || "");
+      setTermId((current) => current || currentTerm?._id || "");
+      setSelectedPlan((current) => current || planRows[0]?._id || "");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load school finance data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function createFeePlan() {
+    setError("");
+    setMessage("");
+    const numericAmount = Number(amount);
+    if (!title.trim() || !classId || !sessionId || !termId || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setError("Enter a fee title, amount, class, session and term.");
+      return;
+    }
+    if (policy === "flexible_partial" && minimumPayment && (Number(minimumPayment) <= 0 || Number(minimumPayment) > numericAmount)) {
+      setError("Minimum payment must be greater than zero and cannot exceed the fee amount.");
+      return;
+    }
+    if (policy === "fixed_installment" && (Number(installmentAmount) <= 0 || Number(installmentAmount) > numericAmount)) {
+      setError("Enter a valid installment amount that does not exceed the fee.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/finance/fees/plans", {
+        method: "POST",
+        token,
+        body: {
+          title: title.trim(),
+          amount: numericAmount,
+          classId,
+          sessionId,
+          termId,
+          description: description.trim(),
+          paymentPolicy: {
+            mode: policy,
+            minimumPaymentAmount: policy === "flexible_partial" && minimumPayment ? Number(minimumPayment) : null,
+            installmentAmount: policy === "fixed_installment" ? Number(installmentAmount) : null,
+          },
+        },
+      });
+      setTitle("");
+      setAmount("");
+      setDescription("");
+      setMinimumPayment("");
+      setInstallmentAmount("");
+      setMessage("Fee plan created.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to create fee plan.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function assignPlan() {
+    if (!selectedPlan || !classId) {
+      setError("Select a fee plan and class.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/finance/fees/assign-class", {
+        method: "POST",
+        token,
+        body: { feePlanId: selectedPlan, classId },
+      });
+      setMessage("Fee plan assigned to the selected class. Student fee records and invoices have been updated.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to assign fee plan.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+
+  async function recordPayment() {
+    if (!selectedFee) return;
+    const numericAmount = Number(paymentAmount);
+    const studentId = typeof selectedFee.studentId === "string" ? selectedFee.studentId : selectedFee.studentId._id;
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > Number(selectedFee.balance ?? selectedFee.amountExpected ?? 0)) {
+      setError("Enter a valid payment amount not greater than the outstanding balance.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/finance/fees/payments/manual", {
+        method: "POST",
+        token,
+        body: { studentId, studentFeeId: selectedFee._id, amount: numericAmount, method: paymentMethod },
+      });
+      setSelectedFee(null);
+      setPaymentAmount("");
+      setMessage("Manual payment recorded.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to record payment.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+
+  async function shareReceipt(receipt: Receipt) {
+    setSharingReceipt(receipt._id);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const paymentId = String(receipt.paymentId ?? "");
+      if (!paymentId) throw new Error("Receipt does not include a payment reference.");
+      const detail = await apiRequest<Record<string, unknown>>(`/receipts/payment/${encodeURIComponent(paymentId)}`, { token });
+      const student = detail.student && typeof detail.student === "object" ? detail.student as Record<string, unknown> : receipt.studentId;
+      const school = detail.school && typeof detail.school === "object" ? detail.school as Record<string, unknown> : {};
+      const amount = Number(detail.amountPaid ?? detail.amount ?? receipt.amountPaid ?? receipt.amount ?? 0);
+      const safe = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+        body{font-family:Arial,sans-serif;padding:28px;color:#172b3a}.receipt{border:2px solid #0b6e99;border-radius:10px;padding:25px;max-width:700px;margin:auto}
+        h1{color:#0b6e99;font-size:23px;margin:0 0 5px}.muted{color:#64748b;font-size:12px}h2{margin-top:28px;font-size:17px}
+        .row{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:12px 0;gap:15px}
+        .amount{font-size:24px;font-weight:bold;color:#0b6e99;margin:22px 0}.footer{margin-top:30px;color:#64748b;font-size:11px}
+      </style></head><body><main class="receipt">
+        <h1>${safe(school.name || "EduTrack School")}</h1><div class="muted">${safe(school.address)} · ${safe(school.phone)}</div>
+        <h2>Payment receipt</h2><div class="row"><span>Receipt number</span><strong>${safe(detail.receiptNumber ?? detail.receiptId ?? receipt.receiptNumber)}</strong></div>
+        <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
+        <div class="row"><span>Admission number</span><strong>${safe(student?.admissionNumber)}</strong></div>
+        <div class="row"><span>Purpose</span><strong>${safe(detail.title ?? receipt.title ?? "School fees")}</strong></div>
+        <div class="row"><span>Session / Term</span><strong>${safe(detail.session ?? receipt.session)} / ${safe(detail.term ?? receipt.term)}</strong></div>
+        <div class="row"><span>Payment method</span><strong>${safe(detail.method ?? receipt.method)}</strong></div>
+        <div class="row"><span>Reference</span><strong>${safe(detail.reference ?? receipt.reference)}</strong></div>
+        <div class="amount">Amount received: ₦${amount.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+        <div class="footer">Payment confirmed by EduTrack. Keep this receipt for your records.</div>
+      </main></body></html>`;
+      const file = await Print.printToFileAsync({ html });
+      if (!await Sharing.isAvailableAsync()) throw new Error("Sharing is not available on this device.");
+      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", dialogTitle: "Print or share payment receipt", UTI: "com.adobe.pdf" });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to create receipt PDF.");
+    } finally {
+      setSharingReceipt("");
+    }
+  }
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.brand}>EduTrack</Text>
+      <Text style={styles.title}>School fee management</Text>
+      <Text style={styles.subtitle}>Create fee plans, assign them to classes, generate invoices and record payments.</Text>
+      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!message && <Text style={styles.success}>{message}</Text>}
+      <View style={styles.tabs}>
+        {(["plans", "invoices", "payments", "receipts"] as Tab[]).map((item) => (
+          <Pressable key={item} onPress={() => setTab(item)}>
+            <Text style={[styles.tab, tab === item && styles.tabActive]}>{item}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : null}
+
+      {tab === "plans" && (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Create fee plan</Text>
+            <Text style={styles.label}>Title</Text>
+            <TextInput value={title} onChangeText={setTitle} style={styles.input} placeholder="e.g. First Term Tuition" />
+            <Text style={styles.label}>Amount (NGN)</Text>
+            <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.input} placeholder="Amount" />
+            <Text style={styles.label}>Class</Text>
+            <View style={styles.choices}>{classes.map((item) => <Pressable key={item._id} onPress={() => setClassId(item._id)}><Text style={[styles.choice, classId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <Text style={styles.label}>Session</Text>
+            <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => setSessionId(item._id)}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <Text style={styles.label}>Term</Text>
+            <View style={styles.choices}>{terms.filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => <Pressable key={item._id} onPress={() => setTermId(item._id)}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <Text style={styles.label}>Payment policy</Text>
+            <View style={styles.choices}>
+              {(["full_only", "flexible_partial", "fixed_installment"] as const).map((item) => <Pressable key={item} onPress={() => setPolicy(item)}><Text style={[styles.choice, policy === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>)}
+            </View>
+            {policy === "flexible_partial" && <><Text style={styles.label}>Minimum payment (optional)</Text><TextInput value={minimumPayment} onChangeText={setMinimumPayment} keyboardType="decimal-pad" style={styles.input} placeholder="Minimum payment" /></>}
+            {policy === "fixed_installment" && <><Text style={styles.label}>Installment amount</Text><TextInput value={installmentAmount} onChangeText={setInstallmentAmount} keyboardType="decimal-pad" style={styles.input} placeholder="Installment amount" /></>}
+            <Text style={styles.label}>Description</Text>
+            <TextInput value={description} onChangeText={setDescription} style={styles.input} placeholder="Optional description" />
+            <Pressable disabled={saving} onPress={() => void createFeePlan()} style={[styles.primaryButton, saving && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Saving…" : "Create fee plan"}</Text></Pressable>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Assign a fee plan to class</Text>
+            <View style={styles.choices}>{plans.map((item) => <Pressable key={item._id} onPress={() => setSelectedPlan(item._id)}><Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.amount)}</Text></Pressable>)}</View>
+            <Pressable disabled={saving || !plans.length} onPress={() => void assignPlan()} style={[styles.primaryButton, (saving || !plans.length) && styles.disabled]}><Text style={styles.primaryText}>Assign to selected class</Text></Pressable>
+          </View>
+        </>
+      )}
+
+      {tab === "invoices" && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Generated invoices ({invoices.length})</Text>
+          {invoices.map((invoice) => (
+            <View key={invoice._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{invoice.invoiceNumber || invoice.title || "School invoice"}</Text>
+              <Text style={styles.meta}>{typeof invoice.studentId === "object" ? [invoice.studentId.firstName, invoice.studentId.lastName].filter(Boolean).join(" ") : "Student"}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Total</Text><Text style={styles.amount}>{money(invoice.totalAmount ?? invoice.amount)}</Text></View>
+              <View style={styles.row}><Text style={styles.meta}>Paid</Text><Text style={styles.amount}>{money(invoice.amountPaid)}</Text></View>
+              <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(invoice.balance ?? (Number(invoice.totalAmount ?? invoice.amount ?? 0) - Number(invoice.amountPaid ?? 0)))}</Text></View>
+              <Text style={styles.status}>{invoice.status || "pending"}</Text>
+              {!!invoice.dueDate && <Text style={styles.meta}>Due {new Date(invoice.dueDate).toLocaleDateString()}</Text>}
+            </View>
+          ))}
+          {!invoices.length && <Text style={styles.meta}>No invoices have been generated yet. Assign a fee plan to a class to create student invoices.</Text>}
+        </View>
+      )}
+
+      {tab === "payments" && (
+        <View style={styles.section}>
+          {selectedFee && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>Record manual payment</Text>
+              <Text style={styles.cardTitle}>{studentName(selectedFee.studentId)}</Text>
+              <Text style={styles.meta}>Outstanding: {money(selectedFee.balance)}</Text>
+              <Text style={styles.label}>Payment amount</Text>
+              <TextInput value={paymentAmount} onChangeText={setPaymentAmount} keyboardType="decimal-pad" style={styles.input} />
+              <Text style={styles.label}>Method</Text>
+              <View style={styles.choices}>{(["cash", "bank_transfer", "pos"] as const).map((item) => <Pressable key={item} onPress={() => setPaymentMethod(item)}><Text style={[styles.choice, paymentMethod === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>)}</View>
+              <Pressable disabled={saving} onPress={() => void recordPayment()} style={[styles.primaryButton, saving && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Recording…" : "Record payment"}</Text></Pressable>
+              <Pressable onPress={() => setSelectedFee(null)} style={styles.cancel}><Text style={styles.cancelText}>Cancel</Text></Pressable>
+            </View>
+          )}
+          <Text style={styles.sectionTitle}>Student fee balances</Text>
+          {studentFees.map((fee) => (
+            <View key={fee._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{studentName(fee.studentId)}</Text>
+              <Text style={styles.meta}>{fee.title || "School fee"}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(fee.balance ?? fee.amountExpected)}</Text></View>
+              <Pressable onPress={() => { setSelectedFee(fee); setPaymentAmount(String(fee.balance ?? fee.amountExpected ?? "")); }} style={styles.secondaryButton}>
+                <Text style={styles.secondaryText}>{selectedFee?._id === fee._id ? "Selected for payment" : "Select for payment"}</Text>
+              </Pressable>
+            </View>
+          ))}
+          <Text style={styles.sectionTitle}>Payment history</Text>
+          {payments.map((payment) => (
+            <View key={payment._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{typeof payment.studentId === "object" ? [payment.studentId.firstName, payment.studentId.lastName].filter(Boolean).join(" ") : "Student payment"}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Amount</Text><Text style={styles.amount}>{money(payment.amount)}</Text></View>
+              <Text style={styles.meta}>{payment.method || "Payment"} · {payment.status || "unknown"}</Text>
+              {!!payment.createdAt && <Text style={styles.meta}>{new Date(payment.createdAt).toLocaleString()}</Text>}
+            </View>
+          ))}
+        </View>
+      )}
+
+      {tab === "receipts" && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Issued payment receipts ({receipts.length})</Text>
+          {receipts.map((receipt) => (
+            <View key={receipt._id} style={styles.card}>
+              <Text style={styles.cardTitle}>{receipt.receiptNumber || "Payment receipt"}</Text>
+              <Text style={styles.meta}>{[receipt.studentId?.firstName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
+              <View style={styles.row}><Text style={styles.meta}>Amount received</Text><Text style={styles.amount}>{money(receipt.amountPaid ?? receipt.amount)}</Text></View>
+              <Text style={styles.meta}>{receipt.title || "School fees"} · {receipt.method || "Payment"} · {receipt.createdAt ? new Date(receipt.createdAt).toLocaleDateString() : ""}</Text>
+              <Pressable disabled={Boolean(sharingReceipt)} onPress={() => void shareReceipt(receipt)} style={styles.secondaryButton}>
+                <Text style={styles.secondaryText}>{sharingReceipt === receipt._id ? "Preparing PDF…" : "Print / share receipt"}</Text>
+              </Pressable>
+            </View>
+          ))}
+          {!receipts.length && <Text style={styles.meta}>No successful receipts have been issued yet.</Text>}
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+function money(value: unknown) {
+  const amount = Number(value ?? 0);
+  return `₦${Number.isFinite(amount) ? amount.toLocaleString("en-NG", { maximumFractionDigits: 2 }) : "0"}`;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#F3F7FB" },
+  content: { padding: 20, paddingTop: 54, paddingBottom: 45 },
+  brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
+  title: { color: "#142B3A", fontSize: 26, fontWeight: "900", marginTop: 22 },
+  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
+  tabs: { flexDirection: "row", gap: 7, marginTop: 20 },
+  tab: { color: "#64748B", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 13, paddingVertical: 9, textTransform: "capitalize", fontSize: 11, fontWeight: "800" },
+  tabActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
+  card: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 13, padding: 15, marginTop: 12 },
+  section: { marginTop: 20 },
+  sectionTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900", marginBottom: 8 },
+  label: { color: "#475569", fontSize: 11, fontWeight: "800", marginTop: 12, marginBottom: 7 },
+  input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 11, color: "#1E293B", fontSize: 12 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  choice: { color: "#475569", backgroundColor: "#F1F5F9", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7, fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+  choiceActive: { color: "#075985", backgroundColor: "#DFF2FA" },
+  primaryButton: { backgroundColor: "#0B6E99", borderRadius: 9, padding: 13, alignItems: "center", marginTop: 15 },
+  primaryText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  secondaryButton: { backgroundColor: "#E4F4FA", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 9 },
+  secondaryText: { color: "#075985", fontSize: 10, fontWeight: "900" },
+  inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 13 },
+  cardTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
+  meta: { color: "#64748B", fontSize: 10, marginTop: 6 },
+  row: { flexDirection: "row", justifyContent: "space-between", marginTop: 9 },
+  amount: { color: "#1E293B", fontSize: 11, fontWeight: "900" },
+  status: { color: "#0B6E99", textTransform: "capitalize", fontSize: 10, fontWeight: "900", marginTop: 8 },
+  cancel: { alignSelf: "center", padding: 10 },
+  cancelText: { color: "#64748B", fontSize: 11, fontWeight: "800" },
+  disabled: { opacity: 0.5 },
+  error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
+  success: { color: "#166534", backgroundColor: "#DCFCE7", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
+});
