@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { ApiError, apiRequest } from "@/api/client";
+import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository, type OutboxItem } from "@/database/offlineRepository";
@@ -237,27 +237,35 @@ export function TeacherAttendanceScreen() {
     };
 
     try {
+      // Persist the operation and its stable ID before any network request.
+      // Every retry now uses the same idempotency key through /mobile-sync.
+      const operationId = await offlineRepository.enqueueAttendanceRegister(
+        partition,
+        "save-class-register",
+        payload,
+      );
+      await loadSyncItems();
+
       const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
-      await apiRequest("/teacher/attendance", { method: "POST", body: payload, token });
-      setMessage("Attendance submitted successfully.");
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 0) {
-        try {
-          const operationId = await offlineRepository.enqueueAttendanceRegister(
-            partition,
-            "save-class-register",
-            payload,
-          );
-          setMessage(`No connection. Attendance saved as an offline draft (${operationId}). It has not been submitted to the school yet.`);
-          setOffline(true);
-          await loadSyncItems();
-        } catch (queueError) {
-          setError(queueError instanceof Error ? queueError.message : "Unable to save offline draft.");
-        }
-      } else {
-        setError(caught instanceof Error ? caught.message : "Unable to submit attendance.");
+      if (!token) {
+        setMessage(`Attendance saved locally as draft ${operationId}. Sign in again to synchronize it.`);
+        return;
       }
+
+      const summary = await syncPendingAttendanceOperations(token, partition);
+      await loadSyncItems();
+
+      if (summary.failed > 0 || summary.conflicts > 0) {
+        setOffline(true);
+        setMessage(`Attendance draft ${operationId} is safely stored on this device. ${summary.failed} failed and ${summary.conflicts} need review.`);
+      } else if (summary.synced > 0) {
+        setOffline(false);
+        setMessage("Attendance submitted and confirmed by the school server.");
+      } else {
+        setMessage(`Attendance draft ${operationId} is saved and awaiting synchronization.`);
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to save attendance register.");
     } finally {
       setSaving(false);
     }
