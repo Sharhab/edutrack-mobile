@@ -10,6 +10,7 @@ import {
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
+import { offlineRepository } from "@/database/offlineRepository";
 
 type ExamSummary = {
   _id: string;
@@ -34,6 +35,7 @@ type ActiveExam = {
 
 export function StudentExamsScreen() {
   const { user } = useAuth();
+  const accountPartition = { accountId: user?.id ?? "", schoolId: user?.schoolId };
   const [exams, setExams] = useState<ExamSummary[]>([]);
   const [active, setActive] = useState<ActiveExam | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -64,6 +66,21 @@ export function StudentExamsScreen() {
   }, [user?.id]);
 
   useEffect(() => { void loadExams(); }, [loadExams]);
+
+  // Persist the active attempt locally before relying on network autosave.
+  // The account/school partition prevents another signed-in user from reading this draft.
+  useEffect(() => {
+    if (!active || !user?.id || submitting.current) return;
+    void offlineRepository.putCache(
+      accountPartition,
+      "cbt-answer-draft",
+      active.attemptId,
+      { answers, examId: active.exam._id, deadline: active.deadline },
+      null,
+    ).catch(() => {
+      setError("Your answers could not be saved on this device. Keep the app open and connected.");
+    });
+  }, [active?.attemptId, answers, user?.id, user?.schoolId]);
 
   // Debounce saves after every answer change.
   useEffect(() => {
@@ -110,8 +127,18 @@ export function StudentExamsScreen() {
         method: "POST",
         token,
       });
+      const localDraft = await offlineRepository.getCache<{
+        answers: Record<string, number>;
+        examId: string;
+        deadline: string;
+      }>(accountPartition, "cbt-answer-draft", result.attemptId, { allowStale: true }).catch(() => null);
+      const serverAnswers = result.answers ?? {};
+      const restoredAnswers =
+        localDraft?.value.examId === result.exam._id &&
+        localDraft.value.deadline === result.deadline
+          ? { ...serverAnswers, ...localDraft.value.answers }
+          : serverAnswers;
       setActive(result);
-      const restoredAnswers = result.answers ?? {};
       lastLoadedAnswers.current = JSON.stringify(restoredAnswers);
       setAnswers(restoredAnswers);
       setAutoSaveStatus("saved");
@@ -174,6 +201,18 @@ export function StudentExamsScreen() {
         { method: "POST", token },
       );
       setMessage(`Exam submitted. Score: ${result.score} / ${result.totalMarks}.`);
+      await offlineRepository.getCache(accountPartition, "cbt-answer-draft", active.attemptId, { allowStale: true })
+        .then(async () => {
+          // Remove only this account's completed attempt draft.
+          const database = await import("@/database/client").then((module) => module.getDatabase());
+          await database.runAsync(
+            "DELETE FROM cached_records WHERE account_id = ? AND school_id = ? AND resource = ? AND record_key = ?",
+            accountPartition.accountId,
+            accountPartition.schoolId ?? "",
+            "cbt-answer-draft",
+            active.attemptId,
+          );
+        }).catch(() => undefined);
       setActive(null);
       setAnswers({});
       await loadExams();
