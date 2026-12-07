@@ -111,12 +111,35 @@ export function SchoolOnboardingScreen() {
 
   async function chooseLogo() {
     setError("");
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) { setError("Allow photo-library access to choose the school logo."); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"], allowsEditing: true, quality: 0.7,
-    });
-    if (!result.canceled && result.assets[0]) setLogo(result.assets[0]);
+    setLogoError("");
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) { setError("Allow photo-library access to choose the school logo."); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"], allowsEditing: true, quality: 0.7,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      const mimeType = asset.mimeType?.toLowerCase() ?? "";
+      if (!ALLOWED_LOGO_TYPES.has(mimeType)) {
+        setLogo(null);
+        setLogoError("Choose a PNG, JPG, or WebP image.");
+        return;
+      }
+      if (asset.fileSize != null && asset.fileSize > MAX_LOGO_SIZE) {
+        setLogo(null);
+        setLogoError("School logo must be 2 MB or smaller.");
+        return;
+      }
+      setLogo(asset);
+    } catch {
+      setError("Unable to open the photo library. Please try again.");
+    }
+  }
+
+  function removeLogo() {
+    setLogo(null);
+    setLogoError("");
   }
 
   return (
