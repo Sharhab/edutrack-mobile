@@ -8,6 +8,15 @@ import { sessionStorage } from "@/services/session";
 type OnboardingResult = { publicUrl?: string; loginUrl?: string; school?: { name?: string; slug?: string } };
 type PaymentInit = { authorizationUrl: string; reference: string; schoolId: string; amount: number };
 
+const PLAN_PRICING = {
+  monthly: { starter: 10000, growth: 25000, premium: 50000 },
+  quarterly: { starter: 27000, growth: 67500, premium: 135000 },
+  yearly: { starter: 96000, growth: 240000, premium: 480000 },
+} as const;
+const MAX_LOGO_SIZE = 2 * 1024 * 1024;
+const ALLOWED_LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const formatNaira = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
+
 export function SchoolOnboardingScreen() {
   const router = useRouter();
   const [schoolName, setSchoolName] = useState("");
@@ -24,6 +33,7 @@ export function SchoolOnboardingScreen() {
   const [plan, setPlan] = useState<"starter" | "growth" | "premium">("starter");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "quarterly" | "yearly">("monthly");
   const [logo, setLogo] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [logoError, setLogoError] = useState("");
   const [busy, setBusy] = useState<"trial" | "payment" | "">("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<OnboardingResult | null>(null);
@@ -61,11 +71,13 @@ export function SchoolOnboardingScreen() {
 
   function validate() {
     if (schoolName.trim().length < 2) return "Enter the school name.";
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug.trim().toLowerCase()) || slug.trim().length < 3) return "Use a school portal slug with lowercase letters, numbers and single hyphens.";
+    if (slug.trim().length < 3 || slug.trim().length > 50 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug.trim().toLowerCase())) return "Use 3–50 lowercase letters or numbers, with single hyphens between words.";
     if (firstName.trim().length < 2 || lastName.trim().length < 2) return "Enter the administrator's first and last name.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid administrator email address.";
     if (password.length < 6) return "The administrator password must contain at least 6 characters.";
     if (password !== confirmPassword) return "The administrator passwords do not match.";
+    if (!/^#[0-9a-fA-F]{6}$/.test(themeColor.trim())) return "Enter a valid 6-digit brand color, for example #0B6E99.";
+    if (logoError) return logoError;
     return "";
   }
 
@@ -99,12 +111,35 @@ export function SchoolOnboardingScreen() {
 
   async function chooseLogo() {
     setError("");
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) { setError("Allow photo-library access to choose the school logo."); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"], allowsEditing: true, quality: 0.7,
-    });
-    if (!result.canceled && result.assets[0]) setLogo(result.assets[0]);
+    setLogoError("");
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) { setError("Allow photo-library access to choose the school logo."); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"], allowsEditing: true, quality: 0.7,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      const mimeType = asset.mimeType?.toLowerCase() ?? "";
+      if (!ALLOWED_LOGO_TYPES.has(mimeType)) {
+        setLogo(null);
+        setLogoError("Choose a PNG, JPG, or WebP image.");
+        return;
+      }
+      if (asset.fileSize != null && asset.fileSize > MAX_LOGO_SIZE) {
+        setLogo(null);
+        setLogoError("School logo must be 2 MB or smaller.");
+        return;
+      }
+      setLogo(asset);
+    } catch {
+      setError("Unable to open the photo library. Please try again.");
+    }
+  }
+
+  function removeLogo() {
+    setLogo(null);
+    setLogoError("");
   }
 
   return (
@@ -141,6 +176,9 @@ export function SchoolOnboardingScreen() {
             <Text style={styles.label}>School logo</Text>
             {logo && <Image source={{ uri: logo.uri }} style={styles.logo} resizeMode="contain" />}
             <Pressable onPress={() => void chooseLogo()} style={styles.secondary}><Text style={styles.secondaryText}>{logo ? "Change school logo" : "Choose school logo"}</Text></Pressable>
+            {logo && <Pressable onPress={removeLogo} style={styles.removeLogo}><Text style={styles.removeLogoText}>Remove logo</Text></Pressable>}
+            {!!logoError && <Text style={styles.error}>{logoError}</Text>}
+            <Text style={styles.note}>PNG, JPG or WebP · maximum 2 MB · optional</Text>
             <Text style={styles.label}>Brand color (hex)</Text>
             <TextInput value={themeColor} onChangeText={setThemeColor} style={styles.input} autoCapitalize="none" placeholder="#0B6E99" />
           </View>
@@ -164,6 +202,11 @@ export function SchoolOnboardingScreen() {
             <View style={styles.choices}>{(["starter", "growth", "premium"] as const).map((item) => <Pressable key={item} onPress={() => setPlan(item)}><Text style={[styles.choice, plan === item && styles.choiceActive]}>{item.toUpperCase()}</Text></Pressable>)}</View>
             <Text style={styles.label}>Billing cycle</Text>
             <View style={styles.choices}>{(["monthly", "quarterly", "yearly"] as const).map((item) => <Pressable key={item} onPress={() => setBillingCycle(item)}><Text style={[styles.choice, billingCycle === item && styles.choiceActive]}>{item}</Text></Pressable>)}</View>
+            <View style={styles.priceCard}>
+              <Text style={styles.priceLabel}>TOTAL DUE FOR {billingCycle.toUpperCase()}</Text>
+              <Text style={styles.price}>{formatNaira(PLAN_PRICING[billingCycle][plan])}</Text>
+              <Text style={styles.priceNote}>Price shown before checkout. Paystack will confirm the final amount before payment.</Text>
+            </View>
             <Pressable disabled={Boolean(busy)} onPress={() => void startTrial()} style={[styles.trial, busy && styles.disabled]}>
               {busy === "trial" ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Start 7-day free trial</Text>}
             </Pressable>
@@ -193,6 +236,12 @@ const styles = StyleSheet.create({
   logo: { width: 110, height: 75, marginTop: 8 },
   secondary: { borderWidth: 1, borderColor: "#0B6E99", borderRadius: 9, padding: 11, alignItems: "center", marginTop: 8 },
   secondaryText: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
+  removeLogo: { alignSelf: "flex-start", paddingVertical: 8 },
+  removeLogoText: { color: "#B91C1C", fontSize: 10, fontWeight: "800" },
+  priceCard: { backgroundColor: "#EFF8FC", borderRadius: 10, padding: 13, marginTop: 16 },
+  priceLabel: { color: "#64748B", fontSize: 9, fontWeight: "900", letterSpacing: 0.7 },
+  price: { color: "#075985", fontSize: 25, fontWeight: "900", marginTop: 5 },
+  priceNote: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 5 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, fontSize: 10, fontWeight: "900" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
