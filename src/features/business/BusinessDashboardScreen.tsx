@@ -6,17 +6,6 @@ import { sessionStorage } from "@/services/session";
 
 type Business={_id:string;name:string;businessType:string;description?:string;currency?:string;status:string};
 type Summary={sales?:{total?:number;count?:number;unitsSold?:number};grossProfit?:number;expenses?:{total?:number;count?:number};operatingProfit?:number;purchases?:{receivedTotal?:number;count?:number};inventory?:{unitsInStock?:number;productCount?:number}};
-const NAV=[
- {label:"Products",description:"Items, prices and categories",path:"products"},
- {label:"Inventory",description:"Stock levels and movement history",path:"inventory"},
- {label:"Point of Sale",description:"Sell products and issue receipts",path:"pos"},
- {label:"Sales",description:"Sales records and payment status",path:"sales"},
- {label:"Purchases",description:"Supplier purchases and goods receiving",path:"purchases"},
- {label:"Suppliers",description:"Supplier contacts",path:"suppliers"},
- {label:"Expenses",description:"Business operating costs",path:"expenses"},
- {label:"Reports",description:"Sales, profit and stock summaries",path:"reports"},
- {label:"Staff",description:"Business roles and access",path:"staff"}
-];
 const money=(value:number|undefined,currency="NGN")=>{try{return new Intl.NumberFormat("en-NG",{style:"currency",currency,maximumFractionDigits:2}).format(Number(value??0));}catch{return `₦${Number(value??0).toLocaleString()}`;}};
 
 export function BusinessDashboardScreen(){
@@ -59,8 +48,6 @@ export function BusinessDashboardScreen(){
    <View style={styles.hero}><Text style={styles.title}>{business.name}</Text><Text style={styles.subtitle}>{business.description||"Manage products, inventory, sales and business finances."}</Text><Text style={styles.status}>{business.status} · {business.currency||"NGN"}</Text></View>
    <Text style={styles.section}>Business overview</Text>
    <View style={styles.metrics}>{cards.map(card=><View key={card.label} style={styles.metric}><Text style={styles.metricLabel}>{card.label}</Text><Text style={styles.metricValue}>{card.value}</Text><Text style={styles.detail}>{card.detail}</Text></View>)}</View>
-   <Text style={styles.section}>Manage this business</Text>
-   {NAV.map(item=><Pressable key={item.path} onPress={()=>router.push(`/(admin)/businesses/${businessId}/${item.path}` as never)} style={styles.link}><Text style={styles.linkTitle}>{item.label}</Text><Text style={styles.linkDescription}>{item.description}</Text><Text style={styles.arrow}>Open →</Text></Pressable>)}
   </>}
  </ScrollView>;
 }
@@ -73,6 +60,5 @@ const styles=StyleSheet.create({
  metric:{flexGrow:1,minWidth:"46%",backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E2EAF0",borderRadius:12,padding:12},
  metricLabel:{color:"#64748B",fontSize:10,fontWeight:"700"},metricValue:{color:"#0B6E99",fontSize:19,fontWeight:"900",marginTop:7},
  detail:{color:"#94A3B8",fontSize:9,marginTop:5},link:{backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E2EAF0",borderRadius:11,padding:14,marginBottom:8},
- linkTitle:{color:"#1E293B",fontSize:13,fontWeight:"900"},linkDescription:{color:"#64748B",fontSize:10,marginTop:4},arrow:{color:"#0B6E99",fontSize:10,fontWeight:"900",marginTop:9},
  error:{color:"#B91C1C",backgroundColor:"#FEE2E2",borderRadius:9,padding:10,marginBottom:12,fontSize:12}
 });
