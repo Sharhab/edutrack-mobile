@@ -14,7 +14,7 @@ import * as Sharing from "expo-sharing";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
-type Child = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string };
+type Child = { _id: string; firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string };
 type Receipt = {
   _id: string;
   paymentId?: string;
@@ -28,7 +28,7 @@ type Receipt = {
   session?: string;
   term?: string;
   createdAt?: string;
-  studentId?: { firstName?: string; lastName?: string; admissionNumber?: string };
+  studentId?: { firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string };
 };
 type Invoice = {
   _id: string;
@@ -190,7 +190,7 @@ export function ParentPaymentsScreen() {
       </style></head><body><main class="receipt">
         <h1>${safe(school.name || "EduTrack School")}</h1><div class="muted">${safe(school.address)} · ${safe(school.phone)}</div>
         <h2>Payment receipt</h2><div class="row"><span>Receipt number</span><strong>${safe(detail.receiptNumber ?? detail.receiptId ?? receipt.receiptNumber)}</strong></div>
-        <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
+        <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
         <div class="row"><span>Admission number</span><strong>${safe(student?.admissionNumber)}</strong></div>
         <div class="row"><span>Purpose</span><strong>${safe(detail.title ?? receipt.title ?? "School fees")}</strong></div>
         <div class="row"><span>Session / Term</span><strong>${safe(detail.session ?? receipt.session)} / ${safe(detail.term ?? receipt.term)}</strong></div>
@@ -224,7 +224,7 @@ export function ParentPaymentsScreen() {
         {children.map((child) => (
           <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
             <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>
-              {child.firstName} {child.lastName}
+              {[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}
             </Text>
           </Pressable>
         ))}
