@@ -24,7 +24,7 @@ type FeePlan = {
 };
 type StudentFee = {
   _id: string;
-  studentId: { _id: string; firstName: string; lastName: string; admissionNumber?: string } | string;
+  studentId: { _id: string; firstName: string; middleName?: string; lastName: string; admissionNumber?: string } | string;
   title?: string;
   totalAmount?: number;
   amountExpected?: number;
@@ -36,7 +36,7 @@ type Invoice = {
   _id: string;
   invoiceNumber?: string;
   title?: string;
-  studentId: { firstName?: string; lastName?: string; admissionNumber?: string } | string;
+  studentId: { firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string } | string;
   amount?: number;
   totalAmount?: number;
   amountPaid?: number;
@@ -46,19 +46,19 @@ type Invoice = {
 };
 type Payment = {
   _id: string;
-  studentId?: { firstName?: string; lastName?: string } | string;
+  studentId?: { firstName?: string; middleName?: string; lastName?: string } | string;
   amount: number;
   method?: string;
   status?: string;
   createdAt?: string;
 };
 
-type Receipt = { _id: string; paymentId?: string; receiptNumber?: string; amount?: number; amountPaid?: number; method?: string; status?: string; reference?: string; title?: string; session?: string; term?: string; createdAt?: string; studentId?: { firstName?: string; lastName?: string; admissionNumber?: string } };
+type Receipt = { _id: string; paymentId?: string; receiptNumber?: string; amount?: number; amountPaid?: number; method?: string; status?: string; reference?: string; title?: string; session?: string; term?: string; createdAt?: string; studentId?: { firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string } };
 type Tab = "plans" | "invoices" | "payments" | "receipts";
 
 function studentName(student: StudentFee["studentId"]) {
   if (typeof student === "string") return "Student";
-  return [student.firstName, student.lastName].filter(Boolean).join(" ") || "Student";
+  return [student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ") || "Student";
 }
 
 export function SchoolFinanceManagementScreen() {
@@ -263,7 +263,7 @@ export function SchoolFinanceManagementScreen() {
       </style></head><body><main class="receipt">
         <h1>${safe(school.name || "EduTrack School")}</h1><div class="muted">${safe(school.address)} · ${safe(school.phone)}</div>
         <h2>Payment receipt</h2><div class="row"><span>Receipt number</span><strong>${safe(detail.receiptNumber ?? detail.receiptId ?? receipt.receiptNumber)}</strong></div>
-        <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
+        <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
         <div class="row"><span>Admission number</span><strong>${safe(student?.admissionNumber)}</strong></div>
         <div class="row"><span>Purpose</span><strong>${safe(detail.title ?? receipt.title ?? "School fees")}</strong></div>
         <div class="row"><span>Session / Term</span><strong>${safe(detail.session ?? receipt.session)} / ${safe(detail.term ?? receipt.term)}</strong></div>
@@ -338,7 +338,7 @@ export function SchoolFinanceManagementScreen() {
           {invoices.map((invoice) => (
             <View key={invoice._id} style={styles.card}>
               <Text style={styles.cardTitle}>{invoice.invoiceNumber || invoice.title || "School invoice"}</Text>
-              <Text style={styles.meta}>{typeof invoice.studentId === "object" ? [invoice.studentId.firstName, invoice.studentId.lastName].filter(Boolean).join(" ") : "Student"}</Text>
+              <Text style={styles.meta}>{typeof invoice.studentId === "object" ? [invoice.studentId.firstName, invoice.studentId.middleName, invoice.studentId.lastName].filter(Boolean).join(" ") : "Student"}</Text>
               <View style={styles.row}><Text style={styles.meta}>Total</Text><Text style={styles.amount}>{money(invoice.totalAmount ?? invoice.amount)}</Text></View>
               <View style={styles.row}><Text style={styles.meta}>Paid</Text><Text style={styles.amount}>{money(invoice.amountPaid)}</Text></View>
               <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(invoice.balance ?? (Number(invoice.totalAmount ?? invoice.amount ?? 0) - Number(invoice.amountPaid ?? 0)))}</Text></View>
@@ -379,7 +379,7 @@ export function SchoolFinanceManagementScreen() {
           <Text style={styles.sectionTitle}>Payment history</Text>
           {payments.map((payment) => (
             <View key={payment._id} style={styles.card}>
-              <Text style={styles.cardTitle}>{typeof payment.studentId === "object" ? [payment.studentId.firstName, payment.studentId.lastName].filter(Boolean).join(" ") : "Student payment"}</Text>
+              <Text style={styles.cardTitle}>{typeof payment.studentId === "object" ? [payment.studentId.firstName, payment.studentId.middleName, payment.studentId.lastName].filter(Boolean).join(" ") : "Student payment"}</Text>
               <View style={styles.row}><Text style={styles.meta}>Amount</Text><Text style={styles.amount}>{money(payment.amount)}</Text></View>
               <Text style={styles.meta}>{payment.method || "Payment"} · {payment.status || "unknown"}</Text>
               {!!payment.createdAt && <Text style={styles.meta}>{new Date(payment.createdAt).toLocaleString()}</Text>}
@@ -394,7 +394,7 @@ export function SchoolFinanceManagementScreen() {
           {receipts.map((receipt) => (
             <View key={receipt._id} style={styles.card}>
               <Text style={styles.cardTitle}>{receipt.receiptNumber || "Payment receipt"}</Text>
-              <Text style={styles.meta}>{[receipt.studentId?.firstName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
+              <Text style={styles.meta}>{[receipt.studentId?.firstName, receipt.studentId?.middleName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
               <View style={styles.row}><Text style={styles.meta}>Amount received</Text><Text style={styles.amount}>{money(receipt.amountPaid ?? receipt.amount)}</Text></View>
               <Text style={styles.meta}>{receipt.title || "School fees"} · {receipt.method || "Payment"} · {receipt.createdAt ? new Date(receipt.createdAt).toLocaleDateString() : ""}</Text>
               <Pressable disabled={Boolean(sharingReceipt)} onPress={() => void shareReceipt(receipt)} style={styles.secondaryButton}>
