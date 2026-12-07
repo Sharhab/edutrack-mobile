@@ -155,7 +155,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "School profile", href: "./school-profile" },
       { label: "Results", href: "./results" },
       { label: "Trait assessments", href: "./trait-assessments" },
-      { label: "Trait assessments", href: "./trait-assessments" },
       { label: "Form Master portal", href: "./form-master" },
       { label: "AI lesson notes", href: "./lesson-notes" },
       { label: "Form Master assignments", href: "./form-master-assignments" },
