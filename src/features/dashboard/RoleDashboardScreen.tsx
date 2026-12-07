@@ -171,7 +171,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Timetable", href: "./timetable" },
       { label: "Enter results", href: "./results" },
       { label: "Trait assessments", href: "./trait-assessments" },
-      { label: "Trait assessments", href: "./trait-assessments" },
       { label: "Trait assessment", href: "./traits" },
     );
   } else if (role === "student") {
