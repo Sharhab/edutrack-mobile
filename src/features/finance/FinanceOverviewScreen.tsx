@@ -123,7 +123,7 @@ export function FinanceOverviewScreen({ role }: Props) {
                 return (
                   <View key={String(child._id ?? index)} style={styles.card}>
                     <Text style={styles.childName}>
-                      {String(child.firstName ?? "")} {String(child.lastName ?? "")}
+                      {[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}
                     </Text>
                     <Text style={styles.meta}>{String(child.className ?? "Class not assigned")} · {String(child.admissionNumber ?? "")}</Text>
                     <View style={styles.row}>
