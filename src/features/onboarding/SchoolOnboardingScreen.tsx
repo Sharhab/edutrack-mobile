@@ -8,6 +8,15 @@ import { sessionStorage } from "@/services/session";
 type OnboardingResult = { publicUrl?: string; loginUrl?: string; school?: { name?: string; slug?: string } };
 type PaymentInit = { authorizationUrl: string; reference: string; schoolId: string; amount: number };
 
+const PLAN_PRICING = {
+  monthly: { starter: 10000, growth: 25000, premium: 50000 },
+  quarterly: { starter: 27000, growth: 67500, premium: 135000 },
+  yearly: { starter: 96000, growth: 240000, premium: 480000 },
+} as const;
+const MAX_LOGO_SIZE = 2 * 1024 * 1024;
+const ALLOWED_LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const formatNaira = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
+
 export function SchoolOnboardingScreen() {
   const router = useRouter();
   const [schoolName, setSchoolName] = useState("");
@@ -23,7 +32,7 @@ export function SchoolOnboardingScreen() {
   const [themeColor, setThemeColor] = useState("#0B6E99");
   const [plan, setPlan] = useState<"starter" | "growth" | "premium">("starter");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "quarterly" | "yearly">("monthly");
-  const [logo, setLogo] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [logo, setLogo] = useState<ImagePicker.ImagePickerAsset | null>(null);\n  const [logoError, setLogoError] = useState("");
   const [busy, setBusy] = useState<"trial" | "payment" | "">("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<OnboardingResult | null>(null);
@@ -192,7 +201,7 @@ const styles = StyleSheet.create({
   helper: { color: "#0B6E99", fontSize: 10, marginTop: 5 },
   logo: { width: 110, height: 75, marginTop: 8 },
   secondary: { borderWidth: 1, borderColor: "#0B6E99", borderRadius: 9, padding: 11, alignItems: "center", marginTop: 8 },
-  secondaryText: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
+  secondaryText: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },\n  removeLogo: { alignSelf: "flex-start", paddingVertical: 8 },\n  removeLogoText: { color: "#B91C1C", fontSize: 10, fontWeight: "800" },\n  priceCard: { backgroundColor: "#EFF8FC", borderRadius: 10, padding: 13, marginTop: 16 },\n  priceLabel: { color: "#64748B", fontSize: 9, fontWeight: "900", letterSpacing: 0.7 },\n  price: { color: "#075985", fontSize: 25, fontWeight: "900", marginTop: 5 },\n  priceNote: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 5 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, fontSize: 10, fontWeight: "900" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
