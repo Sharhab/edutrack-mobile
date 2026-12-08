@@ -178,7 +178,7 @@ export function ParentPaymentsScreen() {
       const detail = await apiRequest<Record<string, unknown>>(`/receipts/payment/${encodeURIComponent(paymentId)}`, { token });
       const student = (detail.student && typeof detail.student === "object" ? detail.student : receipt.studentId) as Record<string, unknown> | undefined;
       const school = detail.school && typeof detail.school === "object" ? detail.school as Record<string, unknown> : {};
-      const amount = Number(detail.amountPaid ?? detail.amount ?? receipt.amountPaid ?? receipt.amount ?? 0);
+      const amount = Number(detail.amount ?? receipt.amount ?? detail.amountPaid ?? receipt.amountPaid ?? 0);
       const safe = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
       const html = `<!doctype html><html><head><meta charset="utf-8"><style>
         body{font-family:Arial,sans-serif;padding:28px;color:#172b3a}
@@ -276,8 +276,8 @@ export function ParentPaymentsScreen() {
             <Text style={styles.invoiceTitle}>{receipt.receiptNumber || "Payment receipt"}</Text>
             <Text style={[styles.status, styles.paid]}>Paid</Text>
           </View>
-          <Text style={styles.date}>{[receipt.studentId?.firstName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
-          <View style={styles.row}><Text style={styles.rowLabel}>Amount received</Text><Text style={styles.amount}>{money(receipt.amountPaid ?? receipt.amount)}</Text></View>
+          <Text style={styles.date}>{[receipt.studentId?.firstName, receipt.studentId?.middleName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
+          <View style={styles.row}><Text style={styles.rowLabel}>Amount received</Text><Text style={styles.amount}>{money(receipt.amount ?? receipt.amountPaid)}</Text></View>
           <Text style={styles.date}>{receipt.title || "School fees"} · {receipt.method || "Payment"} · {receipt.createdAt ? new Date(receipt.createdAt).toLocaleDateString() : ""}</Text>
           <Pressable disabled={Boolean(sharingReceipt)} onPress={() => void shareReceipt(receipt)} style={styles.payButton}>
             <Text style={styles.payText}>{sharingReceipt === receipt._id ? "Preparing PDF…" : "Print / share receipt"}</Text>
