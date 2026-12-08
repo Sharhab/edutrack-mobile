@@ -222,18 +222,24 @@ export function TeacherResultsEntryScreen() {
         : Object.values(row.scores).some((value) => value !== "");
     });
     if (!changedRows.length) { setMessage("There are no score changes to save."); return; }
-    const results = changedRows.map((row) => {
-      const scores: Record<string, number | null> = {};
-      for (const component of components) {
-        const raw = row.scores[component.key]?.trim() ?? "";
-        const value = raw === "" ? null : Number(raw);
-        if (value !== null && (!Number.isFinite(value) || value < 0 || value > component.maxScore)) {
-          throw new Error(`${studentName(row.student)}: ${component.label} must be between 0 and ${component.maxScore}.`);
+    let results: Array<{ studentId: string; scores: Record<string, number | null> }>;
+    try {
+      results = changedRows.map((row) => {
+        const scores: Record<string, number | null> = {};
+        for (const component of components) {
+          const raw = row.scores[component.key]?.trim() ?? "";
+          const value = raw === "" ? null : Number(raw);
+          if (value !== null && (!Number.isFinite(value) || value < 0 || value > component.maxScore)) {
+            throw new Error(`${studentName(row.student)}: ${component.label} must be between 0 and ${component.maxScore}.`);
+          }
+          scores[component.key] = value;
         }
-        scores[component.key] = value;
-      }
-      return { studentId: row.student._id, scores };
-    });
+        return { studentId: row.student._id, scores };
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Check the entered scores.");
+      return;
+    }
     setSaving(true);
     setError("");
     setMessage("");
