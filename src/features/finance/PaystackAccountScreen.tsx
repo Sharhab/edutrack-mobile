@@ -111,7 +111,7 @@ export function PaystackAccountScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack · Payments</Text>
       <Text style={styles.title}>Paystack settlement account</Text>
-      <Text style={styles.subtitle}>Connect the school's Nigerian bank account so eligible online school-fee payments can settle through its Paystack subaccount.</Text>
+      <Text style={styles.subtitle}>Connect the school&apos;s Nigerian bank account so eligible online school-fee payments can settle through its Paystack subaccount.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : (
@@ -137,7 +137,7 @@ export function PaystackAccountScreen() {
           {!connected && (
             <View style={styles.panel}>
               <Text style={styles.sectionTitle}>Connect a bank account</Text>
-              <Text style={styles.helper}>Use the bank account that should receive settlements. Your full account number is sent securely to EduTrack's backend for verification and is not saved in the mobile app.</Text>
+              <Text style={styles.helper}>Use the bank account that should receive settlements. Your full account number is sent securely to EduTrack&apos;s backend for verification and is not saved in the mobile app.</Text>
               <Pressable disabled={loadingBanks} onPress={() => void loadBanks()} style={styles.secondaryButton}>
                 <Text style={styles.secondaryText}>{loadingBanks ? "Loading banks…" : banks.length ? "Reload bank list" : "Load Nigerian banks"}</Text>
               </Pressable>
