@@ -18,7 +18,7 @@ import { offlineRepository } from "@/database/offlineRepository";
 import type { UserRole } from "@/types/roles";
 
 type Props = { role: UserRole; title: string };
-type SchoolBranding = { schoolName?: string; logoUrl?: string; motto?: string; currentSession?: string; currentTerm?: string; };
+type SchoolBranding = { schoolName?: string; logoUrl?: string; motto?: string; currentSession?: string; currentTerm?: string; themeColor?: string; brandColors?: { primary?: string; secondary?: string; accent?: string; background?: string; surface?: string; text?: string } };
 
 const roleDescriptions: Record<UserRole, string> = {
   school_admin: "Your school's operations, academics and finance at a glance.",
@@ -102,8 +102,9 @@ export function RoleDashboardScreen({ role, title }: Props) {
       setData(result);
       if (role === "school_admin") {
         try {
-          const branding = await apiRequest<{ profile?: SchoolBranding }>("/school-profile", { token });
-          setSchoolBranding(branding.profile || null);
+          // Match the web TenantProvider: GET /settings/school-profile returns { profile }.
+          const profile = await apiRequest<SchoolBranding>("/settings/school-profile", { token });
+          setSchoolBranding(profile);
         } catch {
           // Dashboard data should remain available if the optional branding request fails.
         }
@@ -139,6 +140,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
 
   // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
   const stats = data && role !== "student" ? statsFrom(data, role) : [];
+  const isSchoolAdmin = role === "school_admin";
+  const brandColor = schoolBranding?.brandColors?.primary || schoolBranding?.themeColor || "#0B6E99";
   const items = data ? listFrom(data, role) : [];
   const profile = data && role === "student" ? data : null;
   const firstName = user?.firstName || "there";
@@ -211,17 +214,25 @@ export function RoleDashboardScreen({ role, title }: Props) {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
     >
-      <View style={styles.topBar}>
+      <View style={[styles.topBar, isSchoolAdmin && styles.schoolAdminTopBar]}>
         <View style={styles.identity}>
           {schoolBranding?.logoUrl ? (
             <Image source={{ uri: schoolBranding.logoUrl }} style={styles.schoolLogo} resizeMode="contain" />
           ) : (
-            <View style={styles.logoFallback}><Text style={styles.logoFallbackText}>{(schoolBranding?.schoolName || "EduTrack").slice(0, 1).toUpperCase()}</Text></View>
+            <View style={[styles.logoFallback, { backgroundColor: `${brandColor}18` }]}><Text style={[styles.logoFallbackText, { color: brandColor }]}>{(schoolBranding?.schoolName || "S").slice(0, 1).toUpperCase()}</Text></View>
           )}
           <View style={styles.identityText}>
-            <Text numberOfLines={1} style={styles.schoolName}>{schoolBranding?.schoolName || "EduTrack"}</Text>
+            <Text numberOfLines={2} style={styles.schoolName}>{schoolBranding?.schoolName || "School workspace"}</Text>
             <Text style={styles.eyebrow}>{humanize(role)}</Text>
+            {!!(isSchoolAdmin && (schoolBranding?.currentSession || schoolBranding?.currentTerm)) && (
+              <Text numberOfLines={1} style={styles.periodText}>{[schoolBranding?.currentSession, schoolBranding?.currentTerm].filter(Boolean).join(" · ")}</Text>
+            )}
           </View>
+        </View>
+        <View style={styles.headerActions}>
+          <Pressable onPress={() => router.push("./notifications" as never)} style={styles.headerIconButton} accessibilityLabel="Alerts"><Text style={styles.headerIconText}>♢</Text></Pressable>
+          <Pressable onPress={() => router.push("/account-security" as never)} style={styles.headerIconButton} accessibilityLabel="Security"><Text style={styles.headerIconText}>⌑</Text></Pressable>
+          <Pressable onPress={() => void signOut()} style={styles.headerSignOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
       </View>
       <View style={styles.actionBar}>
@@ -245,19 +256,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
         )}
       </View>
 
-      {shortcuts.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick access</Text>
-          <View style={styles.shortcuts}>
-            {shortcuts.map((item) => (
-              <Pressable key={`${item.href}-${item.label}`} onPress={() => router.push(item.href as never)} style={styles.shortcut}>
-                <Text style={styles.shortcutText}>{item.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      )}
-
       {loading && !data ? (
         <View style={styles.loading}><ActivityIndicator size="large" color="#0B6E99" /><Text style={styles.muted}>Loading your workspace…</Text></View>
       ) : error && !data ? (
@@ -277,6 +275,19 @@ export function RoleDashboardScreen({ role, title }: Props) {
                     <Text style={styles.statValue}>{value}</Text>
                     <Text style={styles.statLabel}>{label}</Text>
                   </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {shortcuts.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Quick access</Text>
+              <View style={styles.shortcuts}>
+                {shortcuts.map((item) => (
+                  <Pressable key={`${item.href}-${item.label}`} onPress={() => router.push(item.href as never)} style={styles.shortcut}>
+                    <Text style={styles.shortcutText}>{item.label}</Text>
+                  </Pressable>
                 ))}
               </View>
             </View>
@@ -336,17 +347,22 @@ function ProfileRow({ label, value }: { label: string; value: unknown }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
-  content: { paddingHorizontal: 18, paddingTop: 38, paddingBottom: 40 },
-  topBar: { flexDirection: "row", alignItems: "center", minHeight: 58 },
+  content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 40 },
+  topBar: { flexDirection: "row", alignItems: "center", minHeight: 68, gap: 10 },
+  schoolAdminTopBar: { paddingHorizontal: 2, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#E1EAF1", marginBottom: 8 },
   identity: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0, gap: 11 },
-  schoolLogo: { width: 48, height: 48, borderRadius: 12, backgroundColor: "#FFFFFF" },
-  logoFallback: { width: 48, height: 48, borderRadius: 12, backgroundColor: "#DCEFF7", alignItems: "center", justifyContent: "center" },
+  schoolLogo: { width: 58, height: 58, borderRadius: 15, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0" },
+  logoFallback: { width: 58, height: 58, borderRadius: 15, backgroundColor: "#DCEFF7", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#D6E7F0" },
   logoFallbackText: { color: "#0B6E99", fontSize: 22, fontWeight: "900" },
   identityText: { flex: 1, minWidth: 0 },
-  schoolName: { color: "#0B6E99", fontSize: 17, fontWeight: "900", letterSpacing: 0.1 },
-
+  schoolName: { color: "#102A43", fontSize: 16, fontWeight: "900", letterSpacing: -0.2, lineHeight: 20 },
+  periodText: { color: "#64748B", fontSize: 10, fontWeight: "600", marginTop: 3 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  headerIconButton: { width: 34, height: 34, borderRadius: 11, backgroundColor: "#EAF3F8", alignItems: "center", justifyContent: "center" },
+  headerIconText: { color: "#0B6E99", fontSize: 19, fontWeight: "800" },
+  headerSignOut: { backgroundColor: "#F0F5F8", paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10 },
   eyebrow: { color: "#64748B", fontSize: 11, fontWeight: "700", marginTop: 3, textTransform: "uppercase" },
-  actionBar: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, marginTop: 10, marginBottom: 4 },
+  actionBar: { display: "none", flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, marginTop: 10, marginBottom: 4 },
   actionButton: { backgroundColor: "#E5F2F8", paddingHorizontal: 13, paddingVertical: 9, borderRadius: 10 },
   actionText: { color: "#075985", fontSize: 12, fontWeight: "800" },
   signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
@@ -360,10 +376,10 @@ const styles = StyleSheet.create({
   section: { marginTop: 25 },
   sectionTitle: { color: "#142B3A", fontSize: 17, fontWeight: "900", marginBottom: 12 },
   shortcuts: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 10 },
-  shortcut: { width: "48%", minHeight: 58, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 13, paddingHorizontal: 13, paddingVertical: 12, justifyContent: "center" },
-  shortcutText: { color: "#0B6E99", fontSize: 12, lineHeight: 17, fontWeight: "800" },
+  shortcut: { width: "48%", minHeight: 62, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE6EE", borderRadius: 15, paddingHorizontal: 14, paddingVertical: 12, justifyContent: "center", shadowColor: "#183B56", shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  shortcutText: { color: "#075985", fontSize: 12, lineHeight: 17, fontWeight: "800" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  statCard: { width: "48%", flexGrow: 1, minHeight: 92, backgroundColor: "#FFFFFF", borderRadius: 15, padding: 15, borderWidth: 1, borderColor: "#E2EAF0" },
+  statCard: { width: "48%", flexGrow: 1, minHeight: 106, backgroundColor: "#FFFFFF", borderRadius: 17, padding: 16, borderWidth: 1, borderColor: "#E2EAF0", shadowColor: "#183B56", shadowOpacity: 0.04, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   statValue: { color: "#0B6E99", fontSize: 23, fontWeight: "900" },
   statLabel: { color: "#64748B", fontSize: 12, fontWeight: "700", marginTop: 6 },
   panel: { backgroundColor: "#FFFFFF", borderRadius: 15, borderWidth: 1, borderColor: "#E2EAF0", paddingHorizontal: 15 },
