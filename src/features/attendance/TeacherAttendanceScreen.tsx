@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { apiRequest } from "@/api/client";
@@ -16,6 +17,7 @@ import { offlineRepository, type OutboxItem } from "@/database/offlineRepository
 import { syncPendingAttendanceOperations } from "@/services/offlineSync";
 
 type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type OptionItem = { value: string; label: string; isCurrent?: boolean; sessionId?: string };
 type ClassItem = { _id: string; name: string };
 type StudentItem = {
   _id: string;
@@ -23,6 +25,11 @@ type StudentItem = {
   admissionNumber: string;
 };
 type AttendanceStatus = "present" | "absent" | "late";
+
+function getLocalDate() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 
 type TeacherContext = {
   classes: ClassItem[];
@@ -38,6 +45,8 @@ export function TeacherAttendanceScreen() {
   const [classId, setClassId] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
+  const [attendanceDate, setAttendanceDate] = useState(getLocalDate());
+  const [existingRecords, setExistingRecords] = useState(false);
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [statuses, setStatuses] = useState<Record<string, AttendanceStatus>>({});
   const [loading, setLoading] = useState(true);
@@ -60,14 +69,33 @@ export function TeacherAttendanceScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<TeacherContext>("/results/teacher/results/context", { token });
+      const sessionOptions = await apiRequest<OptionItem[]>("/options/sessions", { token });
+      const activeSession = sessionOptions.find((item) => item.isCurrent) ?? sessionOptions[0];
+      const selectedSessionId = activeSession?.value ?? "";
+      const [overview, termOptions] = await Promise.all([
+        apiRequest<{ classes: Array<{ classId: string; name: string }> }>(
+          `/form-master-portal/overview${selectedSessionId ? `?sessionId=${encodeURIComponent(selectedSessionId)}` : ""}`,
+          { token },
+        ),
+        selectedSessionId
+          ? apiRequest<OptionItem[]>(`/terms?sessionId=${encodeURIComponent(selectedSessionId)}`, { token })
+          : Promise.resolve([] as OptionItem[]),
+      ]);
+      const sessions: AcademicItem[] = sessionOptions.map((item) => ({
+        _id: item.value, name: item.label, isCurrent: item.isCurrent,
+      }));
+      const terms: AcademicItem[] = termOptions.map((item) => ({
+        _id: item.value, name: item.label, isCurrent: item.isCurrent, sessionId: item.sessionId,
+      }));
+      const result: TeacherContext = {
+        classes: (overview.classes ?? []).map((item) => ({ _id: item.classId, name: item.name })),
+        sessions, terms,
+        session: sessions.find((item) => item._id === selectedSessionId) ?? null,
+        term: terms.find((item) => item.isCurrent) ?? terms[0] ?? null,
+      };
       setContext(result);
-      const activeSession = result.session ?? result.sessions?.find((item) => item.isCurrent) ?? result.sessions?.[0];
-      const activeTerm = result.term ?? result.terms?.find((item) =>
-        !activeSession || String(item.sessionId) === String(activeSession._id)
-      ) ?? result.terms?.find((item) => item.isCurrent) ?? result.terms?.[0];
-      setSessionId(activeSession?._id ?? "");
-      setTermId(activeTerm?._id ?? "");
+      setSessionId(selectedSessionId);
+      setTermId(result.term?._id ?? "");
       await offlineRepository.putCache(partition, "teacher-attendance", "context", result, 30 * 60 * 1000);
       setOffline(false);
     } catch (caught) {
@@ -84,7 +112,7 @@ export function TeacherAttendanceScreen() {
         setTermId(activeTerm?._id ?? "");
         setOffline(true);
       } else {
-        setError(caught instanceof Error ? caught.message : "Unable to load classes and academic periods.");
+        setError(caught instanceof Error ? caught.message : "Unable to load your Form Master assignments.");
       }
     } finally {
       setLoading(false);
@@ -101,13 +129,23 @@ export function TeacherAttendanceScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<{ students: StudentItem[] }>(
-        `/teacher/classes/${encodeURIComponent(selectedClassId)}/students?sessionId=${encodeURIComponent(sessionId)}`,
-        { token },
-      );
-      setStudents(result.students ?? []);
-      setStatuses(Object.fromEntries((result.students ?? []).map((student) => [student._id, "present"])));
-      await offlineRepository.putCache(partition, "teacher-class-students", selectedClassId, result.students ?? [], 30 * 60 * 1000);
+      const [result, attendanceResult] = await Promise.all([
+        apiRequest<{ students: StudentItem[] }>(
+          `/form-master-portal/classes/${encodeURIComponent(selectedClassId)}/students?sessionId=${encodeURIComponent(sessionId)}`,
+          { token },
+        ),
+        apiRequest<{ records: Array<{ studentId: string; status: AttendanceStatus }> }>(
+          `/attendance?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}&sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`,
+          { token },
+        ),
+      ]);
+      const roster = result.students ?? [];
+      const saved = attendanceResult.records ?? [];
+      const savedByStudent = new Map(saved.map((record) => [String(record.studentId), record.status]));
+      setStudents(roster);
+      setStatuses(Object.fromEntries(roster.map((student) => [student._id, savedByStudent.get(student._id) ?? "present"])));
+      setExistingRecords(saved.length > 0);
+      await offlineRepository.putCache(partition, "teacher-class-students", selectedClassId, roster, 30 * 60 * 1000);
       setOffline(false);
     } catch (caught) {
       const cached = await offlineRepository.getCache<StudentItem[]>(
@@ -116,9 +154,10 @@ export function TeacherAttendanceScreen() {
       if (cached) {
         setStudents(cached.value);
         setStatuses(Object.fromEntries(cached.value.map((student) => [student._id, "present"])));
+        setExistingRecords(false);
         setOffline(true);
       } else {
-        setError(caught instanceof Error ? caught.message : "Unable to load students.");
+        setError(caught instanceof Error ? caught.message : "Unable to load the assigned Form Master class roster.");
       }
     }
   }, [sessionId, user?.id, partition]);
@@ -230,6 +269,7 @@ export function TeacherAttendanceScreen() {
       classId,
       sessionId,
       termId,
+      date: attendanceDate,
       attendance: students.map((student) => ({
         studentId: student._id,
         status: statuses[student._id] ?? "present",
@@ -279,7 +319,7 @@ export function TeacherAttendanceScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Class attendance</Text>
-      <Text style={styles.subtitle}>Select your class and mark each learner present, absent or late.</Text>
+      <Text style={styles.subtitle}>Only classes assigned to you as Form Master appear here. Mark each learner present, absent or late.</Text>
       {offline && <Text style={styles.offline}>Offline · saved data may be out of date</Text>}
       <Pressable disabled={syncing} onPress={() => void syncDrafts()} style={[styles.syncButton, syncing && styles.submitDisabled]}>
         <Text style={styles.syncText}>{syncing ? "Synchronizing…" : `Sync saved attendance drafts (${syncItems.length})`}</Text>
@@ -294,6 +334,10 @@ export function TeacherAttendanceScreen() {
       ))}
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
+
+      <Text style={styles.label}>Attendance date (YYYY-MM-DD)</Text>
+      <TextInput value={attendanceDate} onChangeText={setAttendanceDate} placeholder="YYYY-MM-DD" autoCapitalize="none" style={styles.dateInput} />
+      {!!classId && <Text style={styles.hint}>{existingRecords ? "Existing attendance records loaded for this date." : "No saved attendance records found for this date; all students start as present."}</Text>}
 
       <Text style={styles.label}>Academic session</Text>
       <View style={styles.choices}>
@@ -313,7 +357,7 @@ export function TeacherAttendanceScreen() {
         ))}
       </View>
 
-      <Text style={styles.label}>Your assigned classes</Text>
+      <Text style={styles.label}>Your Form Master classes</Text>
       <View style={styles.choices}>
         {(context?.classes ?? []).map((item) => (
           <Pressable key={item._id} onPress={() => void loadStudents(item._id)}>
@@ -345,7 +389,7 @@ export function TeacherAttendanceScreen() {
           <Pressable disabled={saving} onPress={() => void submitRegister()} style={[styles.submit, saving && styles.submitDisabled]}>
             {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>{offline ? "Submit or save offline draft" : "Submit attendance"}</Text>}
           </Pressable>
-          {offline && <Text style={styles.hint}>If the connection is unavailable, the register will be saved as a local draft. It will need synchronization after the API supports safe idempotent sync.</Text>}
+          {offline && <Text style={styles.hint}>If the connection is unavailable, the register is kept in the secure local outbox and synchronized with an idempotency key when connectivity returns.</Text>}
         </>
       )}
     </ScrollView>
@@ -361,6 +405,7 @@ const styles = StyleSheet.create({
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 7 },
   label: { color: "#334155", fontSize: 13, fontWeight: "800", marginTop: 22, marginBottom: 9 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  dateInput: { backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 10, padding: 12, color: "#1E293B", fontSize: 13 },
   choice: { overflow: "hidden", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: "#475569", fontSize: 12, fontWeight: "700" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   rosterHeader: { marginTop: 26, marginBottom: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
