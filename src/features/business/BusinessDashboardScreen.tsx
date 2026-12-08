@@ -47,6 +47,7 @@ export function BusinessDashboardScreen(){
    <Text style={styles.brand}>EduTrack · Business workspace</Text>
    <View style={styles.hero}><Text style={styles.title}>{business.name}</Text><Text style={styles.subtitle}>{business.description||"Manage products, inventory, sales and business finances."}</Text><Text style={styles.status}>{business.status} · {business.currency||"NGN"}</Text></View>
    <Pressable onPress={()=>router.push(`/(admin)/businesses/${businessId}/catalog` as never)} style={styles.link}><Text style={styles.linkText}>Products & inventory →</Text></Pressable>
+   <Pressable onPress={()=>router.push(`/(admin)/businesses/${businessId}/purchases` as never)} style={styles.link}><Text style={styles.linkText}>Suppliers & purchases →</Text></Pressable>
    <Text style={styles.section}>Business overview</Text>
    <View style={styles.metrics}>{cards.map(card=><View key={card.label} style={styles.metric}><Text style={styles.metricLabel}>{card.label}</Text><Text style={styles.metricValue}>{card.value}</Text><Text style={styles.detail}>{card.detail}</Text></View>)}</View>
   </>}
