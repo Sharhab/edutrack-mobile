@@ -119,7 +119,7 @@ export function AccountSecurityScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      await disablePushNotifications(token).catch(() => {});
+      // The backend revokes sessions and push devices only after the password is changed successfully.
       await changePassword(token, { currentPassword, newPassword });
       await sessionStorage.clear();
       setMessage("Password changed. Please sign in with your new password.");
