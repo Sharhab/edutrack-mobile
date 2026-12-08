@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "expo-router";
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { apiRequest, apiUpload } from "@/api/client";
@@ -17,7 +18,7 @@ const brandPresets: { name: string; colors: Record<ColorKey, string> }[] = [
 ];
 type PositionDisplay = "all" | "top5" | "top10" | "none";
 
-export function SchoolSettingsScreen() {
+export function SchoolSettingsScreen() {\n  const router = useRouter();
   const [profile, setProfile] = useState<Profile>({});
   const [colors, setColors] = useState<Record<ColorKey, string>>({
     primary: "#06B6D4", secondary: "", accent: "", background: "", surface: "", text: "",
@@ -161,6 +162,10 @@ export function SchoolSettingsScreen() {
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>School profile & branding</Text>
       <Text style={styles.subtitle}>Manage the school&apos;s identity, branding and report-card defaults. Changes are saved to the same school profile used by EduTrack web.</Text>
+      <Pressable onPress={() => router.push("/(admin)/paystack-account")} style={styles.paystackLink}>
+        <Text style={styles.paystackLinkTitle}>Paystack settlement account</Text>
+        <Text style={styles.paystackLinkText}>Connect or check the school bank account used for online fee settlements →</Text>
+      </Pressable>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : (
@@ -259,7 +264,7 @@ const styles = StyleSheet.create({
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   title: { color: "#142B3A", fontSize: 26, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
-  panel: { backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: "#E2EAF0", padding: 16, marginTop: 18, shadowColor: "#183B56", shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  paystackLink: { backgroundColor: "#E4F4FA", borderRadius: 12, borderWidth: 1, borderColor: "#B6E0F0", padding: 13, marginTop: 14 },\n  paystackLinkTitle: { color: "#075985", fontSize: 12, fontWeight: "900" },\n  paystackLinkText: { color: "#41677A", fontSize: 10, lineHeight: 16, marginTop: 4 },\n  panel: { backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: "#E2EAF0", padding: 16, marginTop: 18, shadowColor: "#183B56", shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   presetWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   preset: { width: "48%", minHeight: 58, borderRadius: 11, borderWidth: 1, borderColor: "#E2EAF0", padding: 9, backgroundColor: "#F8FAFC" },
   presetSwatches: { flexDirection: "row", gap: 5, marginBottom: 6 },
