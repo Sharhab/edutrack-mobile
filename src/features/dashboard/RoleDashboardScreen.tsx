@@ -46,6 +46,20 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
   const source = data.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
     : data;
+  if (role === "school_admin") {
+    // Mirror the web school-admin dashboard's eight primary KPI cards.
+    const money = (value: unknown) => `₦${Number(value || 0).toLocaleString()}`;
+    return [
+      ["Students", displayValue(source.students) ?? "0"],
+      ["Teachers", displayValue(source.teachers) ?? "0"],
+      ["Classes", displayValue(source.classes) ?? "0"],
+      ["Attendance today", displayValue(source.attendance) ?? "0"],
+      ["Total revenue", money(source.revenue)],
+      ["Expected revenue", money(source.expected)],
+      ["Outstanding fees", money(source.outstanding)],
+      ["Invoices", displayValue(source.invoicesTotal) ?? "0"],
+    ];
+  }
   return Object.entries(source)
     .filter(([key]) => !key.toLowerCase().includes("alltime"))
     .map(([key, value]) => {
@@ -103,8 +117,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
       if (role === "school_admin") {
         try {
           // Match the web TenantProvider: GET /settings/school-profile returns { profile }.
-          const profile = await apiRequest<SchoolBranding>("/settings/school-profile", { token });
-          setSchoolBranding(profile);
+          const response = await apiRequest<{ profile: SchoolBranding }>("/settings/school-profile", { token });
+          setSchoolBranding(response.profile || null);
         } catch {
           // Dashboard data should remain available if the optional branding request fails.
         }
