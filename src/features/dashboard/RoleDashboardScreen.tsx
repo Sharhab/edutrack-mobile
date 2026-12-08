@@ -19,6 +19,17 @@ import type { UserRole } from "@/types/roles";
 
 type Props = { role: UserRole; title: string };
 type SchoolBranding = { schoolName?: string; logoUrl?: string; motto?: string; currentSession?: string; currentTerm?: string; themeColor?: string; brandColors?: { primary?: string; secondary?: string; accent?: string; background?: string; surface?: string; text?: string } };
+type AcademicSession = { _id: string; name: string; isCurrent?: boolean };
+type AcademicTerm = { _id: string; name: string; isCurrent?: boolean; order?: number };
+function responseList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value && typeof value === "object") {
+    const row = value as Record<string, unknown>;
+    if (Array.isArray(row.sessions)) return row.sessions as T[];
+    if (Array.isArray(row.terms)) return row.terms as T[];
+  }
+  return [];
+}
 
 const roleDescriptions: Record<UserRole, string> = {
   school_admin: "Your school's operations, academics and finance at a glance.",
@@ -52,12 +63,12 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
     return [
       ["Students", displayValue(source.students) ?? "0"],
       ["Teachers", displayValue(source.teachers) ?? "0"],
+      ["Parents", displayValue(source.parents) ?? "0"],
       ["Classes", displayValue(source.classes) ?? "0"],
-      ["Attendance today", displayValue(source.attendance) ?? "0"],
-      ["Total revenue", money(source.revenue)],
-      ["Expected revenue", money(source.expected)],
-      ["Outstanding fees", money(source.outstanding)],
-      ["Invoices", displayValue(source.invoicesTotal) ?? "0"],
+      ["Subjects", displayValue(source.subjects) ?? "0"],
+      ["Attendance", displayValue(source.attendance) ?? "0"],
+      ["Revenue", money(source.revenue)],
+      ["Expected", money(source.expected)],
     ];
   }
   return Object.entries(source)
@@ -102,8 +113,63 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const [offline, setOffline] = useState(isOfflineSession);
   const [error, setError] = useState("");
   const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null);
+  const [sessions, setSessions] = useState<AcademicSession[]>([]);
+  const [terms, setTerms] = useState<AcademicTerm[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState("");
+  const [selectedTermId, setSelectedTermId] = useState("");
+  const [periodsLoading, setPeriodsLoading] = useState(false);
+
+  useEffect(() => {
+    if (role !== "school_admin") return;
+    let cancelled = false;
+    async function loadSessions() {
+      setPeriodsLoading(true);
+      try {
+        const result = await apiRequest<unknown>("/sessions");
+        const list = responseList<AcademicSession>(result);
+        if (cancelled) return;
+        setSessions(list);
+        const current = list.find((item) => item.isCurrent) || list[0];
+        setSelectedSessionId(current?._id || "");
+      } catch {
+        if (!cancelled) setError("Unable to load academic sessions. Check your connection and retry.");
+      } finally {
+        if (!cancelled) setPeriodsLoading(false);
+      }
+    }
+    void loadSessions();
+    return () => { cancelled = true; };
+  }, [role]);
+
+  useEffect(() => {
+    if (role !== "school_admin" || !selectedSessionId) return;
+    let cancelled = false;
+    async function loadTerms() {
+      setPeriodsLoading(true);
+      setTerms([]);
+      setSelectedTermId("");
+      try {
+        const result = await apiRequest<unknown>(`/terms?sessionId=${encodeURIComponent(selectedSessionId)}`);
+        const list = responseList<AcademicTerm>(result);
+        if (cancelled) return;
+        setTerms(list);
+        const sessionIsCurrent = sessions.find((item) => item._id === selectedSessionId)?.isCurrent;
+        const fallback = sessionIsCurrent ? list[0] : list[list.length - 1];
+        const current = list.find((item) => item.isCurrent) || fallback;
+        setSelectedTermId(current?._id || "");
+      } catch {
+        if (!cancelled) setError("Unable to load terms for this academic session.");
+      } finally {
+        if (!cancelled) setPeriodsLoading(false);
+      }
+    }
+    void loadTerms();
+    return () => { cancelled = true; };
+  }, [role, selectedSessionId, sessions]);
 
   const load = useCallback(async (manual = false) => {
+    if (!user?.id) return;
+    if (role === "school_admin" && (!selectedSessionId || !selectedTermId)) return;
     if (!user?.id) return;
     if (manual) setRefreshing(true);
     else setLoading(true);
@@ -112,7 +178,9 @@ export function RoleDashboardScreen({ role, title }: Props) {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Your session has ended. Please sign in again.");
-      const result = await fetchRoleDashboard(role, token);
+      const result = role === "school_admin"
+        ? await apiRequest<DashboardPayload>(`/dashboard/school-admin?sessionId=${encodeURIComponent(selectedSessionId)}&termId=${encodeURIComponent(selectedTermId)}`, { token })
+        : await fetchRoleDashboard(role, token);
       setData(result);
       if (role === "school_admin") {
         try {
@@ -127,7 +195,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       await offlineRepository.putCache(
         { accountId: user.id, schoolId: user.schoolId },
         "role-dashboard",
-        role,
+        role === "school_admin" ? `${role}:${selectedSessionId}:${selectedTermId}` : role,
         result,
         5 * 60 * 1000,
       );
@@ -135,7 +203,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       const cached = await offlineRepository.getCache<DashboardPayload>(
         { accountId: user.id, schoolId: user.schoolId },
         "role-dashboard",
-        role,
+        role === "school_admin" ? `${role}:${selectedSessionId}:${selectedTermId}` : role,
         { allowStale: true },
       ).catch(() => null);
       if (cached) {
@@ -148,9 +216,11 @@ export function RoleDashboardScreen({ role, title }: Props) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [role, user?.id, user?.schoolId]);
+  }, [role, user?.id, user?.schoolId, selectedSessionId, selectedTermId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (role !== "school_admin" || (selectedSessionId && selectedTermId)) void load();
+  }, [load, role, selectedSessionId, selectedTermId]);
 
   // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
   const stats = data && role !== "student" ? statsFrom(data, role) : [];
@@ -249,6 +319,35 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Pressable onPress={() => void signOut()} style={styles.headerSignOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
       </View>
+      {isSchoolAdmin && (
+        <View style={styles.periodPanel}>
+          <View style={styles.periodHeading}>
+            <View>
+              <Text style={styles.periodTitle}>Academic period</Text>
+              <Text style={styles.periodHint}>Choose the session and term to view its dashboard figures</Text>
+            </View>
+            {periodsLoading && <ActivityIndicator size="small" color={brandColor} />}
+          </View>
+          <Text style={styles.periodLabel}>SESSION</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.periodChoices}>
+            {sessions.map((session) => (
+              <Pressable key={session._id} disabled={periodsLoading} onPress={() => { setSelectedTermId(""); setTerms([]); setSelectedSessionId(session._id); }} style={[styles.periodChip, selectedSessionId === session._id && { backgroundColor: brandColor, borderColor: brandColor }]}>
+                <Text style={[styles.periodChipText, selectedSessionId === session._id && styles.periodChipTextActive]}>{session.name}{session.isCurrent ? " · Current" : ""}</Text>
+              </Pressable>
+            ))}
+            {!sessions.length && !periodsLoading && <Text style={styles.periodEmpty}>No academic sessions found</Text>}
+          </ScrollView>
+          <Text style={styles.periodLabel}>TERM</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.periodChoices}>
+            {terms.map((term) => (
+              <Pressable key={term._id} disabled={periodsLoading} onPress={() => setSelectedTermId(term._id)} style={[styles.periodChip, selectedTermId === term._id && { backgroundColor: brandColor, borderColor: brandColor }]}>
+                <Text style={[styles.periodChipText, selectedTermId === term._id && styles.periodChipTextActive]}>{term.name}{term.isCurrent ? " · Current" : ""}</Text>
+              </Pressable>
+            ))}
+            {!!selectedSessionId && !terms.length && !periodsLoading && <Text style={styles.periodEmpty}>No terms in this session</Text>}
+          </ScrollView>
+        </View>
+      )}
       <View style={styles.actionBar}>
         <Pressable onPress={() => router.push("./notifications" as never)} style={styles.actionButton}>
           <Text style={styles.actionText}>Alerts</Text>
@@ -387,6 +486,16 @@ const styles = StyleSheet.create({
   description: { color: "#E0F2F8", fontSize: 13, lineHeight: 20, marginTop: 8 },
   offlinePill: { alignSelf: "flex-start", backgroundColor: "#FFF2D8", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, marginTop: 13 },
   offlineText: { color: "#8A4B08", fontSize: 11, fontWeight: "800" },
+  periodPanel: { marginTop: 17, padding: 15, backgroundColor: "#FFFFFF", borderRadius: 17, borderWidth: 1, borderColor: "#DCE6EE" },
+  periodHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 },
+  periodTitle: { color: "#142B3A", fontSize: 15, fontWeight: "900" },
+  periodHint: { color: "#64748B", fontSize: 11, lineHeight: 16, marginTop: 3, maxWidth: 270 },
+  periodLabel: { color: "#64748B", fontSize: 10, fontWeight: "900", letterSpacing: 0.8, marginTop: 4, marginBottom: 8 },
+  periodChoices: { gap: 8, paddingBottom: 9 },
+  periodChip: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 20, borderWidth: 1, borderColor: "#DCE6EE", backgroundColor: "#F7FAFC" },
+  periodChipText: { color: "#36546A", fontSize: 11, fontWeight: "800" },
+  periodChipTextActive: { color: "#FFFFFF" },
+  periodEmpty: { color: "#94A3B8", fontSize: 11, paddingVertical: 8 },
   section: { marginTop: 25 },
   sectionTitle: { color: "#142B3A", fontSize: 17, fontWeight: "900", marginBottom: 12 },
   shortcuts: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 10 },
