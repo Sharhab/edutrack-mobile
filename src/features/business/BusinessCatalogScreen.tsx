@@ -110,10 +110,16 @@ export function BusinessCatalogScreen() {
     } finally { setSaving(false); }
   }
 
+  const selectedStock = inventory.find((row) => row.productId?._id === selectedProductId)?.quantity ?? 0;
+
   async function adjustStock() {
     const quantity = Number(adjustmentQuantity);
     if (!selectedProductId) { setError("Select a product before adjusting stock."); return; }
-    if (!adjustmentQuantity.trim() || !Number.isFinite(quantity) || quantity <= 0) { setError("Enter a quantity greater than zero."); return; }
+    if (!adjustmentQuantity.trim() || !Number.isFinite(quantity) || quantity <= 0) { setError("Enter a valid quantity greater than zero."); return; }
+    if (adjustmentType === "adjustment_out" && quantity > selectedStock) {
+      setError(`Cannot issue ${quantity} ${selectedProduct?.unit || "units"}. Only ${selectedStock} ${selectedProduct?.unit || "units"} are available.`);
+      return;
+    }
     setSaving(true); setError(""); setNotice("");
     try {
       const token = await sessionStorage.getToken();
@@ -204,7 +210,7 @@ export function BusinessCatalogScreen() {
             <Pressable key={product._id} onPress={() => setSelectedProductId(product._id)} style={[styles.chip, selectedProductId === product._id && styles.chipActive]}><Text style={styles.chipText}>{product.name}</Text></Pressable>
           ))}</View>
           {!products.some((product) => product.trackInventory) && <Text style={styles.meta}>Create a product with stock tracking enabled first.</Text>}
-          {!!selectedProduct && <Text style={styles.meta}>Selected: {selectedProduct.name}</Text>}
+          {!!selectedProduct && <Text style={styles.meta}>Selected: {selectedProduct.name} · Available: {selectedStock.toLocaleString("en-NG")} {selectedProduct.unit || "units"}</Text>}
           <Text style={styles.label}>Adjustment type</Text>
           <View style={styles.chips}>
             {([{ value: "opening", label: "Opening stock" }, { value: "adjustment_in", label: "Stock in" }, { value: "adjustment_out", label: "Stock out" }] as const).map((item) => (
