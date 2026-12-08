@@ -160,7 +160,7 @@ export function SchoolSettingsScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>School profile & branding</Text>
-      <Text style={styles.subtitle}>Manage the school's identity, branding and report-card defaults. Changes are saved to the same school profile used by EduTrack web.</Text>
+      <Text style={styles.subtitle}>Manage the school&apos;s identity, branding and report-card defaults. Changes are saved to the same school profile used by EduTrack web.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : (
