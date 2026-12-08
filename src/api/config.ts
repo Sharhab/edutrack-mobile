@@ -4,4 +4,4 @@ const configuredApiUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
 // A local .env value can still override this for development or staging.
 export const API_BASE_URL = (
   configuredApiUrl?.trim() || "https://edutrack-dpui.onrender.com/api"
-).replace(/\\/+$/, "");
+).replace(/\/+$/, "");
