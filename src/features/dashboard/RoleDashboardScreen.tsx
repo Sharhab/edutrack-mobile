@@ -63,12 +63,12 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
     return [
       ["Students", displayValue(source.students) ?? "0"],
       ["Teachers", displayValue(source.teachers) ?? "0"],
+      ["Parents", displayValue(source.parents) ?? "0"],
       ["Classes", displayValue(source.classes) ?? "0"],
-      ["Attendance today", displayValue(source.attendance) ?? "0"],
-      ["Total revenue", money(source.revenue)],
-      ["Expected revenue", money(source.expected)],
-      ["Outstanding fees", money(source.outstanding)],
-      ["Invoices", displayValue(source.invoicesTotal) ?? "0"],
+      ["Subjects", displayValue(source.subjects) ?? "0"],
+      ["Attendance", displayValue(source.attendance) ?? "0"],
+      ["Revenue", money(source.revenue)],
+      ["Expected", money(source.expected)],
     ];
   }
   return Object.entries(source)
@@ -331,7 +331,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Text style={styles.periodLabel}>SESSION</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.periodChoices}>
             {sessions.map((session) => (
-              <Pressable key={session._id} disabled={periodsLoading} onPress={() => setSelectedSessionId(session._id)} style={[styles.periodChip, selectedSessionId === session._id && { backgroundColor: brandColor, borderColor: brandColor }]}>
+              <Pressable key={session._id} disabled={periodsLoading} onPress={() => { setSelectedTermId(""); setTerms([]); setSelectedSessionId(session._id); }} style={[styles.periodChip, selectedSessionId === session._id && { backgroundColor: brandColor, borderColor: brandColor }]}>
                 <Text style={[styles.periodChipText, selectedSessionId === session._id && styles.periodChipTextActive]}>{session.name}{session.isCurrent ? " · Current" : ""}</Text>
               </Pressable>
             ))}
