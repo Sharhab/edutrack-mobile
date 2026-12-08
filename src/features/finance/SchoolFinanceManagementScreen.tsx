@@ -410,7 +410,7 @@ export function SchoolFinanceManagementScreen() {
 
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Assign fee to an individual student</Text>
-            <Text style={styles.meta}>Choose a fee plan, load active students in its class, then assign the fee and generate the student's invoice.</Text>
+            <Text style={styles.meta}>Choose a fee plan, load active students in its class, then assign the fee and generate the student&apos;s invoice.</Text>
             <View style={styles.choices}>
               {plans.map((item) => (
                 <Pressable key={item._id} onPress={() => { setSelectedPlan(item._id); setAssignableStudents([]); setSelectedStudentId(""); }}>
