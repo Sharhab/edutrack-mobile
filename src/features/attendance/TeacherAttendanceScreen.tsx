@@ -26,6 +26,12 @@ type StudentItem = {
 };
 type AttendanceStatus = "present" | "absent" | "late";
 
+function isValidAttendanceDate(value: string) {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function getLocalDate() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -47,6 +53,7 @@ export function TeacherAttendanceScreen() {
   const [termId, setTermId] = useState("");
   const [attendanceDate, setAttendanceDate] = useState(getLocalDate());
   const [existingRecords, setExistingRecords] = useState(false);
+  const [attendanceLoaded, setAttendanceLoaded] = useState(false);
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [statuses, setStatuses] = useState<Record<string, AttendanceStatus>>({});
   const [loading, setLoading] = useState(true);
@@ -124,6 +131,7 @@ export function TeacherAttendanceScreen() {
   const loadStudents = useCallback(async (selectedClassId: string) => {
     if (!selectedClassId || !sessionId || !user?.id) return;
     setClassId(selectedClassId);
+    setAttendanceLoaded(false);
     setMessage("");
     setError("");
     try {
@@ -145,6 +153,7 @@ export function TeacherAttendanceScreen() {
       setStudents(roster);
       setStatuses(Object.fromEntries(roster.map((student) => [student._id, savedByStudent.get(student._id) ?? "present"])));
       setExistingRecords(saved.length > 0);
+      setAttendanceLoaded(true);
       await offlineRepository.putCache(partition, "teacher-class-students", selectedClassId, roster, 30 * 60 * 1000);
       setOffline(false);
     } catch (caught) {
@@ -155,12 +164,13 @@ export function TeacherAttendanceScreen() {
         setStudents(cached.value);
         setStatuses(Object.fromEntries(cached.value.map((student) => [student._id, "present"])));
         setExistingRecords(false);
+        setAttendanceLoaded(false);
         setOffline(true);
       } else {
         setError(caught instanceof Error ? caught.message : "Unable to load the assigned Form Master class roster.");
       }
     }
-  }, [sessionId, user?.id, partition]);
+  }, [sessionId, termId, attendanceDate, user?.id, partition]);
 
   const loadSyncItems = useCallback(async () => {
     if (!user?.id) return;
@@ -258,6 +268,14 @@ export function TeacherAttendanceScreen() {
   }, [user?.id, partition, loadSyncItems]);
 
   async function submitRegister() {
+    if (!isValidAttendanceDate(attendanceDate)) {
+      setError("Enter a valid attendance date in YYYY-MM-DD format.");
+      return;
+    }
+    if (!attendanceLoaded) {
+      setError("Reload attendance while online before submitting. Existing statuses have not been verified.");
+      return;
+    }
     if (!classId || !sessionId || !termId || !students.length) {
       setError("Select a class and academic period, then load its students.");
       return;
@@ -336,13 +354,14 @@ export function TeacherAttendanceScreen() {
       {!!message && <Text style={styles.success}>{message}</Text>}
 
       <Text style={styles.label}>Attendance date (YYYY-MM-DD)</Text>
-      <TextInput value={attendanceDate} onChangeText={setAttendanceDate} placeholder="YYYY-MM-DD" autoCapitalize="none" style={styles.dateInput} />
+      <TextInput value={attendanceDate} onChangeText={(value) => { setAttendanceDate(value); setAttendanceLoaded(false); }} placeholder="YYYY-MM-DD" autoCapitalize="none" style={styles.dateInput} />
+      {!!classId && <Pressable onPress={() => void loadStudents(classId)} style={styles.syncButton}><Text style={styles.syncText}>Reload register for selected date</Text></Pressable>}
       {!!classId && <Text style={styles.hint}>{existingRecords ? "Existing attendance records loaded for this date." : "No saved attendance records found for this date; all students start as present."}</Text>}
 
       <Text style={styles.label}>Academic session</Text>
       <View style={styles.choices}>
         {(context?.sessions ?? []).map((item) => (
-          <Pressable key={item._id} onPress={() => { setSessionId(item._id); setClassId(""); setStudents([]); }}>
+          <Pressable key={item._id} onPress={() => { setSessionId(item._id); setClassId(""); setStudents([]); setAttendanceLoaded(false); setExistingRecords(false); }}>
             <Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text>
           </Pressable>
         ))}
@@ -351,7 +370,7 @@ export function TeacherAttendanceScreen() {
       <Text style={styles.label}>Term</Text>
       <View style={styles.choices}>
         {(context?.terms ?? []).filter((item) => !item.sessionId || !sessionId || String(item.sessionId) === sessionId).map((item) => (
-          <Pressable key={item._id} onPress={() => { setTermId(item._id); setClassId(""); setStudents([]); }}>
+          <Pressable key={item._id} onPress={() => { setTermId(item._id); setClassId(""); setStudents([]); setAttendanceLoaded(false); setExistingRecords(false); }}>
             <Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text>
           </Pressable>
         ))}
@@ -386,7 +405,7 @@ export function TeacherAttendanceScreen() {
               </Pressable>
             );
           })}
-          <Pressable disabled={saving} onPress={() => void submitRegister()} style={[styles.submit, saving && styles.submitDisabled]}>
+          <Pressable disabled={saving || !attendanceLoaded} onPress={() => void submitRegister()} style={[styles.submit, (saving || !attendanceLoaded) && styles.submitDisabled]}>
             {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>{offline ? "Submit or save offline draft" : "Submit attendance"}</Text>}
           </Pressable>
           {offline && <Text style={styles.hint}>If the connection is unavailable, the register is kept in the secure local outbox and synchronized with an idempotency key when connectivity returns.</Text>}
