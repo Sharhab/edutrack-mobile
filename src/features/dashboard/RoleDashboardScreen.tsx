@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,11 +12,13 @@ import {
 } from "react-native";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
+import { apiRequest } from "@/api/client";
 import { fetchRoleDashboard, type DashboardPayload } from "@/services/dashboard";
 import { offlineRepository } from "@/database/offlineRepository";
 import type { UserRole } from "@/types/roles";
 
 type Props = { role: UserRole; title: string };
+type SchoolBranding = { schoolName?: string; logoUrl?: string; motto?: string; currentSession?: string; currentTerm?: string; themeColor?: string; brandColors?: { primary?: string; secondary?: string; accent?: string; background?: string; surface?: string; text?: string } };
 
 const roleDescriptions: Record<UserRole, string> = {
   school_admin: "Your school's operations, academics and finance at a glance.",
@@ -43,6 +46,20 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
   const source = data.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
     : data;
+  if (role === "school_admin") {
+    // Mirror the web school-admin dashboard's eight primary KPI cards.
+    const money = (value: unknown) => `₦${Number(value || 0).toLocaleString()}`;
+    return [
+      ["Students", displayValue(source.students) ?? "0"],
+      ["Teachers", displayValue(source.teachers) ?? "0"],
+      ["Classes", displayValue(source.classes) ?? "0"],
+      ["Attendance today", displayValue(source.attendance) ?? "0"],
+      ["Total revenue", money(source.revenue)],
+      ["Expected revenue", money(source.expected)],
+      ["Outstanding fees", money(source.outstanding)],
+      ["Invoices", displayValue(source.invoicesTotal) ?? "0"],
+    ];
+  }
   return Object.entries(source)
     .filter(([key]) => !key.toLowerCase().includes("alltime"))
     .map(([key, value]) => {
@@ -84,6 +101,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(isOfflineSession);
   const [error, setError] = useState("");
+  const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null);
 
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
@@ -96,6 +114,15 @@ export function RoleDashboardScreen({ role, title }: Props) {
       if (!token) throw new Error("Your session has ended. Please sign in again.");
       const result = await fetchRoleDashboard(role, token);
       setData(result);
+      if (role === "school_admin") {
+        try {
+          // Match the web TenantProvider: GET /settings/school-profile returns { profile }.
+          const response = await apiRequest<{ profile: SchoolBranding }>("/settings/school-profile", { token });
+          setSchoolBranding(response.profile || null);
+        } catch {
+          // Dashboard data should remain available if the optional branding request fails.
+        }
+      }
       setOffline(false);
       await offlineRepository.putCache(
         { accountId: user.id, schoolId: user.schoolId },
@@ -127,6 +154,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
 
   // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
   const stats = data && role !== "student" ? statsFrom(data, role) : [];
+  const isSchoolAdmin = role === "school_admin";
+  const brandColor = schoolBranding?.brandColors?.primary || schoolBranding?.themeColor || "#0B6E99";
   const items = data ? listFrom(data, role) : [];
   const profile = data && role === "student" ? data : null;
   const firstName = user?.firstName || "there";
@@ -148,7 +177,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Bulk import parents", href: "./bulk-parents" },
       { label: "Classes", href: "./classes" },
       { label: "Bulk import classes", href: "./bulk-classes" },
-      { label: "Form Master assignments", href: "./form-master" },
       { label: "Subjects", href: "./subjects" },
       { label: "Academic periods", href: "./academic-periods" },
       { label: "Trait assessment", href: "./traits" },
@@ -157,7 +185,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Trait assessments", href: "./trait-assessments" },
       { label: "Form Master portal", href: "./form-master" },
       { label: "AI lesson notes", href: "./lesson-notes" },
-      { label: "Form Master assignments", href: "./form-master-assignments" },
       { label: "Grading scale", href: "./grading-scale" },
       { label: "School profile & branding", href: "./settings" },
       { label: "Announcements", href: "./announcements" },
@@ -201,22 +228,37 @@ export function RoleDashboardScreen({ role, title }: Props) {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
     >
-      <View style={styles.topBar}>
-        <View>
-          <Text style={styles.brand}>EduTrack</Text>
-          <Text style={styles.eyebrow}>{humanize(role)}</Text>
+      <View style={[styles.topBar, isSchoolAdmin && styles.schoolAdminTopBar]}>
+        <View style={styles.identity}>
+          {schoolBranding?.logoUrl ? (
+            <Image source={{ uri: schoolBranding.logoUrl }} style={styles.schoolLogo} resizeMode="contain" />
+          ) : (
+            <View style={[styles.logoFallback, { backgroundColor: `${brandColor}18` }]}><Text style={[styles.logoFallbackText, { color: brandColor }]}>{(schoolBranding?.schoolName || "S").slice(0, 1).toUpperCase()}</Text></View>
+          )}
+          <View style={styles.identityText}>
+            <Text numberOfLines={2} style={styles.schoolName}>{schoolBranding?.schoolName || "School workspace"}</Text>
+            <Text style={styles.eyebrow}>{humanize(role)}</Text>
+            {!!(isSchoolAdmin && (schoolBranding?.currentSession || schoolBranding?.currentTerm)) && (
+              <Text numberOfLines={1} style={styles.periodText}>{[schoolBranding?.currentSession, schoolBranding?.currentTerm].filter(Boolean).join(" · ")}</Text>
+            )}
+          </View>
         </View>
-        <View style={styles.topActions}>
-          <Pressable onPress={() => router.push("./notifications" as never)} style={styles.notificationButton}>
-            <Text style={styles.notificationText}>Alerts</Text>
-          </Pressable>
-          <Pressable onPress={() => router.push("/account-security" as never)} style={styles.notificationButton}>
-            <Text style={styles.notificationText}>Security</Text>
-          </Pressable>
-          <Pressable onPress={() => void signOut()} style={styles.signOut}>
-            <Text style={styles.signOutText}>Sign out</Text>
-          </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable onPress={() => router.push("./notifications" as never)} style={styles.headerIconButton} accessibilityLabel="Alerts"><Text style={styles.headerIconText}>♢</Text></Pressable>
+          <Pressable onPress={() => router.push("/account-security" as never)} style={styles.headerIconButton} accessibilityLabel="Security"><Text style={styles.headerIconText}>⌑</Text></Pressable>
+          <Pressable onPress={() => void signOut()} style={styles.headerSignOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
+      </View>
+      <View style={styles.actionBar}>
+        <Pressable onPress={() => router.push("./notifications" as never)} style={styles.actionButton}>
+          <Text style={styles.actionText}>Alerts</Text>
+        </Pressable>
+        <Pressable onPress={() => router.push("/account-security" as never)} style={styles.actionButton}>
+          <Text style={styles.actionText}>Security</Text>
+        </Pressable>
+        <Pressable onPress={() => void signOut()} style={styles.signOut}>
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
       </View>
 
       <View style={styles.hero}>
@@ -227,19 +269,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
         )}
       </View>
-
-      {shortcuts.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick access</Text>
-          <View style={styles.shortcuts}>
-            {shortcuts.map((item) => (
-              <Pressable key={item.label} onPress={() => router.push(item.href as never)} style={styles.shortcut}>
-                <Text style={styles.shortcutText}>{item.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      )}
 
       {loading && !data ? (
         <View style={styles.loading}><ActivityIndicator size="large" color="#0B6E99" /><Text style={styles.muted}>Loading your workspace…</Text></View>
@@ -260,6 +289,19 @@ export function RoleDashboardScreen({ role, title }: Props) {
                     <Text style={styles.statValue}>{value}</Text>
                     <Text style={styles.statLabel}>{label}</Text>
                   </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {shortcuts.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Quick access</Text>
+              <View style={styles.shortcuts}>
+                {shortcuts.map((item) => (
+                  <Pressable key={`${item.href}-${item.label}`} onPress={() => router.push(item.href as never)} style={styles.shortcut}>
+                    <Text style={styles.shortcutText}>{item.label}</Text>
+                  </Pressable>
                 ))}
               </View>
             </View>
@@ -319,16 +361,27 @@ function ProfileRow({ label, value }: { label: string; value: unknown }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
-  content: { padding: 20, paddingTop: 54, paddingBottom: 40 },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  brand: { color: "#0B6E99", fontSize: 18, fontWeight: "900", letterSpacing: 0.5 },
+  content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 40 },
+  topBar: { flexDirection: "row", alignItems: "center", minHeight: 68, gap: 10 },
+  schoolAdminTopBar: { paddingHorizontal: 2, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#E1EAF1", marginBottom: 8 },
+  identity: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0, gap: 11 },
+  schoolLogo: { width: 58, height: 58, borderRadius: 15, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0" },
+  logoFallback: { width: 58, height: 58, borderRadius: 15, backgroundColor: "#DCEFF7", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#D6E7F0" },
+  logoFallbackText: { color: "#0B6E99", fontSize: 22, fontWeight: "900" },
+  identityText: { flex: 1, minWidth: 0 },
+  schoolName: { color: "#102A43", fontSize: 16, fontWeight: "900", letterSpacing: -0.2, lineHeight: 20 },
+  periodText: { color: "#64748B", fontSize: 10, fontWeight: "600", marginTop: 3 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  headerIconButton: { width: 34, height: 34, borderRadius: 11, backgroundColor: "#EAF3F8", alignItems: "center", justifyContent: "center" },
+  headerIconText: { color: "#0B6E99", fontSize: 19, fontWeight: "800" },
+  headerSignOut: { backgroundColor: "#F0F5F8", paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10 },
   eyebrow: { color: "#64748B", fontSize: 11, fontWeight: "700", marginTop: 3, textTransform: "uppercase" },
-  topActions: { flexDirection: "row", alignItems: "center", gap: 6 },
-  notificationButton: { backgroundColor: "#DCEFF7", paddingHorizontal: 9, paddingVertical: 8, borderRadius: 9 },
-  notificationText: { color: "#075985", fontSize: 10, fontWeight: "800" },
+  actionBar: { display: "none", flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, marginTop: 10, marginBottom: 4 },
+  actionButton: { backgroundColor: "#E5F2F8", paddingHorizontal: 13, paddingVertical: 9, borderRadius: 10 },
+  actionText: { color: "#075985", fontSize: 12, fontWeight: "800" },
   signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   signOutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
-  hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 22 },
+  hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 17 },
   greeting: { color: "#CBEAF6", fontSize: 13, fontWeight: "700" },
   title: { color: "#FFFFFF", fontSize: 25, fontWeight: "900", marginTop: 7 },
   description: { color: "#E0F2F8", fontSize: 13, lineHeight: 20, marginTop: 8 },
@@ -336,11 +389,11 @@ const styles = StyleSheet.create({
   offlineText: { color: "#8A4B08", fontSize: 11, fontWeight: "800" },
   section: { marginTop: 25 },
   sectionTitle: { color: "#142B3A", fontSize: 17, fontWeight: "900", marginBottom: 12 },
-  shortcuts: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
-  shortcut: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 11, paddingHorizontal: 14, paddingVertical: 12 },
-  shortcutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
+  shortcuts: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 10 },
+  shortcut: { width: "48%", minHeight: 62, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE6EE", borderRadius: 15, paddingHorizontal: 14, paddingVertical: 12, justifyContent: "center", shadowColor: "#183B56", shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  shortcutText: { color: "#075985", fontSize: 12, lineHeight: 17, fontWeight: "800" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  statCard: { width: "48%", flexGrow: 1, minHeight: 92, backgroundColor: "#FFFFFF", borderRadius: 15, padding: 15, borderWidth: 1, borderColor: "#E2EAF0" },
+  statCard: { width: "48%", flexGrow: 1, minHeight: 106, backgroundColor: "#FFFFFF", borderRadius: 17, padding: 16, borderWidth: 1, borderColor: "#E2EAF0", shadowColor: "#183B56", shadowOpacity: 0.04, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   statValue: { color: "#0B6E99", fontSize: 23, fontWeight: "900" },
   statLabel: { color: "#64748B", fontSize: 12, fontWeight: "700", marginTop: 6 },
   panel: { backgroundColor: "#FFFFFF", borderRadius: 15, borderWidth: 1, borderColor: "#E2EAF0", paddingHorizontal: 15 },
