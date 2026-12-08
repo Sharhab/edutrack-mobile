@@ -125,7 +125,9 @@ export function RoleDashboardScreen({ role, title }: Props) {
     async function loadSessions() {
       setPeriodsLoading(true);
       try {
-        const result = await apiRequest<unknown>("/sessions");
+        const token = await sessionStorage.getToken();
+        if (!token) throw new Error("Your session has ended. Please sign in again.");
+        const result = await apiRequest<unknown>("/sessions", { token });
         const list = responseList<AcademicSession>(result);
         if (cancelled) return;
         setSessions(list);
@@ -149,7 +151,12 @@ export function RoleDashboardScreen({ role, title }: Props) {
       setTerms([]);
       setSelectedTermId("");
       try {
-        const result = await apiRequest<unknown>(`/terms?sessionId=${encodeURIComponent(selectedSessionId)}`);
+        const token = await sessionStorage.getToken();
+        if (!token) throw new Error("Your session has ended. Please sign in again.");
+        const result = await apiRequest<unknown>(
+          `/terms?sessionId=${encodeURIComponent(selectedSessionId)}`,
+          { token },
+        );
         const list = responseList<AcademicTerm>(result);
         if (cancelled) return;
         setTerms(list);
@@ -219,8 +226,20 @@ export function RoleDashboardScreen({ role, title }: Props) {
   }, [role, user?.id, user?.schoolId, selectedSessionId, selectedTermId]);
 
   useEffect(() => {
-    if (role !== "school_admin" || (selectedSessionId && selectedTermId)) void load();
-  }, [load, role, selectedSessionId, selectedTermId]);
+    if (role !== "school_admin") {
+      void load();
+      return;
+    }
+
+    if (selectedSessionId && selectedTermId) {
+      void load();
+      return;
+    }
+
+    // Do not leave the dashboard spinner running when a school has no
+    // academic session/term yet (or when the period request fails).
+    if (!periodsLoading) setLoading(false);
+  }, [load, role, selectedSessionId, selectedTermId, periodsLoading]);
 
   // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
   const stats = data && role !== "student" ? statsFrom(data, role) : [];
