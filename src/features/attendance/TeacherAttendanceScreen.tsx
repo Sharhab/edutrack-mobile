@@ -16,6 +16,7 @@ import { offlineRepository, type OutboxItem } from "@/database/offlineRepository
 import { syncPendingAttendanceOperations } from "@/services/offlineSync";
 
 type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type OptionItem = { value: string; label: string; isCurrent?: boolean; sessionId?: string };
 type ClassItem = { _id: string; name: string };
 type StudentItem = {
   _id: string;
@@ -60,14 +61,33 @@ export function TeacherAttendanceScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<TeacherContext>("/results/teacher/results/context", { token });
+      const sessionOptions = await apiRequest<OptionItem[]>("/options/sessions", { token });
+      const activeSession = sessionOptions.find((item) => item.isCurrent) ?? sessionOptions[0];
+      const selectedSessionId = activeSession?.value ?? "";
+      const [overview, termOptions] = await Promise.all([
+        apiRequest<{ classes: Array<{ classId: string; name: string }> }>(
+          `/form-master-portal/overview${selectedSessionId ? `?sessionId=${encodeURIComponent(selectedSessionId)}` : ""}`,
+          { token },
+        ),
+        selectedSessionId
+          ? apiRequest<OptionItem[]>(`/terms?sessionId=${encodeURIComponent(selectedSessionId)}`, { token })
+          : Promise.resolve([] as OptionItem[]),
+      ]);
+      const sessions: AcademicItem[] = sessionOptions.map((item) => ({
+        _id: item.value, name: item.label, isCurrent: item.isCurrent,
+      }));
+      const terms: AcademicItem[] = termOptions.map((item) => ({
+        _id: item.value, name: item.label, isCurrent: item.isCurrent, sessionId: item.sessionId,
+      }));
+      const result: TeacherContext = {
+        classes: (overview.classes ?? []).map((item) => ({ _id: item.classId, name: item.name })),
+        sessions, terms,
+        session: sessions.find((item) => item._id === selectedSessionId) ?? null,
+        term: terms.find((item) => item.isCurrent) ?? terms[0] ?? null,
+      };
       setContext(result);
-      const activeSession = result.session ?? result.sessions?.find((item) => item.isCurrent) ?? result.sessions?.[0];
-      const activeTerm = result.term ?? result.terms?.find((item) =>
-        !activeSession || String(item.sessionId) === String(activeSession._id)
-      ) ?? result.terms?.find((item) => item.isCurrent) ?? result.terms?.[0];
-      setSessionId(activeSession?._id ?? "");
-      setTermId(activeTerm?._id ?? "");
+      setSessionId(selectedSessionId);
+      setTermId(result.term?._id ?? "");
       await offlineRepository.putCache(partition, "teacher-attendance", "context", result, 30 * 60 * 1000);
       setOffline(false);
     } catch (caught) {
@@ -84,7 +104,7 @@ export function TeacherAttendanceScreen() {
         setTermId(activeTerm?._id ?? "");
         setOffline(true);
       } else {
-        setError(caught instanceof Error ? caught.message : "Unable to load classes and academic periods.");
+        setError(caught instanceof Error ? caught.message : "Unable to load your Form Master assignments.");
       }
     } finally {
       setLoading(false);
@@ -102,7 +122,7 @@ export function TeacherAttendanceScreen() {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       const result = await apiRequest<{ students: StudentItem[] }>(
-        `/teacher/classes/${encodeURIComponent(selectedClassId)}/students?sessionId=${encodeURIComponent(sessionId)}`,
+        `/form-master-portal/classes/${encodeURIComponent(selectedClassId)}/students?sessionId=${encodeURIComponent(sessionId)}`,
         { token },
       );
       setStudents(result.students ?? []);
@@ -118,7 +138,7 @@ export function TeacherAttendanceScreen() {
         setStatuses(Object.fromEntries(cached.value.map((student) => [student._id, "present"])));
         setOffline(true);
       } else {
-        setError(caught instanceof Error ? caught.message : "Unable to load students.");
+        setError(caught instanceof Error ? caught.message : "Unable to load the assigned Form Master class roster.");
       }
     }
   }, [sessionId, user?.id, partition]);
@@ -279,7 +299,7 @@ export function TeacherAttendanceScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Class attendance</Text>
-      <Text style={styles.subtitle}>Select your class and mark each learner present, absent or late.</Text>
+      <Text style={styles.subtitle}>Only classes assigned to you as Form Master appear here. Mark each learner present, absent or late.</Text>
       {offline && <Text style={styles.offline}>Offline · saved data may be out of date</Text>}
       <Pressable disabled={syncing} onPress={() => void syncDrafts()} style={[styles.syncButton, syncing && styles.submitDisabled]}>
         <Text style={styles.syncText}>{syncing ? "Synchronizing…" : `Sync saved attendance drafts (${syncItems.length})`}</Text>
@@ -313,7 +333,7 @@ export function TeacherAttendanceScreen() {
         ))}
       </View>
 
-      <Text style={styles.label}>Your assigned classes</Text>
+      <Text style={styles.label}>Your Form Master classes</Text>
       <View style={styles.choices}>
         {(context?.classes ?? []).map((item) => (
           <Pressable key={item._id} onPress={() => void loadStudents(item._id)}>
@@ -345,7 +365,7 @@ export function TeacherAttendanceScreen() {
           <Pressable disabled={saving} onPress={() => void submitRegister()} style={[styles.submit, saving && styles.submitDisabled]}>
             {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>{offline ? "Submit or save offline draft" : "Submit attendance"}</Text>}
           </Pressable>
-          {offline && <Text style={styles.hint}>If the connection is unavailable, the register will be saved as a local draft. It will need synchronization after the API supports safe idempotent sync.</Text>}
+          {offline && <Text style={styles.hint}>If the connection is unavailable, the register is kept in the secure local outbox and synchronized with an idempotency key when connectivity returns.</Text>}
         </>
       )}
     </ScrollView>
