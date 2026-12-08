@@ -101,8 +101,12 @@ export function RoleDashboardScreen({ role, title }: Props) {
       const result = await fetchRoleDashboard(role, token);
       setData(result);
       if (role === "school_admin") {
-        const branding = await apiRequest<{ profile?: SchoolBranding }>("/school-profile", { token });
-        setSchoolBranding(branding.profile || null);
+        try {
+          const branding = await apiRequest<{ profile?: SchoolBranding }>("/school-profile", { token });
+          setSchoolBranding(branding.profile || null);
+        } catch {
+          // Dashboard data should remain available if the optional branding request fails.
+        }
       }
       setOffline(false);
       await offlineRepository.putCache(
@@ -246,7 +250,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Text style={styles.sectionTitle}>Quick access</Text>
           <View style={styles.shortcuts}>
             {shortcuts.map((item) => (
-              <Pressable key={item.label} onPress={() => router.push(item.href as never)} style={styles.shortcut}>
+              <Pressable key={`${item.href}-${item.label}`} onPress={() => router.push(item.href as never)} style={styles.shortcut}>
                 <Text style={styles.shortcutText}>{item.label}</Text>
               </Pressable>
             ))}
@@ -332,7 +336,7 @@ function ProfileRow({ label, value }: { label: string; value: unknown }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
-  content: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 40 },
+  content: { paddingHorizontal: 18, paddingTop: 38, paddingBottom: 40 },
   topBar: { flexDirection: "row", alignItems: "center", minHeight: 58 },
   identity: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0, gap: 11 },
   schoolLogo: { width: 48, height: 48, borderRadius: 12, backgroundColor: "#FFFFFF" },
