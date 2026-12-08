@@ -60,6 +60,6 @@ const styles=StyleSheet.create({
  section:{color:"#142B3A",fontSize:16,fontWeight:"900",marginTop:24,marginBottom:10},metrics:{flexDirection:"row",flexWrap:"wrap",gap:8},
  metric:{flexGrow:1,minWidth:"46%",backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E2EAF0",borderRadius:12,padding:12},
  metricLabel:{color:"#64748B",fontSize:10,fontWeight:"700"},metricValue:{color:"#0B6E99",fontSize:19,fontWeight:"900",marginTop:7},
- detail:{color:"#94A3B8",fontSize:9,marginTop:5},link:{backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E2EAF0",borderRadius:11,padding:14,marginBottom:8},
+ detail:{color:"#94A3B8",fontSize:9,marginTop:5},link:{backgroundColor:"#FFFFFF",borderWidth:1,borderColor:"#E2EAF0",borderRadius:11,padding:14,marginBottom:8},linkText:{color:"#0B6E99",fontSize:13,fontWeight:"900"},
  error:{color:"#B91C1C",backgroundColor:"#FEE2E2",borderRadius:9,padding:10,marginBottom:12,fontSize:12}
 });
