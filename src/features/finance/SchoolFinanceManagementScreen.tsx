@@ -18,7 +18,9 @@ type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string
 type FeePlan = {
   _id: string;
   title: string;
-  amount: number;
+  amount?: number;
+  totalAmount?: number;
+  classId?: string | { _id: string; name?: string };
   description?: string;
   paymentPolicy?: { mode?: string; minimumPaymentAmount?: number; installmentAmount?: number };
 };
@@ -196,12 +198,26 @@ export function SchoolFinanceManagementScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      await apiRequest("/finance/fees/assign-class", {
+      const plan = plans.find((item) => item._id === selectedPlan);
+      const planClassId = typeof plan?.classId === "string" ? plan.classId : plan?.classId?._id;
+      if (!planClassId) throw new Error("This fee plan has no linked class. Refresh fee plans and try again.");
+      const result = await apiRequest<{
+        success: boolean;
+        message?: string;
+        summary?: { totalStudents: number; assigned: number; alreadyAssigned: number; failed: number };
+      }>("/finance/fees/assign-class", {
         method: "POST",
         token,
-        body: { feePlanId: selectedPlan, classId },
+        body: { feePlanId: selectedPlan, classId: planClassId },
       });
-      setMessage("Fee plan assigned to the selected class. Student fee records and invoices have been updated.");
+      const summary = result.summary;
+      if (summary) {
+        const summaryText = `Students: ${summary.totalStudents} · assigned: ${summary.assigned} · already assigned: ${summary.alreadyAssigned} · failed: ${summary.failed}`;
+        if (!result.success || summary.failed > 0) setError(`Fee assignment completed with some failures. ${summaryText}`);
+        else setMessage(`Fee plan assigned successfully. ${summaryText}`);
+      } else {
+        setMessage(result.message || "Fee plan assignment completed.");
+      }
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to assign fee plan.");
@@ -253,7 +269,7 @@ export function SchoolFinanceManagementScreen() {
       const detail = await apiRequest<Record<string, unknown>>(`/receipts/payment/${encodeURIComponent(paymentId)}`, { token });
       const student = detail.student && typeof detail.student === "object" ? detail.student as Record<string, unknown> : receipt.studentId;
       const school = detail.school && typeof detail.school === "object" ? detail.school as Record<string, unknown> : {};
-      const amount = Number(detail.amountPaid ?? detail.amount ?? receipt.amountPaid ?? receipt.amount ?? 0);
+      const amount = Number(detail.amount ?? receipt.amount ?? detail.amountPaid ?? receipt.amountPaid ?? 0);
       const safe = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
       const html = `<!doctype html><html><head><meta charset="utf-8"><style>
         body{font-family:Arial,sans-serif;padding:28px;color:#172b3a}.receipt{border:2px solid #0b6e99;border-radius:10px;padding:25px;max-width:700px;margin:auto}
@@ -326,7 +342,7 @@ export function SchoolFinanceManagementScreen() {
 
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Assign a fee plan to class</Text>
-            <View style={styles.choices}>{plans.map((item) => <Pressable key={item._id} onPress={() => setSelectedPlan(item._id)}><Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.amount)}</Text></Pressable>)}</View>
+            <View style={styles.choices}>{plans.map((item) => <Pressable key={item._id} onPress={() => setSelectedPlan(item._id)}><Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.totalAmount ?? item.amount)}</Text></Pressable>)}</View>
             <Pressable disabled={saving || !plans.length} onPress={() => void assignPlan()} style={[styles.primaryButton, (saving || !plans.length) && styles.disabled]}><Text style={styles.primaryText}>Assign to selected class</Text></Pressable>
           </View>
         </>
@@ -395,7 +411,7 @@ export function SchoolFinanceManagementScreen() {
             <View key={receipt._id} style={styles.card}>
               <Text style={styles.cardTitle}>{receipt.receiptNumber || "Payment receipt"}</Text>
               <Text style={styles.meta}>{[receipt.studentId?.firstName, receipt.studentId?.middleName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
-              <View style={styles.row}><Text style={styles.meta}>Amount received</Text><Text style={styles.amount}>{money(receipt.amountPaid ?? receipt.amount)}</Text></View>
+              <View style={styles.row}><Text style={styles.meta}>Amount received</Text><Text style={styles.amount}>{money(receipt.amount ?? receipt.amountPaid)}</Text></View>
               <Text style={styles.meta}>{receipt.title || "School fees"} · {receipt.method || "Payment"} · {receipt.createdAt ? new Date(receipt.createdAt).toLocaleDateString() : ""}</Text>
               <Pressable disabled={Boolean(sharingReceipt)} onPress={() => void shareReceipt(receipt)} style={styles.secondaryButton}>
                 <Text style={styles.secondaryText}>{sharingReceipt === receipt._id ? "Preparing PDF…" : "Print / share receipt"}</Text>
