@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
@@ -106,6 +107,7 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
 
 export function RoleDashboardScreen({ role, title }: Props) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user, signOut, isOfflineSession } = useAuth();
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -315,7 +317,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
     >
       <View style={[styles.topBar, isSchoolAdmin && styles.schoolAdminTopBar]}>
@@ -339,6 +341,27 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Pressable onPress={() => void signOut()} style={styles.headerSignOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
       </View>
+      <View style={styles.actionBar}>
+        <Pressable onPress={() => router.push("./notifications" as never)} style={styles.actionButton}>
+          <Text style={styles.actionText}>Alerts</Text>
+        </Pressable>
+        <Pressable onPress={() => router.push("/account-security" as never)} style={styles.actionButton}>
+          <Text style={styles.actionText}>Security</Text>
+        </Pressable>
+        <Pressable onPress={() => void signOut()} style={styles.signOut}>
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.hero}>
+        <Text style={styles.greeting}>Hello, {firstName}</Text>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.description}>{roleDescriptions[role]}</Text>
+        {(offline || isOfflineSession) && (
+          <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
+        )}
+      </View>
+
       {isSchoolAdmin && (
         <View style={styles.periodPanel}>
           <View style={styles.periodHeading}>
@@ -368,27 +391,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
           </ScrollView>
         </View>
       )}
-      <View style={styles.actionBar}>
-        <Pressable onPress={() => router.push("./notifications" as never)} style={styles.actionButton}>
-          <Text style={styles.actionText}>Alerts</Text>
-        </Pressable>
-        <Pressable onPress={() => router.push("/account-security" as never)} style={styles.actionButton}>
-          <Text style={styles.actionText}>Security</Text>
-        </Pressable>
-        <Pressable onPress={() => void signOut()} style={styles.signOut}>
-          <Text style={styles.signOutText}>Sign out</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.hero}>
-        <Text style={styles.greeting}>Hello, {firstName}</Text>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.description}>{roleDescriptions[role]}</Text>
-        {(offline || isOfflineSession) && (
-          <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
-        )}
-      </View>
-
       {loading && !data ? (
         <View style={styles.loading}><ActivityIndicator size="large" color="#0B6E99" /><Text style={styles.muted}>Loading your workspace…</Text></View>
       ) : error && !data ? (
