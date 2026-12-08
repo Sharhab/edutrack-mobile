@@ -5,6 +5,7 @@ import { sessionStorage } from "@/services/session";
 import { useAuth } from "@/contexts/AuthContext";
 
 type Option = { value: string; label: string; name?: string; isCurrent?: boolean; sessionId?: string };
+type AssignedSubject = Option & { classIds?: Array<string | { _id?: string }> };
 type LessonContent = {
   previousKnowledge: string;
   learningObjectives: string[];
@@ -47,7 +48,8 @@ const fromLines = (value: string) => value.split("\n").map((item) => item.trim()
 export function LessonNotesScreen() {
   const { user } = useAuth();
   const [classes, setClasses] = useState<Option[]>([]);
-  const [subjects, setSubjects] = useState<Option[]>([]);
+  const [subjects, setSubjects] = useState<AssignedSubject[]>([]);
+  const [teacherSubjects, setTeacherSubjects] = useState<AssignedSubject[]>([]);
   const [sessions, setSessions] = useState<Option[]>([]);
   const [terms, setTerms] = useState<Option[]>([]);
   const [classId, setClassId] = useState("");
@@ -78,22 +80,26 @@ export function LessonNotesScreen() {
     setLoading(true); setError("");
     try {
       const token = await getToken();
-      const [classRows, sessionRows] = await Promise.all([
-        apiRequest<Option[]>("/options/classes", { token }),
-        apiRequest<Option[]>("/options/sessions", { token }),
-      ]);
+      const context = await apiRequest<{
+        classes: Array<{ _id: string; name: string }>;
+        subjects: Array<{ _id: string; name: string; code?: string; classIds?: Array<string | { _id?: string }> }>;
+        sessions: Array<{ _id: string; name: string; isCurrent?: boolean }>;
+        session?: { _id: string; name: string } | null;
+      }>("/results/teacher/results/context", { token });
+      const classRows = (context.classes ?? []).map((item) => ({ value: item._id, label: item.name }));
+      const sessionRows = (context.sessions ?? []).map((item) => ({ value: item._id, label: item.name, isCurrent: item.isCurrent }));
+      const subjectRows: AssignedSubject[] = (context.subjects ?? []).map((item) => ({
+        value: item._id, label: item.name, name: item.name, classIds: item.classIds ?? [],
+      }));
       setClasses(classRows);
       setSessions(sessionRows);
-      const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
-      const termRowsRaw = currentSession?.value
-        ? await apiRequest<Array<{ _id: string; name: string; isCurrent?: boolean }>>(`/terms?sessionId=${encodeURIComponent(currentSession.value)}`, { token })
-        : [];
-      const termRows = termRowsRaw.map((item) => ({ value: item._id, label: item.name, name: item.name, isCurrent: item.isCurrent, sessionId: currentSession?.value }));
-      setTerms(termRows);
-      const currentTerm = termRows.find((item) => item.isCurrent) ?? termRows[0];
-      setClassId((value) => value || classRows[0]?.value || "");
+      setTeacherSubjects(subjectRows);
+      const currentSession = context.session
+        ? sessionRows.find((item) => item.value === context.session?._id)
+        : sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
+      setClassId((value) => classRows.some((item) => item.value === value) ? value : classRows[0]?.value ?? "");
       setSessionId((value) => value || currentSession?.value || "");
-      setTermId((value) => value || currentTerm?.value || "");
+      setTermId("");
       const list = await apiRequest<{ lessonNotes: SavedNote[] }>("/lesson-notes", { token });
       setSavedNotes(list.lessonNotes ?? []);
     } catch (cause) {
@@ -133,20 +139,19 @@ export function LessonNotesScreen() {
     let active = true;
     async function loadSubjects() {
       if (!classId) { setSubjects([]); setSubjectId(""); return; }
-      try {
-        const token = await getToken();
-        const rows = await apiRequest<Option[]>(`/options/subjects?classId=${encodeURIComponent(classId)}`, { token });
-        if (active) {
-          setSubjects(rows);
-          setSubjectId((current) => rows.some((item) => item.value === current) ? current : rows[0]?.value ?? "");
-        }
-      } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "Unable to load assigned subjects.");
+      const rows = teacherSubjects.filter((item) =>
+        (item.classIds ?? []).some((id) =>
+          String(typeof id === "string" ? id : id?._id ?? "") === classId
+        )
+      );
+      if (active) {
+        setSubjects(rows);
+        setSubjectId((current) => rows.some((item) => item.value === current) ? current : rows[0]?.value ?? "");
       }
     }
     void loadSubjects();
     return () => { active = false; };
-  }, [classId, getToken]);
+  }, [classId, teacherSubjects]);
 
   function updateContent<K extends keyof LessonContent>(key: K, value: LessonContent[K]) {
     setDraft((current) => current ? { ...current, content: { ...current.content, [key]: value } } : current);
