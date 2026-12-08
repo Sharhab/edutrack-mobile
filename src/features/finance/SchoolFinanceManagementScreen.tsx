@@ -24,6 +24,7 @@ type FeePlan = {
   description?: string;
   paymentPolicy?: { mode?: string; minimumPaymentAmount?: number; installmentAmount?: number };
 };
+type AssignableStudent = { _id: string; firstName: string; middleName?: string; lastName: string; admissionNumber?: string; classId?: string | { _id: string; name?: string } };
 type StudentFee = {
   _id: string;
   studentId: { _id: string; firstName: string; middleName?: string; lastName: string; admissionNumber?: string } | string;
@@ -85,6 +86,10 @@ export function SchoolFinanceManagementScreen() {
   const [minimumPayment, setMinimumPayment] = useState("");
   const [installmentAmount, setInstallmentAmount] = useState("");
   const [selectedPlan, setSelectedPlan] = useState("");
+  const [assignableStudents, setAssignableStudents] = useState<AssignableStudent[]>([]);
+  const [selectedStudentId, setSelectedStudentId] = useState("");
+  const [studentSearch, setStudentSearch] = useState("");
+  const [loadingStudents, setLoadingStudents] = useState(false);
   const [selectedFee, setSelectedFee] = useState<StudentFee | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank_transfer" | "pos">("cash");
@@ -227,6 +232,63 @@ export function SchoolFinanceManagementScreen() {
   }
 
 
+  async function loadAssignableStudents() {
+    const plan = plans.find((item) => item._id === selectedPlan);
+    const planClassId = typeof plan?.classId === "string" ? plan.classId : plan?.classId?._id;
+    if (!plan || !planClassId) {
+      setError("Select a valid fee plan first.");
+      return;
+    }
+    setLoadingStudents(true);
+    setError("");
+    setMessage("");
+    setSelectedStudentId("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const rows = await apiRequest<AssignableStudent[]>(
+        `/students?classId=${encodeURIComponent(planClassId)}&status=active`,
+        { token },
+      );
+      setAssignableStudents(rows);
+      if (!rows.length) setMessage("No active students are currently enrolled in this fee plan's class.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load students for this fee plan.");
+    } finally {
+      setLoadingStudents(false);
+    }
+  }
+
+  async function assignPlanToStudent() {
+    if (!selectedPlan || !selectedStudentId) {
+      setError("Select a fee plan and a student.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const result = await apiRequest<{ message?: string }>(
+        "/finance/fees/assign-student",
+        {
+          method: "POST",
+          token,
+          body: { feePlanId: selectedPlan, studentId: selectedStudentId },
+        },
+      );
+      setMessage(result.message || "Fee assigned to student and invoice created.");
+      setSelectedStudentId("");
+      await load();
+      await loadAssignableStudents();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to assign fee to student.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function recordPayment() {
     if (!selectedFee) return;
     const numericAmount = Number(paymentAmount);
@@ -344,6 +406,42 @@ export function SchoolFinanceManagementScreen() {
             <Text style={styles.sectionTitle}>Assign a fee plan to class</Text>
             <View style={styles.choices}>{plans.map((item) => <Pressable key={item._id} onPress={() => setSelectedPlan(item._id)}><Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.totalAmount ?? item.amount)}</Text></Pressable>)}</View>
             <Pressable disabled={saving || !plans.length} onPress={() => void assignPlan()} style={[styles.primaryButton, (saving || !plans.length) && styles.disabled]}><Text style={styles.primaryText}>Assign to selected class</Text></Pressable>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Assign fee to an individual student</Text>
+            <Text style={styles.meta}>Choose a fee plan, load active students in its class, then assign the fee and generate the student's invoice.</Text>
+            <View style={styles.choices}>
+              {plans.map((item) => (
+                <Pressable key={item._id} onPress={() => { setSelectedPlan(item._id); setAssignableStudents([]); setSelectedStudentId(""); }}>
+                  <Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.totalAmount ?? item.amount)}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable disabled={loadingStudents || !selectedPlan} onPress={() => void loadAssignableStudents()} style={[styles.secondaryButton, { marginTop: 12, alignSelf: "flex-start" }, (loadingStudents || !selectedPlan) && styles.disabled]}>
+              <Text style={styles.secondaryText}>{loadingStudents ? "Loading students…" : "Load students in this class"}</Text>
+            </Pressable>
+            {assignableStudents.length > 0 && (
+              <>
+                <Text style={styles.label}>Find student</Text>
+                <TextInput value={studentSearch} onChangeText={setStudentSearch} style={styles.input} placeholder="Search name or admission number" />
+                <View style={styles.choices}>
+                  {assignableStudents
+                    .filter((student) => [student.firstName, student.middleName, student.lastName, student.admissionNumber].filter(Boolean).join(" ").toLowerCase().includes(studentSearch.trim().toLowerCase()))
+                    .map((student) => (
+                      <Pressable key={student._id} onPress={() => setSelectedStudentId(student._id)}>
+                        <Text style={[styles.choice, selectedStudentId === student._id && styles.choiceActive]}>
+                          {[student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ")} · {student.admissionNumber || "No admission number"}
+                        </Text>
+                      </Pressable>
+                    ))}
+                </View>
+                {!!selectedStudentId && <Text style={styles.meta}>Selected: {(() => { const student = assignableStudents.find((item) => item._id === selectedStudentId); return student ? [student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ") : ""; })()}</Text>}
+                <Pressable disabled={saving || !selectedStudentId} onPress={() => void assignPlanToStudent()} style={[styles.primaryButton, (saving || !selectedStudentId) && styles.disabled]}>
+                  <Text style={styles.primaryText}>{saving ? "Assigning…" : "Assign fee to selected student"}</Text>
+                </Pressable>
+              </>
+            )}
           </View>
         </>
       )}
