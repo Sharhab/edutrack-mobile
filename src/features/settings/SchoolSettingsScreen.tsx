@@ -18,7 +18,8 @@ const brandPresets: { name: string; colors: Record<ColorKey, string> }[] = [
 ];
 type PositionDisplay = "all" | "top5" | "top10" | "none";
 
-export function SchoolSettingsScreen() {\n  const router = useRouter();
+export function SchoolSettingsScreen() {
+  const router = useRouter();
   const [profile, setProfile] = useState<Profile>({});
   const [colors, setColors] = useState<Record<ColorKey, string>>({
     primary: "#06B6D4", secondary: "", accent: "", background: "", surface: "", text: "",
