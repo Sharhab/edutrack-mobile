@@ -236,6 +236,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Create exam", href: "./create-exam" },
       { label: "Finance", href: "./finance" },
       { label: "Billing & subscription", href: "./billing" },
+      { label: "Business workspaces", href: "./businesses" },
       { label: "Fee management", href: "./fee-management" },
       { label: "Directory", href: "./directory" },
       { label: "Enroll student", href: "./enroll-student" },
