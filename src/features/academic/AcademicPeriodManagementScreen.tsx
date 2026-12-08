@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -12,7 +12,11 @@ import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
-type AcademicItem = { _id: string; name: string; startDate?: string; endDate?: string; isCurrent?: boolean; sessionId?: string; order?: number };
+type AcademicItem = { _id: string; name: string; startDate?: string; endDate?: string; isCurrent?: boolean; sessionId?: string | { _id: string }; order?: number };
+
+function getSessionId(value: AcademicItem["sessionId"]): string {
+  return typeof value === "string" ? value : value?._id || "";
+}
 
 export function AcademicPeriodManagementScreen() {
   const { user } = useAuth();
@@ -165,13 +169,16 @@ export function AcademicPeriodManagementScreen() {
     }
   }
 
-  const visibleTerms = terms.filter((term) => term.sessionId === selectedSession);
+  const visibleTerms = useMemo(
+    () => terms.filter((term) => getSessionId(term.sessionId) === selectedSession),
+    [selectedSession, terms],
+  );
   const selectedTerm = visibleTerms.find((term) => term._id === selectedTermId);
 
   useEffect(() => {
     const current = visibleTerms.find((term) => term.isCurrent) ?? visibleTerms[0];
     setSelectedTermId((existing) => visibleTerms.some((term) => term._id === existing) ? existing : current?._id || "");
-  }, [selectedSession, terms]);
+  }, [visibleTerms]);
 
   useEffect(() => {
     setEditTermStart(selectedTerm?.startDate ? String(selectedTerm.startDate).slice(0, 10) : "");
