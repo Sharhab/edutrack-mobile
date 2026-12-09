@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { apiRequest } from "@/api/client";
@@ -17,219 +8,123 @@ import { sessionStorage } from "@/services/session";
 
 type SchoolClass = { _id: string; name: string; level?: string };
 type ParentItem = { _id: string; userId?: { firstName?: string; lastName?: string; email?: string } };
-type CreatedStudent = {
-  firstName?: string;
-  lastName?: string;
-  admissionNumber?: string;
-  loginAccount?: { enabled?: boolean; created?: boolean };
-  loginCredentials?: { admissionNumber?: string; temporaryPassword?: string } | null;
+type CreatedStudent = { firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string; loginCredentials?: { admissionNumber?: string; temporaryPassword?: string } | null };
+type FormState = {
+  firstName: string; middleName: string; lastName: string; admissionNumber: string; gender: "male" | "female";
+  dateOfBirth: string; classId: string; entryType: "new" | "transfer" | "promotion" | "reentry";
+  previousSchool: string; stateOfOrigin: string; lga: string; address: string; email: string; phone: string;
+  emergencyName: string; emergencyPhone: string; bloodGroup: string; genotype: string; nin: string; birthCertificateNo: string;
 };
-
+const initialForm: FormState = {
+  firstName:"",middleName:"",lastName:"",admissionNumber:"",gender:"male",dateOfBirth:"",classId:"",
+  entryType:"new",previousSchool:"",stateOfOrigin:"",lga:"",address:"",email:"",phone:"",
+  emergencyName:"",emergencyPhone:"",bloodGroup:"",genotype:"",nin:"",birthCertificateNo:"",
+};
+const fieldGroups: { title:string; fields:(keyof FormState)[] }[] = [
+  {title:"Personal information",fields:["firstName","middleName","lastName","admissionNumber","dateOfBirth","gender"]},
+  {title:"Academic information",fields:["classId","entryType","previousSchool"]},
+  {title:"Location and contact",fields:["stateOfOrigin","lga","address","phone","email"]},
+  {title:"Emergency contact",fields:["emergencyName","emergencyPhone"]},
+  {title:"Health and documents",fields:["bloodGroup","genotype","nin","birthCertificateNo"]},
+];
+const labels: Record<keyof FormState,string> = {
+  firstName:"First name *",middleName:"Middle name",lastName:"Last name *",admissionNumber:"Admission number *",gender:"Gender",
+  dateOfBirth:"Date of birth (YYYY-MM-DD)",classId:"Class *",entryType:"Entry type",previousSchool:"Previous school",
+  stateOfOrigin:"State of origin",lga:"Local government area",address:"Home address",email:"Email",phone:"Phone",
+  emergencyName:"Emergency contact name",emergencyPhone:"Emergency contact phone",bloodGroup:"Blood group",genotype:"Genotype",
+  nin:"NIN",birthCertificateNo:"Birth certificate number",
+};
+const choices: Partial<Record<keyof FormState,string[]>> = {
+  gender:["male","female"],entryType:["new","transfer","promotion","reentry"],
+  bloodGroup:["","A+","A-","B+","B-","AB+","AB-","O+","O-"],genotype:["","AA","AS","SS","AC","SC"],
+};
 export function StudentEnrollmentScreen() {
-  const { user } = useAuth();
-  const [classes, setClasses] = useState<SchoolClass[]>([]);
-  const [parents, setParents] = useState<ParentItem[]>([]);
-  const [selectedParents, setSelectedParents] = useState<string[]>([]);
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [admissionNumber, setAdmissionNumber] = useState("");
-  const [gender, setGender] = useState<"male" | "female">("male");
-  const [classId, setClassId] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [created, setCreated] = useState<CreatedStudent | null>(null);
+  const {user}=useAuth();
+  const [classes,setClasses]=useState<SchoolClass[]>([]);
+  const [parents,setParents]=useState<ParentItem[]>([]);
+  const [selectedParents,setSelectedParents]=useState<string[]>([]);
+  const [form,setForm]=useState<FormState>(initialForm);
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState("");
+  const [created,setCreated]=useState<CreatedStudent|null>(null);
 
-  const loadClasses = useCallback(async () => {
-    if (!user?.id) return;
-    setLoading(true);
-    try {
-      const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
-      const [rows, parentRows] = await Promise.all([
-        apiRequest<SchoolClass[]>("/classes", { token }),
-        apiRequest<ParentItem[]>("/parents", { token }),
+  const loadOptions=useCallback(async()=>{
+    if(!user?.id)return;
+    setLoading(true);setError("");
+    try{
+      const token=await sessionStorage.getToken();if(!token)throw new Error("Please sign in again.");
+      const [classRows,parentRows]=await Promise.all([
+        apiRequest<SchoolClass[]>("/classes",{token}),apiRequest<ParentItem[]>("/parents",{token}),
       ]);
-      setClasses(rows);
-      setParents(parentRows);
-      if (!classId && rows.length) setClassId(rows[0]._id);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to load classes.");
-    } finally {
-      setLoading(false);
+      setClasses(classRows);setParents(parentRows);
+      setForm(current=>({...current,classId:current.classId||classRows[0]?._id||""}));
+    }catch(cause){setError(cause instanceof Error?cause.message:"Unable to load school options.");}
+    finally{setLoading(false);}
+  },[user?.id]);
+  useEffect(()=>{void loadOptions();},[loadOptions]);
+
+  const update=<K extends keyof FormState>(key:K,value:FormState[K])=>setForm(current=>({...current,[key]:value}));
+  const toggleParent=(id:string)=>setSelectedParents(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
+  const submit=async()=>{
+    setError("");setCreated(null);
+    if(form.firstName.trim().length<2||form.lastName.trim().length<2||form.admissionNumber.trim().length<2||!form.classId){
+      setError("First name, last name, admission number and class are required.");return;
     }
-  }, [user?.id, classId]);
-
-  useEffect(() => { void loadClasses(); }, [loadClasses]);
-
-  function toggleParent(id: string) {
-    setSelectedParents((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
-    );
-  }
-
-  async function submit() {
-    setError("");
-    setCreated(null);
-    if (firstName.trim().length < 2 || lastName.trim().length < 2 || admissionNumber.trim().length < 2 || !classId) {
-      setError("Enter the student's first name, last name, admission number and class.");
-      return;
-    }
+    if(form.email.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())){setError("Enter a valid email address.");return;}
     setSaving(true);
-    try {
-      const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<CreatedStudent>("/students", {
-        method: "POST",
-        token,
-        body: {
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          admissionNumber: admissionNumber.trim(),
-          gender,
-          classId,
-          parentIds: selectedParents,
-          phone: phone.trim(),
-          email: email.trim(),
-          status: "active",
-          entryType: "new",
-        },
-      });
-      setCreated(result);
-      setFirstName("");
-      setLastName("");
-      setAdmissionNumber("");
-      setPhone("");
-      setEmail("");
-      setSelectedParents([]);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to enroll student.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-
-  async function shareWhatsApp() {
-    if (!created?.loginCredentials?.temporaryPassword) return;
-    const text = [
-      "EduTrack Student Login",
-      `Student: ${created.firstName ?? ""} ${created.lastName ?? ""}`,
-      `Admission number: ${created.loginCredentials.admissionNumber || created.admissionNumber || ""}`,
-      `Temporary password: ${created.loginCredentials.temporaryPassword}`,
-      "Keep these credentials private. Change the password after the first sign-in.",
-    ].join("\n");
-    try { await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`); }
-    catch { setError("Unable to open WhatsApp sharing."); }
-  }
-
-  async function sharePdf() {
-    if (!created?.loginCredentials?.temporaryPassword) return;
-    const safe = (value: string) => value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
-    const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial;padding:25px;color:#172b3a}.slip{border:1px solid #cbd5e1;border-radius:12px;padding:25px}.brand{color:#0b6e99;font-weight:bold}.line{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:13px 0}.label{color:#64748b}.value{font-weight:bold}.note{color:#9a3412;font-size:11px;margin-top:20px}</style></head><body><main class="slip"><div class="brand">EduTrack</div><h2>Student Login Slip</h2><p>${safe(`${created.firstName ?? ""} ${created.lastName ?? ""}`)}</p><div class="line"><span class="label">Admission number</span><strong class="value">${safe(created.loginCredentials.admissionNumber || created.admissionNumber || "")}</strong></div><div class="line"><span class="label">Temporary password</span><strong class="value">${safe(created.loginCredentials.temporaryPassword)}</strong></div><p class="note">Keep this slip private. Change your password after your first sign-in.</p></main></body></html>`;
-    try {
-      const file = await Print.printToFileAsync({ html });
-      if (!await Sharing.isAvailableAsync()) throw new Error("Sharing is not available on this device.");
-      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", dialogTitle: "Print or share student login slip", UTI: "com.adobe.pdf" });
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Unable to create student login slip."); }
-  }
-
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.brand}>EduTrack</Text>
-      <Text style={styles.title}>Enroll student</Text>
-      <Text style={styles.subtitle}>Create a student record and automatically provision a student login when enabled by the school.</Text>
-      {!!error && <Text style={styles.error}>{error}</Text>}
-      {created && (
-        <View style={styles.successCard}>
-          <Text style={styles.successTitle}>Student enrolled successfully</Text>
-          <Text style={styles.successText}>{created.firstName} {created.lastName} · {created.admissionNumber}</Text>
-          {created.loginCredentials?.temporaryPassword ? (
-            <>
-              <Text style={styles.credentialLabel}>Student login credentials — show once</Text>
-              <Text style={styles.credential}>Admission number: {created.loginCredentials.admissionNumber || created.admissionNumber}</Text>
-              <Text style={styles.credential}>Temporary password: {created.loginCredentials.temporaryPassword}</Text>
-              <Text style={styles.successText}>Deliver these credentials securely to the student or parent. They are not stored in this screen after you leave.</Text>
-              <View style={styles.credentialActions}>
-                <Pressable onPress={() => void shareWhatsApp()} style={styles.credentialButton}><Text style={styles.credentialButtonText}>Share via WhatsApp</Text></Pressable>
-                <Pressable onPress={() => void sharePdf()} style={styles.credentialButton}><Text style={styles.credentialButtonText}>Print / share PDF</Text></Pressable>
-              </View>
-            </>
-          ) : (
-            <Text style={styles.successText}>Student login account was not created or is already managed by the school.</Text>
-          )}
-        </View>
-      )}
-
-      <Text style={styles.label}>First name *</Text>
-      <TextInput value={firstName} onChangeText={setFirstName} style={styles.input} placeholder="First name" />
-      <Text style={styles.label}>Last name *</Text>
-      <TextInput value={lastName} onChangeText={setLastName} style={styles.input} placeholder="Last name" />
-      <Text style={styles.label}>Admission number *</Text>
-      <TextInput value={admissionNumber} onChangeText={setAdmissionNumber} style={styles.input} autoCapitalize="characters" placeholder="Admission number" />
-      <Text style={styles.label}>Gender</Text>
-      <View style={styles.choices}>
-        <Pressable onPress={() => setGender("male")}><Text style={[styles.choice, gender === "male" && styles.choiceActive]}>Male</Text></Pressable>
-        <Pressable onPress={() => setGender("female")}><Text style={[styles.choice, gender === "female" && styles.choiceActive]}>Female</Text></Pressable>
-      </View>
-      <Text style={styles.label}>Class *</Text>
-      {loading ? <ActivityIndicator color="#0B6E99" /> : (
-        <View style={styles.classList}>
-          {classes.map((item) => (
-            <Pressable key={item._id} onPress={() => setClassId(item._id)}>
-              <Text style={[styles.choice, classId === item._id && styles.choiceActive]}>{item.name}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      <Text style={styles.label}>Link parent or guardian (optional)</Text>
-      <View style={styles.classList}>
-        {parents.map((parent) => {
-          const label = [parent.userId?.firstName, parent.userId?.lastName].filter(Boolean).join(" ") || parent.userId?.email || "Parent";
-          return (
-            <Pressable key={parent._id} onPress={() => toggleParent(parent._id)}>
-              <Text style={[styles.choice, selectedParents.includes(parent._id) && styles.choiceActive]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-        {!parents.length && <Text style={styles.helper}>No parent accounts are registered yet.</Text>}
-      </View>
-      <Text style={styles.label}>Phone (optional)</Text>
-      <TextInput value={phone} onChangeText={setPhone} style={styles.input} keyboardType="phone-pad" placeholder="Parent or student phone" />
-      <Text style={styles.label}>Email (optional)</Text>
-      <TextInput value={email} onChangeText={setEmail} style={styles.input} keyboardType="email-address" autoCapitalize="none" placeholder="Email address" />
-      <Pressable disabled={saving || loading} onPress={() => void submit()} style={[styles.submit, (saving || loading) && styles.disabled]}>
-        {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>Enroll student</Text>}
-      </Pressable>
-    </ScrollView>
-  );
+    try{
+      const token=await sessionStorage.getToken();if(!token)throw new Error("Please sign in again.");
+      const result=await apiRequest<CreatedStudent>("/students",{method:"POST",token,body:{
+        ...form,firstName:form.firstName.trim(),middleName:form.middleName.trim(),lastName:form.lastName.trim(),
+        admissionNumber:form.admissionNumber.trim(),email:form.email.trim(),parentIds:selectedParents,status:"active",
+      }});
+      setCreated(result);setForm({...initialForm,classId:classes[0]?._id||""});setSelectedParents([]);
+      Alert.alert("Student enrolled","The student record has been created successfully.");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Unable to enroll student.");}
+    finally{setSaving(false);}
+  };
+  const shareWhatsApp=async()=>{
+    if(!created?.loginCredentials?.temporaryPassword)return;
+    const message=["EduTrack Student Login",`Student: ${[created.firstName,created.middleName,created.lastName].filter(Boolean).join(" ")}`,
+      `Admission number: ${created.loginCredentials.admissionNumber||created.admissionNumber||""}`,
+      `Temporary password: ${created.loginCredentials.temporaryPassword}`,"Keep these credentials private and change the password after first sign-in."].join("\n");
+    try{await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(message)}`);}catch{setError("Unable to open WhatsApp sharing.");}
+  };
+  const sharePdf=async()=>{
+    if(!created?.loginCredentials?.temporaryPassword)return;
+    const safe=(value:string)=>value.replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]??ch));
+    const html=`<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial;padding:25px;color:#172b3a}.slip{border:1px solid #cbd5e1;border-radius:12px;padding:25px}.brand{color:#0b6e99;font-weight:bold}.line{border-bottom:1px solid #e2e8f0;padding:13px 0}.note{color:#9a3412;font-size:11px;margin-top:20px}</style></head><body><main class="slip"><div class="brand">EduTrack</div><h2>Student Login Slip</h2><p>${safe([created.firstName,created.middleName,created.lastName].filter(Boolean).join(" "))}</p><div class="line">Admission number: <strong>${safe(created.loginCredentials.admissionNumber||created.admissionNumber||"")}</strong></div><div class="line">Temporary password: <strong>${safe(created.loginCredentials.temporaryPassword)}</strong></div><p class="note">Keep this slip private. Change the password after first sign-in.</p></main></body></html>`;
+    try{const file=await Print.printToFileAsync({html});if(!await Sharing.isAvailableAsync())throw new Error("Sharing is unavailable.");await Sharing.shareAsync(file.uri,{mimeType:"application/pdf",dialogTitle:"Share student login slip",UTI:"com.adobe.pdf"});}
+    catch(cause){setError(cause instanceof Error?cause.message:"Unable to create login slip.");}
+  };
+  const renderField=(key:keyof FormState)=>{
+    if(key==="classId")return <View key={key}><Text style={styles.label}>{labels[key]}</Text><View style={styles.choices}>{classes.map(item=><Pressable key={item._id} onPress={()=>update(key,item._id)}><Text style={[styles.choice,form.classId===item._id&&styles.choiceActive]}>{item.name}</Text></Pressable>)}</View></View>;
+    if(choices[key])return <View key={key}><Text style={styles.label}>{labels[key]}</Text><View style={styles.choices}>{choices[key]!.map(value=><Pressable key={value||"none"} onPress={()=>update(key,value as never)}><Text style={[styles.choice,(form[key] as string)===value&&styles.choiceActive]}>{value?value[0].toUpperCase()+value.slice(1):"Not specified"}</Text></Pressable>)}</View></View>;
+    return <View key={key}><Text style={styles.label}>{labels[key]}</Text><TextInput value={form[key] as string} onChangeText={value=>update(key,value as never)} style={styles.input} placeholder={labels[key].replace(" *","")} keyboardType={key==="phone"||key==="emergencyPhone"?"phone-pad":key==="email"?"email-address":"default"} autoCapitalize={key==="email"?"none":key==="admissionNumber"||key==="nin"?"characters":"words"}/></View>;
+  };
+  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <Text style={styles.brand}>EduTrack</Text><Text style={styles.title}>Enroll student</Text>
+    <Text style={styles.subtitle}>Complete the student profile using the same fields available on the web portal.</Text>
+    {!!error&&<Text style={styles.error}>{error}</Text>}
+    {created&&<View style={styles.successCard}><Text style={styles.successTitle}>Student enrolled successfully</Text>
+      <Text style={styles.successText}>{[created.firstName,created.middleName,created.lastName].filter(Boolean).join(" ")} · {created.admissionNumber}</Text>
+      {created.loginCredentials?.temporaryPassword?<><Text style={styles.credential}>Admission number: {created.loginCredentials.admissionNumber||created.admissionNumber}</Text>
+        <Text style={styles.credential}>Temporary password: {created.loginCredentials.temporaryPassword}</Text>
+        <View style={styles.choices}><Pressable onPress={()=>void shareWhatsApp()}><Text style={styles.choice}>Share WhatsApp</Text></Pressable><Pressable onPress={()=>void sharePdf()}><Text style={styles.choice}>Print / share PDF</Text></Pressable></View></>:<Text style={styles.successText}>Login account was not created or is managed by school settings.</Text>}
+    </View>}
+    {loading?<ActivityIndicator color="#0B6E99" style={{marginTop:20}}/>:fieldGroups.map(group=><View key={group.title} style={styles.card}><Text style={styles.sectionTitle}>{group.title}</Text>{group.fields.map(renderField)}</View>)}
+    {!loading&&<View style={styles.card}><Text style={styles.sectionTitle}>Parents / guardians</Text><Text style={styles.helper}>Select one or more registered parent accounts.</Text><View style={styles.choices}>{parents.map(parent=>{const name=[parent.userId?.firstName,parent.userId?.lastName].filter(Boolean).join(" ")||parent.userId?.email||"Parent";return <Pressable key={parent._id} onPress={()=>toggleParent(parent._id)}><Text style={[styles.choice,selectedParents.includes(parent._id)&&styles.choiceActive]}>{name}</Text></Pressable>;})}</View>{!parents.length&&<Text style={styles.helper}>No parent accounts registered yet.</Text>}</View>}
+    <Pressable disabled={saving||loading} onPress={()=>void submit()} style={[styles.submit,(saving||loading)&&styles.disabled]}>{saving?<ActivityIndicator color="#fff"/>:<Text style={styles.submitText}>Enroll student</Text>}</Pressable>
+  </ScrollView>;
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F3F7FB" },
-  content: { padding: 20, paddingTop: 54, paddingBottom: 45 },
-  brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
-  title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
-  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
-  label: { color: "#334155", fontSize: 12, fontWeight: "800", marginTop: 17, marginBottom: 7 },
-  input: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, padding: 13, color: "#1E293B", fontSize: 13 },
-  choices: { flexDirection: "row", gap: 8 },
-  classList: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  helper: { color: "#94A3B8", fontSize: 11 },
-  choice: { color: "#475569", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 9, paddingHorizontal: 13, paddingVertical: 10, fontSize: 12, fontWeight: "700" },
-  choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
-  submit: { backgroundColor: "#0B6E99", borderRadius: 11, padding: 16, alignItems: "center", marginTop: 24 },
-  submitText: { color: "#FFFFFF", fontWeight: "900", fontSize: 14 },
-  disabled: { opacity: 0.55 },
-  error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
-  successCard: { backgroundColor: "#DCFCE7", borderRadius: 12, padding: 15, marginTop: 16 },
-  successTitle: { color: "#166534", fontWeight: "900", fontSize: 15 },
-  successText: { color: "#166534", fontSize: 12, lineHeight: 18, marginTop: 8 },
-  credentialLabel: { color: "#14532D", fontSize: 11, fontWeight: "900", marginTop: 13 },
-  credentialActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
-  credentialButton: { backgroundColor: "#166534", borderRadius: 8, paddingHorizontal: 11, paddingVertical: 8 },
-  credentialButtonText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
-  credential: { color: "#14532D", fontSize: 13, fontWeight: "900", marginTop: 6 },
+const styles=StyleSheet.create({
+ screen:{flex:1,backgroundColor:"#F3F7FB"},content:{padding:20,paddingTop:54,paddingBottom:48},brand:{color:"#0B6E99",fontSize:17,fontWeight:"900"},
+ title:{color:"#142B3A",fontSize:27,fontWeight:"900",marginTop:22},subtitle:{color:"#64748B",fontSize:13,lineHeight:20,marginTop:6},
+ card:{backgroundColor:"#fff",borderWidth:1,borderColor:"#E2EAF0",borderRadius:13,padding:14,marginTop:15},sectionTitle:{color:"#1E293B",fontSize:15,fontWeight:"900"},
+ label:{color:"#334155",fontSize:11,fontWeight:"800",marginTop:14,marginBottom:6},input:{backgroundColor:"#fff",borderWidth:1,borderColor:"#CBD5E1",borderRadius:9,padding:12,color:"#1E293B",fontSize:13},
+ choices:{flexDirection:"row",flexWrap:"wrap",gap:7,marginTop:5},choice:{color:"#475569",backgroundColor:"#F1F5F9",borderWidth:1,borderColor:"#D7E2EA",borderRadius:8,paddingHorizontal:10,paddingVertical:8,fontSize:10,fontWeight:"800"},
+ choiceActive:{color:"#075985",backgroundColor:"#DFF2FA",borderColor:"#0B6E99"},helper:{color:"#64748B",fontSize:11,marginTop:7},submit:{backgroundColor:"#0B6E99",borderRadius:11,padding:16,alignItems:"center",marginTop:20},
+ submitText:{color:"#fff",fontWeight:"900",fontSize:13},disabled:{opacity:.5},error:{color:"#B91C1C",backgroundColor:"#FEE2E2",padding:11,borderRadius:9,marginTop:14,fontSize:12},
+ successCard:{backgroundColor:"#DCFCE7",borderRadius:12,padding:14,marginTop:16},successTitle:{color:"#166534",fontWeight:"900",fontSize:14},successText:{color:"#166534",fontSize:12,marginTop:7},credential:{color:"#14532D",fontSize:12,fontWeight:"900",marginTop:8},
 });
