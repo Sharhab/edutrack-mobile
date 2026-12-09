@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { sessionStorage } from "@/services/session";
 
 type Announcement = {
   _id: string;
@@ -24,7 +25,11 @@ export function StudentAnnouncementsScreen() {
     if (manual) setRefreshing(true); else setLoading(true);
     setError("");
     try {
-      const rows = await apiRequest<Announcement[]>("/announcements");
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      // The announcements endpoint is protected and filters results by student audience.
+      // Supplying the token also enables apiRequest's account-scoped offline cache.
+      const rows = await apiRequest<Announcement[]>("/announcements", { token });
       setItems(Array.isArray(rows) ? rows : []);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load announcements.");
@@ -68,9 +73,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
   content: { padding: 20, paddingTop: 54, paddingBottom: 40 },
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
-  title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
-  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
-  offline: { color: "#8A4B08", backgroundColor: "#FFF2D8", borderRadius: 9, padding: 10, fontSize: 12, marginTop: 14 },
+  title: { color: "#142B3A", fontSize: 26, fontWeight: "900", marginTop: 22 },
+  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 19, marginTop: 6 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, fontSize: 12, marginTop: 14 },
   card: { backgroundColor: "#FFFFFF", borderRadius: 15, borderWidth: 1, borderColor: "#E2EAF0", padding: 16, marginTop: 13 },
   cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
