@@ -337,6 +337,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Timetable", href: "./timetable" },
       { label: "Academic results", href: "./results" },
       { label: "Report cards", href: "./report-card" },
+      { label: "Announcements", href: "./announcements" },
       { label: "Notifications", href: "./notifications" },
     );
   } else if (role === "super_admin") {
