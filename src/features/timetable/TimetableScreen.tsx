@@ -13,7 +13,7 @@ import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
 
 type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string | { _id?: string } };
-type Child = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string; classId?: { name?: string } };
+type Child = { _id: string; firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string; classId?: { name?: string } };
 type TimetableEntry = {
   _id: string;
   day: string;
@@ -199,7 +199,7 @@ export function TimetableScreen({ role }: Props) {
             {children.map((child) => (
               <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
                 <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>
-                  {child.firstName} {child.lastName}
+                  {[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}
                 </Text>
               </Pressable>
             ))}

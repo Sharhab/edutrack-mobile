@@ -12,7 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
 
-type Child = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string };
+type Child = { _id: string; firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string };
 type ResultItem = {
   _id: string;
   subjectName?: string;
@@ -126,14 +126,14 @@ export function ResultsScreen({ role }: Props) {
           {children.map((child) => (
             <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
               <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>
-                {child.firstName} {child.lastName}
+                {[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}
               </Text>
             </Pressable>
           ))}
         </View>
       )}
       {role === "parent" && selectedChild && (
-        <Text style={styles.selectedChild}>Viewing {selectedChild.firstName} {selectedChild.lastName} · {selectedChild.admissionNumber}</Text>
+        <Text style={styles.selectedChild}>Viewing {[selectedChild.firstName, selectedChild.middleName, selectedChild.lastName].filter(Boolean).join(" ")} · {selectedChild.admissionNumber}</Text>
       )}
       {offline && <Text style={styles.offline}>Offline · saved results may be out of date</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
