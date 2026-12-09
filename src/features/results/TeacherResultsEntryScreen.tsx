@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -78,6 +78,15 @@ export function TeacherResultsEntryScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const classRequestId = useRef(0);
+
+  useEffect(() => {
+    classRequestId.current += 1;
+  }, [classId, subjectId, sessionId, termId]);
+
+  useEffect(() => () => {
+    classRequestId.current += 1;
+  }, []);
 
   const subjects = useMemo(() => (context?.subjects ?? []).filter((subject) =>
     (subject.classIds ?? []).some((id) => idOf(id) === classId)
@@ -135,7 +144,7 @@ export function TeacherResultsEntryScreen() {
       setScheme(null);
       return;
     }
-    let active = true;
+    const requestId = ++classRequestId.current;
     setLoadingClass(true);
     setError("");
     setMessage("");
@@ -153,7 +162,7 @@ export function TeacherResultsEntryScreen() {
           `/results?classId=${encodeURIComponent(classId)}&subjectId=${encodeURIComponent(subjectId)}&sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`, { token }
         ),
       ]);
-      if (!active) return;
+      if (requestId !== classRequestId.current) return;
       const resultByStudent = new Map<string, ExistingResult>();
       (Array.isArray(existing) ? existing : []).forEach((item) => resultByStudent.set(idOf(item.studentId), item));
       const activeComponents = (schemeResult.scheme?.components ?? []).filter((item) => item.enabled !== false);
@@ -179,11 +188,10 @@ export function TeacherResultsEntryScreen() {
       setSavedSnapshot(scoreSnapshot(mapped));
       if (!schemeResult.scheme) setError("No assessment scheme is configured for this class. Ask your school administrator to configure one.");
     } catch (cause) {
-      if (active) setError(cause instanceof Error ? cause.message : "Unable to load class students and saved results.");
+      if (requestId === classRequestId.current) setError(cause instanceof Error ? cause.message : "Unable to load class students and saved results.");
     } finally {
-      if (active) setLoadingClass(false);
+      if (requestId === classRequestId.current) setLoadingClass(false);
     }
-    return () => { active = false; };
   }, [classId, subjectId, sessionId, termId]);
 
   useEffect(() => { void loadClassData(); }, [loadClassData]);
