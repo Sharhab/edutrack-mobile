@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Network from "expo-network";
 import {
   ActivityIndicator,
@@ -63,6 +63,16 @@ export function TeacherAttendanceScreen() {
   const [error, setError] = useState("");
   const [offline, setOffline] = useState(false);
   const [syncItems, setSyncItems] = useState<OutboxItem[]>([]);
+  const rosterRequestId = useRef(0);
+
+  // Invalidate in-flight roster requests whenever the academic period or date changes.
+  useEffect(() => {
+    rosterRequestId.current += 1;
+  }, [sessionId, termId, attendanceDate]);
+
+  useEffect(() => () => {
+    rosterRequestId.current += 1;
+  }, []);
 
   const partition = useMemo(() => ({
     accountId: user?.id ?? "",
@@ -130,7 +140,11 @@ export function TeacherAttendanceScreen() {
 
   const loadStudents = useCallback(async (selectedClassId: string) => {
     if (!selectedClassId || !sessionId || !user?.id) return;
+    const requestId = ++rosterRequestId.current;
     setClassId(selectedClassId);
+    setStudents([]);
+    setStatuses({});
+    setExistingRecords(false);
     setAttendanceLoaded(false);
     setMessage("");
     setError("");
@@ -147,6 +161,7 @@ export function TeacherAttendanceScreen() {
           { token },
         ),
       ]);
+      if (requestId !== rosterRequestId.current) return;
       const roster = result.students ?? [];
       const saved = attendanceResult.records ?? [];
       const savedByStudent = new Map(saved.map((record) => [String(record.studentId), record.status]));
@@ -157,9 +172,11 @@ export function TeacherAttendanceScreen() {
       await offlineRepository.putCache(partition, "teacher-class-students", selectedClassId, roster, 30 * 60 * 1000);
       setOffline(false);
     } catch (caught) {
+      if (requestId !== rosterRequestId.current) return;
       const cached = await offlineRepository.getCache<StudentItem[]>(
         partition, "teacher-class-students", selectedClassId, { allowStale: true }
       ).catch(() => null);
+      if (requestId !== rosterRequestId.current) return;
       if (cached) {
         setStudents(cached.value);
         setStatuses(Object.fromEntries(cached.value.map((student) => [student._id, "present"])));
