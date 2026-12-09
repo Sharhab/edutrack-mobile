@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import * as Location from "expo-location";
+import * as LocalAuthentication from "expo-local-authentication";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
@@ -78,6 +79,41 @@ export function TeacherStaffAttendanceScreen() {
     };
   }
 
+  async function verifyFingerprint(action: "clock-in" | "clock-out") {
+    const hasHardware = await LocalAuthentication.hasHardwareAsync();
+    if (!hasHardware) {
+      throw new Error("This device does not support fingerprint authentication. Use a phone with a fingerprint sensor.");
+    }
+
+    const enrolled = await LocalAuthentication.isEnrolledAsync();
+    if (!enrolled) {
+      throw new Error("No fingerprint is enrolled on this device. Register a fingerprint in your phone settings first.");
+    }
+
+    const available = await LocalAuthentication.supportedAuthenticationTypesAsync();
+    if (!available.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
+      throw new Error("Fingerprint authentication is not available on this device. EduTrack requires a fingerprint, not face recognition or a device passcode.");
+    }
+
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: action === "clock-in" ? "Verify your fingerprint to clock in" : "Verify your fingerprint to clock out",
+      cancelLabel: "Cancel",
+      disableDeviceFallback: true,
+      biometricsSecurityLevel: "strong",
+    });
+
+    if (!result.success) {
+      if (result.error === "user_cancel" || result.error === "system_cancel" || result.error === "app_cancel") {
+        throw new Error("Fingerprint verification was cancelled. Attendance was not recorded.");
+      }
+      const authError = String(result.error);
+      if (authError === "lockout" || authError === "lockout_permanent") {
+        throw new Error("Fingerprint authentication is temporarily locked. Unlock it in your phone settings and try again.");
+      }
+      throw new Error("Fingerprint verification failed. Attendance was not recorded.");
+    }
+  }
+
   async function clock(action: "clock-in" | "clock-out") {
     setBusy(true);
     setError("");
@@ -85,6 +121,7 @@ export function TeacherStaffAttendanceScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
+      await verifyFingerprint(action);
       const location = await getLocation();
       await apiRequest(`/teacher-attendance/${action}`, {
         method: "POST",
@@ -107,7 +144,7 @@ export function TeacherStaffAttendanceScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Staff attendance</Text>
-      <Text style={styles.subtitle}>GPS-verified school clock-in and clock-out. This feature requires an active internet connection.</Text>
+      <Text style={styles.subtitle}>Fingerprint- and GPS-verified school clock-in and clock-out. This feature requires an active internet connection and an enrolled fingerprint.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
@@ -127,12 +164,12 @@ export function TeacherStaffAttendanceScreen() {
       </View>
 
       <Pressable disabled={busy || loading || hasClockedIn} onPress={() => void clock("clock-in")} style={[styles.clockIn, (busy || loading || hasClockedIn) && styles.disabled]}>
-        {busy && !hasClockedIn ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>{hasClockedIn ? "Clock-in recorded" : "Clock in with GPS"}</Text>}
+        {busy && !hasClockedIn ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>{hasClockedIn ? "Clock-in recorded" : "Verify fingerprint · Clock in"}</Text>}
       </Pressable>
       <Pressable disabled={busy || loading || !hasClockedIn || hasClockedOut} onPress={() => void clock("clock-out")} style={[styles.clockOut, (busy || loading || !hasClockedIn || hasClockedOut) && styles.disabled]}>
-        <Text style={styles.clockOutText}>{hasClockedOut ? "Clock-out recorded" : "Clock out with GPS"}</Text>
+        <Text style={styles.clockOutText}>{hasClockedOut ? "Clock-out recorded" : "Verify fingerprint · Clock out"}</Text>
       </Pressable>
-      <Text style={styles.notice}>Your coordinates are sent securely to EduTrack so the server can validate the school&apos;s geofence. GPS attendance is never saved to the offline queue.</Text>
+      <Text style={styles.notice}>Your fingerprint is checked securely by your phone and is never sent to or stored by EduTrack. Your GPS coordinates are sent to the server to validate the school geofence. GPS attendance is never saved to the offline queue.</Text>
       <Pressable onPress={() => void load()} style={styles.refresh}><Text style={styles.refreshText}>Refresh attendance</Text></Pressable>
     </ScrollView>
   );
