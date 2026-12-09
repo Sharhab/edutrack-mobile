@@ -60,6 +60,10 @@ export function GradingScaleScreen() {
   }
 
   function addBand() {
+    if (bands.length >= 12) {
+      setError("You can configure up to 12 grade bands.");
+      return;
+    }
     const last = bands[bands.length - 1];
     const nextMin = last ? String(Number(last.maxScore) + 1) : "0";
     setBands((current) => [...current, {
@@ -81,6 +85,10 @@ export function GradingScaleScreen() {
       setError("Add at least one grade band.");
       return;
     }
+    if (bands.length > 12) {
+      setError("You can configure up to 12 grade bands.");
+      return;
+    }
     const normalized = bands.map((band) => ({
       grade: band.grade.trim(),
       minScore: Number(band.minScore),
@@ -92,9 +100,23 @@ export function GradingScaleScreen() {
       setError("Each band needs a unique grade, valid 0–100 score range and remark.");
       return;
     }
+    if (normalized[0].minScore !== 0) {
+      setError("The grading scale must start at 0 so every score can be graded.");
+      return;
+    }
+    if (normalized[normalized.length - 1].maxScore !== 100) {
+      setError("The grading scale must end at 100 so every score can be graded.");
+      return;
+    }
     for (let i = 1; i < normalized.length; i++) {
-      if (normalized[i].minScore <= normalized[i - 1].maxScore) {
-        setError("Grade ranges must not overlap. Gaps are allowed when your school does not assign a grade to every score.");
+      const previous = normalized[i - 1];
+      const current = normalized[i];
+      if (current.minScore <= previous.maxScore) {
+        setError(`The score ranges for ${previous.grade} and ${current.grade} overlap. Use non-overlapping inclusive ranges.`);
+        return;
+      }
+      if (current.minScore !== previous.maxScore + 1) {
+        setError(`There is a gap between ${previous.grade} (ending at ${previous.maxScore}) and ${current.grade} (starting at ${current.minScore}). Every score from 0 to 100 must belong to a grade band.`);
         return;
       }
     }
@@ -161,8 +183,8 @@ export function GradingScaleScreen() {
         </View>
       ))}
 
-      <Pressable onPress={addBand} style={styles.addButton}><Text style={styles.addText}>+ Add grade band</Text></Pressable>
-      <Pressable disabled={saving} onPress={() => void save()} style={[styles.saveButton, saving && styles.disabled]}>
+      <Pressable disabled={saving || bands.length >= 12} onPress={addBand} style={[styles.addButton, (saving || bands.length >= 12) && styles.disabled]}><Text style={styles.addText}>{bands.length >= 12 ? "Maximum of 12 grade bands reached" : "+ Add grade band"}</Text></Pressable>
+      <Pressable disabled={saving || loading} onPress={() => void save()} style={[styles.saveButton, (saving || loading) && styles.disabled]}>
         {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.saveText}>Save grading scale</Text>}
       </Pressable>
     </ScrollView>
