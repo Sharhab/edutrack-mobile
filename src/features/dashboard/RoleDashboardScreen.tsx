@@ -105,9 +105,24 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
       const personName = [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ");
       const school = row.schoolId && typeof row.schoolId === "object" ? row.schoolId as Record<string, unknown> : null;
       const title = String(row.title ?? row.name ?? school?.name ?? row.fullName ?? (personName || `Item ${index + 1}`));
-      const subtitle = String(
-        row.message || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "") || (row.createdAt ? String(row.createdAt) : "")
-      );
+      const childFinance = row.finance && typeof row.finance === "object"
+        ? row.finance as Record<string, unknown>
+        : null;
+      const currentTermFinance = row.currentTermFinance && typeof row.currentTermFinance === "object"
+        ? row.currentTermFinance as Record<string, unknown>
+        : null;
+      const money = (amount: unknown) =>
+        `₦${Number(amount || 0).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+      const subtitle = role === "parent" && key === "children"
+        ? [
+            row.className ? String(row.className) : "",
+            row.attendanceRate !== undefined ? `Attendance ${String(row.attendanceRate)}%` : "",
+            childFinance ? `Outstanding (all terms): ${money(childFinance.totalOutstanding)}` : "",
+            currentTermFinance ? `Current term: ${money(currentTermFinance.totalOutstanding)} outstanding` : "",
+          ].filter(Boolean).join(" · ")
+        : String(
+            row.message || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "") || (row.createdAt ? String(row.createdAt) : "")
+          );
       return {
         title: title === "undefined" || !title ? `Item ${index + 1}` : title,
         subtitle,
