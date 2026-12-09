@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
   Pressable,
@@ -25,6 +26,8 @@ type NotificationItem = {
 
 export function NotificationsScreen() {
   const { user } = useAuth();
+  const { notificationId } = useLocalSearchParams<{ notificationId?: string }>();
+  const autoReadId = useRef("");
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -39,13 +42,22 @@ export function NotificationsScreen() {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       const result = await apiRequest<NotificationItem[]>("/notifications", { token });
-      setItems(result);
+      let nextItems = result;
+      if (notificationId && autoReadId.current !== notificationId) {
+        const target = result.find((item) => item._id === notificationId);
+        if (target && !target.isRead) {
+          await apiRequest(`/notifications/${encodeURIComponent(notificationId)}/read`, { method: "PATCH", token });
+          nextItems = result.map((item) => item._id === notificationId ? { ...item, isRead: true } : item);
+        }
+        autoReadId.current = notificationId;
+      }
+      setItems(nextItems);
       setOffline(false);
       await offlineRepository.putCache(
         { accountId: user.id, schoolId: user.schoolId },
         "notifications",
         "inbox",
-        result,
+        nextItems,
         10 * 60 * 1000,
       );
     } catch (caught) {
@@ -65,7 +77,7 @@ export function NotificationsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id, user?.schoolId]);
+  }, [user?.id, user?.schoolId, notificationId]);
 
   useEffect(() => { void load(); }, [load]);
 

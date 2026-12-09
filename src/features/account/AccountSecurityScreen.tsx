@@ -115,6 +115,10 @@ export function AccountSecurityScreen() {
       setError("The new password confirmation does not match.");
       return;
     }
+    if (currentPassword === newPassword) {
+      setError("Choose a password different from your current password.");
+      return;
+    }
     setChangingPassword(true);
     try {
       const token = await sessionStorage.getToken();

@@ -254,7 +254,15 @@ export function ReportCardScreen({ role }: Props) {
           <Text style={styles.label}>Child</Text>
           <View style={styles.choices}>
             {children.map((child) => (
-              <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
+              <Pressable key={child._id} onPress={() => {
+                if (studentId !== child._id) {
+                  setReport(null);
+                  setCumulativeReport(null);
+                  setOffline(false);
+                  setError("");
+                }
+                setStudentId(child._id);
+              }}>
                 <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>{[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}</Text>
               </Pressable>
             ))}
@@ -266,7 +274,7 @@ export function ReportCardScreen({ role }: Props) {
         <Pressable onPress={() => setViewMode("annual")}><Text style={[styles.modeChoice, viewMode === "annual" && styles.modeChoiceActive]}>Annual report</Text></Pressable>
       </View>
       <Pressable
-        disabled={exporting || (viewMode === "term" ? !report : !cumulativeReport)}
+        disabled={exporting || reportLoading || (viewMode === "term" ? !report : !cumulativeReport)}
         onPress={() => void exportPdf()}
         style={[styles.exportButton, (exporting || (viewMode === "term" ? !report : !cumulativeReport)) && styles.exportDisabled]}
       >
@@ -302,7 +310,7 @@ export function ReportCardScreen({ role }: Props) {
       {offline && <Text style={styles.offline}>Offline · saved report card may be out of date</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
 
-      {cumulativeReport && viewMode === "annual" && (
+      {!reportLoading && cumulativeReport && viewMode === "annual" && (
         <>
           <View style={styles.reportHeader}>
             <Text style={styles.schoolName}>CUMULATIVE ANNUAL REPORT</Text>
@@ -348,7 +356,7 @@ export function ReportCardScreen({ role }: Props) {
         </>
       )}
 
-      {report && viewMode === "term" && (
+      {!reportLoading && report && viewMode === "term" && (
         <>
           <View style={styles.reportHeader}>
             <Text style={styles.schoolName}>STUDENT REPORT CARD</Text>

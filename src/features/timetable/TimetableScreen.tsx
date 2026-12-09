@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -39,6 +39,8 @@ export function TimetableScreen({ role }: Props) {
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
+  const [timetableLoading, setTimetableLoading] = useState(false);
+  const timetableRequestId = useRef(0);
 
   const partition = useMemo(() => ({
     accountId: user?.id ?? "",
@@ -135,10 +137,17 @@ export function TimetableScreen({ role }: Props) {
   }, [role, user?.id, partition]);
 
   const loadTimetable = useCallback(async () => {
+    const requestId = ++timetableRequestId.current;
     if (!sessionId || !termId || (role === "parent" && !studentId) || !user?.id) {
       setEntries([]);
+      setOffline(false);
+      setTimetableLoading(false);
       return;
     }
+    const cacheKey = role === "teacher" ? `${sessionId}:${termId}` : `${sessionId}:${termId}:${studentId}`;
+    setEntries([]);
+    setOffline(false);
+    setTimetableLoading(true);
     setError("");
     try {
       const token = await sessionStorage.getToken();
@@ -150,20 +159,22 @@ export function TimetableScreen({ role }: Props) {
           ? `/student/timetable?${query.toString()}`
           : `/parent/timetable?${query.toString()}&studentId=${encodeURIComponent(studentId)}`;
       const result = await apiRequest<TimetableEntry[]>(path, { token });
+      if (requestId !== timetableRequestId.current) return;
       setEntries(result);
       setOffline(false);
       await offlineRepository.putCache(
         partition,
         "timetable",
-        role === "teacher" ? `${sessionId}:${termId}` : `${sessionId}:${termId}:${studentId}`,
+        cacheKey,
         result,
         30 * 60 * 1000,
       );
     } catch (caught) {
-      const key = role === "teacher" ? `${sessionId}:${termId}` : `${sessionId}:${termId}:${studentId}`;
+      if (requestId !== timetableRequestId.current) return;
       const cached = await offlineRepository.getCache<TimetableEntry[]>(
-        partition, "timetable", key, { allowStale: true }
+        partition, "timetable", cacheKey, { allowStale: true }
       ).catch(() => null);
+      if (requestId !== timetableRequestId.current) return;
       if (cached) {
         setEntries(cached.value);
         setOffline(true);
@@ -171,11 +182,16 @@ export function TimetableScreen({ role }: Props) {
         setError(caught instanceof Error ? caught.message : "Unable to load timetable.");
         setEntries([]);
       }
+    } finally {
+      if (requestId === timetableRequestId.current) setTimetableLoading(false);
     }
   }, [role, sessionId, termId, studentId, user?.id, partition]);
 
   useEffect(() => { void loadOptions(); }, [loadOptions]);
-  useEffect(() => { if (!loading) void loadTimetable(); }, [loading, loadTimetable]);
+  useEffect(() => {
+    if (!loading) void loadTimetable();
+    return () => { timetableRequestId.current += 1; };
+  }, [loading, loadTimetable]);
 
   const grouped = entries.reduce<Record<string, TimetableEntry[]>>((groups, entry) => {
     (groups[entry.day] ??= []).push(entry);
@@ -210,7 +226,18 @@ export function TimetableScreen({ role }: Props) {
       <Text style={styles.label}>Academic session</Text>
       <View style={styles.choices}>
         {sessions.map((item) => (
-          <Pressable key={item._id} onPress={() => setSessionId(item._id)}>
+          <Pressable key={item._id} onPress={() => {
+              setSessionId(item._id);
+              const nextTerm = terms.find((term) => {
+                const id = typeof term.sessionId === "object" ? term.sessionId?._id : term.sessionId;
+                return String(id ?? "") === item._id && term.isCurrent;
+              }) ?? terms.find((term) => {
+                const id = typeof term.sessionId === "object" ? term.sessionId?._id : term.sessionId;
+                return String(id ?? "") === item._id;
+              });
+              setTermId(nextTerm?._id ?? "");
+              setEntries([]);
+            }}>
             <Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text>
           </Pressable>
         ))}
@@ -228,7 +255,7 @@ export function TimetableScreen({ role }: Props) {
         ))}
       </View>
 
-      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : days.length ? days.map((day) => (
+      {loading || timetableLoading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : days.length ? days.map((day) => (
         <View key={day} style={styles.dayGroup}>
           <Text style={styles.dayTitle}>{day}</Text>
           {grouped[day].map((entry) => (

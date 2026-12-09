@@ -20,7 +20,12 @@ type ResultItem = {
   className?: string;
   sessionName?: string;
   termName?: string;
+  session?: string;
+  term?: string;
   total?: number | null;
+  totalScore?: number | null;
+  caScore?: number | null;
+  examScore?: number | null;
   grade?: string;
   remark?: string;
   status?: string;
@@ -86,7 +91,7 @@ export function ResultsScreen({ role }: Props) {
       }
 
       const rows = await apiRequest<ResultItem[]>(
-        `/results/student/${encodeURIComponent(selectedStudentId)}`,
+        `/parent/children/${encodeURIComponent(selectedStudentId)}/results`,
         { token },
       );
       if (requestId !== requestGeneration.current) return;
@@ -122,9 +127,9 @@ export function ResultsScreen({ role }: Props) {
   }, [load]);
 
   const selectedChild = children.find((child) => child._id === studentId);
-  const publishedResults = useMemo(() => results.filter((result) => result.published === true || result.status === "published"), [results]);
+  const publishedResults = useMemo(() => role === "parent" ? results : results.filter((result) => result.published === true || result.status === "published"), [role, results]);
   const grouped = useMemo(() => publishedResults.reduce<Record<string, ResultItem[]>>((groups, result) => {
-    const key = [result.sessionName || "Academic session", result.termName || "Term"].join(" · ");
+    const key = [result.sessionName || result.session || "Academic session", result.termName || result.term || "Term"].join(" · ");
     (groups[key] ??= []).push(result);
     return groups;
   }, {}), [results]);
@@ -137,7 +142,14 @@ export function ResultsScreen({ role }: Props) {
       {role === "parent" && children.length > 0 && (
         <View style={styles.childChoices}>
           {children.map((child) => (
-            <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
+            <Pressable key={child._id} onPress={() => {
+                if (studentId !== child._id) {
+                  setResults([]);
+                  setOffline(false);
+                  setError("");
+                }
+                setStudentId(child._id);
+              }}>
               <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>
                 {[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}
               </Text>
@@ -150,7 +162,7 @@ export function ResultsScreen({ role }: Props) {
       )}
       {offline && <Text style={styles.offline}>Offline · saved results may be out of date</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
-      {loading && !results.length ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : results.length ? (
+      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : results.length ? (
         Object.entries(grouped).map(([period, rows]) => (
           <View key={period} style={styles.period}>
             <Text style={styles.periodTitle}>{period}</Text>
@@ -161,15 +173,19 @@ export function ResultsScreen({ role }: Props) {
                     <Text style={styles.subject}>{item.subjectName || "Subject"}</Text>
                     {!!item.subjectCode && <Text style={styles.code}>{item.subjectCode}</Text>}
                   </View>
-                  <Text style={styles.score}>{item.total ?? "—"}</Text>
+                  <Text style={styles.score}>{item.total ?? item.totalScore ?? "—"}</Text>
                 </View>
                 <View style={styles.scoreBreakdown}>
-                  {(item.assessmentScheme?.components?.filter((component) => component.enabled !== false) ?? [
-                    { key: "ca1", label: "CA 1" },
-                    { key: "ca2", label: "CA 2" },
-                    { key: "assignment", label: "Assignment" },
-                    { key: "exam", label: "Exam" },
-                  ]).map((component) => {
+                  {(item.assessmentScheme?.components?.filter((component) => component.enabled !== false) ?? (
+                    role === "parent"
+                      ? [{ key: "caScore", label: "CA" }, { key: "examScore", label: "Exam" }]
+                      : [
+                          { key: "ca1", label: "CA 1" },
+                          { key: "ca2", label: "CA 2" },
+                          { key: "assignment", label: "Assignment" },
+                          { key: "exam", label: "Exam" },
+                        ]
+                  )).map((component) => {
                     const value = item.scores?.[component.key] ?? (item as ResultItem)[component.key as keyof ResultItem] as number | null | undefined;
                     return (
                       <View key={component.key} style={styles.scoreComponent}>

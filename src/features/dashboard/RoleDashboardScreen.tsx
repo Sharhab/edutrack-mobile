@@ -58,9 +58,9 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
   const source = data.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
     : data;
+  const money = (value: unknown) => `₦${Number(value || 0).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
   if (role === "school_admin") {
     // Mirror the web school-admin dashboard's eight primary KPI cards.
-    const money = (value: unknown) => `₦${Number(value || 0).toLocaleString()}`;
     return [
       ["Students", displayValue(source.students) ?? "0"],
       ["Teachers", displayValue(source.teachers) ?? "0"],
@@ -70,6 +70,17 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
       ["Attendance", displayValue(source.attendance) ?? "0"],
       ["Revenue", money(source.revenue)],
       ["Expected", money(source.expected)],
+    ];
+  }
+  if (role === "parent") {
+    // Distinguish the all-term debt (including arrears) from the active
+    // session/term debt so parents do not mistake old balances for new fees.
+    return [
+      ["Children", displayValue(source.totalChildren) ?? "0"],
+      ["Total paid (all terms)", money(source.totalPaid)],
+      ["Total outstanding (all terms)", money(source.totalOutstanding)],
+      ["Current-term paid", money(source.currentTermPaid)],
+      ["Current-term outstanding", money(source.currentTermOutstanding)],
     ];
   }
   return Object.entries(source)
@@ -89,16 +100,33 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
   return keys.flatMap((key) => {
     const value = data[key];
     if (!Array.isArray(value)) return [];
-    return value.map((item, index) => {
+    const visibleRows = role === "parent" ? value.slice(0, 5) : value;
+    return visibleRows.map((item, index) => {
       const row = item as Record<string, unknown>;
       const personName = [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ");
       const school = row.schoolId && typeof row.schoolId === "object" ? row.schoolId as Record<string, unknown> : null;
       const title = String(row.title ?? row.name ?? school?.name ?? row.fullName ?? (personName || `Item ${index + 1}`));
-      const subtitle = String(
-        row.message || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "") || (row.createdAt ? String(row.createdAt) : "")
-      );
+      const childFinance = row.finance && typeof row.finance === "object"
+        ? row.finance as Record<string, unknown>
+        : null;
+      const currentTermFinance = row.currentTermFinance && typeof row.currentTermFinance === "object"
+        ? row.currentTermFinance as Record<string, unknown>
+        : null;
+      const money = (amount: unknown) =>
+        `₦${Number(amount || 0).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+      const subtitle = role === "parent" && key === "children"
+        ? [
+            row.className ? String(row.className) : "",
+            row.attendanceRate !== undefined ? `Attendance ${String(row.attendanceRate)}%` : "",
+            childFinance ? `Outstanding (all terms): ${money(childFinance.totalOutstanding)}` : "",
+            currentTermFinance ? `Current term: ${money(currentTermFinance.totalOutstanding)} outstanding` : "",
+          ].filter(Boolean).join(" · ")
+        : [
+            String(row.message || row.body || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "")),
+            row.createdAt ? new Date(String(row.createdAt)).toLocaleDateString() : "",
+          ].filter(Boolean).join(" · ");
       return {
-        title: title === "undefined" || !title ? `Item ${index + 1}` : title,
+        title: role === "parent" && key === "announcements" ? `Announcement: ${title}` : title === "undefined" || !title ? `Item ${index + 1}` : title,
         subtitle,
       };
     });
@@ -313,10 +341,12 @@ export function RoleDashboardScreen({ role, title }: Props) {
   } else if (role === "parent") {
     shortcuts.push(
       { label: "Fees & balances", href: "./finance" },
+      { label: "Attendance history", href: "./attendance" },
       { label: "Pay invoices", href: "./payments" },
       { label: "Timetable", href: "./timetable" },
       { label: "Academic results", href: "./results" },
       { label: "Report cards", href: "./report-card" },
+      { label: "Announcements", href: "./announcements" },
       { label: "Notifications", href: "./notifications" },
     );
   } else if (role === "super_admin") {
