@@ -31,6 +31,7 @@ type ActiveExam = {
   deadline: string;
   exam: { _id: string; title: string; instructions?: string; durationMinutes: number; questions: ExamQuestion[] };
   answers: Record<string, number>;
+  updatedAt?: string;
 };
 
 export function StudentExamsScreen() {
@@ -145,7 +146,16 @@ export function StudentExamsScreen() {
         deadline: string;
       }>(accountPartition, "cbt-answer-draft", result.attemptId, { allowStale: true }).catch(() => null);
       const serverAnswers = result.answers ?? {};
+      const localDraftTime = localDraft ? Date.parse(localDraft.fetchedAt) : Number.NaN;
+      const serverAnswersTime = result.updatedAt ? Date.parse(result.updatedAt) : Number.NaN;
+      // The server is authoritative unless the device has a demonstrably newer
+      // local snapshot. Missing/invalid timestamps must never promote stale local data.
+      const localDraftIsNewer =
+        Number.isFinite(localDraftTime) &&
+        Number.isFinite(serverAnswersTime) &&
+        localDraftTime > serverAnswersTime;
       const restoredAnswers =
+        localDraftIsNewer &&
         localDraft?.value.examId === result.exam._id &&
         localDraft.value.deadline === result.deadline
           ? { ...serverAnswers, ...localDraft.value.answers }
