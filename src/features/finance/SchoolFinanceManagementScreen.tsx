@@ -84,6 +84,7 @@ export function SchoolFinanceManagementScreen() {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
   const [title, setTitle] = useState("");
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [policy, setPolicy] = useState<"full_only" | "flexible_partial" | "fixed_installment">("full_only");
@@ -148,8 +149,8 @@ export function SchoolFinanceManagementScreen() {
     setError("");
     setMessage("");
     const numericAmount = Number(amount);
-    if (!title.trim() || !classId || !sessionId || !termId || !Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setError("Enter a fee title, amount, class, session and term.");
+    if (!title.trim() || (!editingPlanId && (!classId || !sessionId || !termId)) || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setError(editingPlanId ? "Enter a fee title and valid amount." : "Enter a fee title, amount, class, session and term.");
       return;
     }
     if (policy === "flexible_partial" && minimumPayment && (Number(minimumPayment) <= 0 || Number(minimumPayment) > numericAmount)) {
@@ -165,29 +166,34 @@ export function SchoolFinanceManagementScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      await apiRequest("/finance/fees/plans", {
-        method: "POST",
-        token,
-        body: {
-          title: title.trim(),
-          amount: numericAmount,
-          classId,
-          sessionId,
-          termId,
-          description: description.trim(),
-          paymentPolicy: {
-            mode: policy,
-            minimumPaymentAmount: policy === "flexible_partial" && minimumPayment ? Number(minimumPayment) : null,
-            installmentAmount: policy === "fixed_installment" ? Number(installmentAmount) : null,
-          },
+      const payload = {
+        title: title.trim(),
+        amount: numericAmount,
+        description: description.trim(),
+        paymentPolicy: {
+          mode: policy,
+          minimumPaymentAmount: policy === "flexible_partial" && minimumPayment ? Number(minimumPayment) : null,
+          installmentAmount: policy === "fixed_installment" ? Number(installmentAmount) : null,
         },
-      });
+      };
+      if (editingPlanId) {
+        await apiRequest(`/finance/fees/plans/${encodeURIComponent(editingPlanId)}`, {
+          method: "PATCH", token, body: payload,
+        });
+        setMessage("Fee plan updated. Existing student balances and recorded payments were preserved.");
+      } else {
+        await apiRequest("/finance/fees/plans", {
+          method: "POST", token, body: { ...payload, classId, sessionId, termId },
+        });
+        setMessage("Fee plan created.");
+      }
+      setEditingPlanId(null);
       setTitle("");
       setAmount("");
       setDescription("");
       setMinimumPayment("");
       setInstallmentAmount("");
-      setMessage("Fee plan created.");
+      setPolicy("full_only");
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to create fee plan.");
@@ -421,7 +427,7 @@ export function SchoolFinanceManagementScreen() {
       {tab === "plans" && (
         <>
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Create fee plan</Text>
+            <Text style={styles.sectionTitle}>{editingPlanId ? "Edit fee plan" : "Create fee plan"}</Text>
             <Text style={styles.label}>Title</Text>
             <TextInput value={title} onChangeText={setTitle} style={styles.input} placeholder="e.g. First Term Tuition" />
             <Text style={styles.label}>Amount (NGN)</Text>
@@ -440,7 +446,33 @@ export function SchoolFinanceManagementScreen() {
             {policy === "fixed_installment" && <><Text style={styles.label}>Installment amount</Text><TextInput value={installmentAmount} onChangeText={setInstallmentAmount} keyboardType="decimal-pad" style={styles.input} placeholder="Installment amount" /></>}
             <Text style={styles.label}>Description</Text>
             <TextInput value={description} onChangeText={setDescription} style={styles.input} placeholder="Optional description" />
-            <Pressable disabled={saving} onPress={() => void createFeePlan()} style={[styles.primaryButton, saving && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Saving…" : "Create fee plan"}</Text></Pressable>
+            <Pressable disabled={saving} onPress={() => void createFeePlan()} style={[styles.primaryButton, saving && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Saving…" : editingPlanId ? "Save fee plan changes" : "Create fee plan"}</Text></Pressable>
+            {editingPlanId && <Pressable onPress={() => { setEditingPlanId(null); setTitle(""); setAmount(""); setDescription(""); setMinimumPayment(""); setInstallmentAmount(""); setPolicy("full_only"); }} style={styles.cancel}><Text style={styles.cancelText}>Cancel editing</Text></Pressable>}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Existing fee plans ({plans.length})</Text>
+            {plans.map((plan) => (
+              <View key={plan._id} style={styles.planRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cardTitle}>{plan.title}</Text>
+                  <Text style={styles.meta}>{money(plan.totalAmount ?? plan.amount)} · {String(plan.paymentPolicy?.mode || "full only").replace(/_/g, " ")}</Text>
+                </View>
+                <Pressable onPress={() => {
+                  setEditingPlanId(plan._id);
+                  setTitle(plan.title);
+                  setAmount(String(plan.totalAmount ?? plan.amount ?? ""));
+                  setDescription(plan.description || "");
+                  setPolicy((plan.paymentPolicy?.mode as "full_only" | "flexible_partial" | "fixed_installment") || "full_only");
+                  setMinimumPayment(String(plan.paymentPolicy?.minimumPaymentAmount ?? ""));
+                  setInstallmentAmount(String(plan.paymentPolicy?.installmentAmount ?? ""));
+                  setTab("plans");
+                }} style={styles.secondaryButton}>
+                  <Text style={styles.secondaryText}>Edit</Text>
+                </Pressable>
+              </View>
+            ))}
+            {!plans.length && <Text style={styles.meta}>No fee plans created yet.</Text>}
           </View>
 
           <View style={styles.card}>
@@ -625,6 +657,7 @@ const styles = StyleSheet.create({
   secondaryText: { color: "#075985", fontSize: 10, fontWeight: "900" },
   inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 13 },
   cardTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
+  planRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#EEF2F6" },
   meta: { color: "#64748B", fontSize: 10, marginTop: 6 },
   row: { flexDirection: "row", justifyContent: "space-between", marginTop: 9 },
   amount: { color: "#1E293B", fontSize: 11, fontWeight: "900" },
