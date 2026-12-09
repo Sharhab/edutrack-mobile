@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -96,6 +96,8 @@ export function ReportCardScreen({ role }: Props) {
   const [offline, setOffline] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
+  const reportRequestId = useRef(0);
+  const [reportLoading, setReportLoading] = useState(false);
 
   const partition = useMemo(() => ({
     accountId: user?.id ?? "",
@@ -155,6 +157,8 @@ export function ReportCardScreen({ role }: Props) {
 
   const loadReport = useCallback(async () => {
     if (!studentId || !sessionId || (viewMode === "term" && !termId) || !user?.id) return;
+    const requestId = ++reportRequestId.current;
+    setReportLoading(true);
     setError("");
     setReport(null);
     setCumulativeReport(null);
@@ -171,6 +175,7 @@ export function ReportCardScreen({ role }: Props) {
           `/report-cards/student/${encodeURIComponent(studentId)}/cumulative?sessionId=${encodeURIComponent(sessionId)}`,
           { token },
         );
+        if (requestId !== reportRequestId.current) return;
         setCumulativeReport(result.report);
         setOffline(false);
         await offlineRepository.putCache(partition, "report-card", cacheKey, result.report, 30 * 60 * 1000);
@@ -179,11 +184,13 @@ export function ReportCardScreen({ role }: Props) {
           `/report-cards/student/${encodeURIComponent(studentId)}?sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`,
           { token },
         );
+        if (requestId !== reportRequestId.current) return;
         setReport(result.reportCard);
         setOffline(false);
         await offlineRepository.putCache(partition, "report-card", cacheKey, result.reportCard, 30 * 60 * 1000);
       }
     } catch (caught) {
+      if (requestId !== reportRequestId.current) return;
       if (viewMode === "annual") {
         const cached = await offlineRepository.getCache<CumulativeReport>(
           partition, "report-card", cacheKey, { allowStale: true }
@@ -205,11 +212,16 @@ export function ReportCardScreen({ role }: Props) {
           setError(caught instanceof Error ? caught.message : "Unable to load report card.");
         }
       }
+    } finally {
+      if (requestId === reportRequestId.current) setReportLoading(false);
     }
   }, [studentId, sessionId, termId, viewMode, user?.id, partition]);
 
   useEffect(() => { void loadOptions(); }, [loadOptions]);
-  useEffect(() => { if (!loading) void loadReport(); }, [loading, loadReport]);
+  useEffect(() => {
+    if (!loading) void loadReport();
+    return () => { reportRequestId.current += 1; };
+  }, [loading, loadReport]);
 
   const selectedChild = children.find((child) => child._id === studentId);
   const comments = report?.comments ?? {};
@@ -284,7 +296,7 @@ export function ReportCardScreen({ role }: Props) {
         </>
       )}
 
-      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 28 }} /> : null}
+      {(loading || reportLoading) ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 28 }} /> : null}
       {offline && <Text style={styles.offline}>Offline · saved report card may be out of date</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
 
@@ -394,7 +406,7 @@ export function ReportCardScreen({ role }: Props) {
           )}
         </>
       )}
-      {!report && !(viewMode === "annual" && cumulativeReport) && !loading && !error && (
+      {!report && !(viewMode === "annual" && cumulativeReport) && !loading && !reportLoading && !error && (
         <View style={styles.empty}><Text style={styles.sectionTitle}>Report card not available</Text><Text style={styles.subtitle}>The school may not have generated or published this report yet.</Text></View>
       )}
       {!!selectedChild && <Text style={styles.footer}>Viewing {[selectedChild.firstName, selectedChild.middleName, selectedChild.lastName].filter(Boolean).join(" ")}</Text>}
