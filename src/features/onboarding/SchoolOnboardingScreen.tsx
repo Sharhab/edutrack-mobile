@@ -17,7 +17,7 @@ const PLAN_PRICING = {
 } as const;
 const MAX_LOGO_SIZE = 2 * 1024 * 1024;
 const ALLOWED_LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const formatNaira = (amount: number) => \`₦\${amount.toLocaleString("en-NG")}\`;
+const formatNaira = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
 
 export function SchoolOnboardingScreen() {
   const router = useRouter();
@@ -66,7 +66,7 @@ export function SchoolOnboardingScreen() {
       const mimeType = logo.mimeType ?? (extension.toLowerCase() === "png" ? "image/png" : "image/jpeg");
       data.append("logo", {
         uri: logo.uri,
-        name: logo.fileName ?? \`school-logo.\${extension}\`,
+        name: logo.fileName ?? `school-logo.${extension}`,
         type: mimeType,
       } as unknown as Blob);
     }
@@ -159,7 +159,7 @@ export function SchoolOnboardingScreen() {
 
       {!success && (
         <View style={styles.progressWrap}>
-          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: \`\${(step / 3) * 100}%\` }]} /></View>
+          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${(step / 3) * 100}%` }]} /></View>
           <View style={styles.progressLabels}>
             {(["School details", "Choose plan", "Secure account"] as const).map((label, index) => (
               <Text key={label} style={[styles.progressLabel, step === index + 1 && styles.progressLabelActive]}>{index + 1}. {label}</Text>
@@ -190,7 +190,7 @@ export function SchoolOnboardingScreen() {
                 <TextInput value={schoolName} onChangeText={setSchoolName} style={styles.input} placeholder="School name" />
                 <Text style={styles.label}>School portal slug</Text>
                 <TextInput value={slug} onChangeText={(value) => setSlug(value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-"))} autoCapitalize="none" autoCorrect={false} style={styles.input} placeholder="my-school" />
-                <Text style={styles.helper}>{slug ? \`https://\${slug}.edutrack.cloud\` : "Your school portal address"}</Text>
+                <Text style={styles.helper}>{slug ? `https://${slug}.edutrack.cloud` : "Your school portal address"}</Text>
                 <Text style={styles.label}>Phone</Text>
                 <TextInput value={phone} onChangeText={setPhone} style={styles.input} keyboardType="phone-pad" placeholder="School phone number" />
                 <Text style={styles.label}>Address</Text>
@@ -246,7 +246,7 @@ export function SchoolOnboardingScreen() {
               <View style={styles.panel}>
                 <Text style={styles.section}>Registration summary</Text>
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>School</Text><Text style={styles.summaryValue}>{schoolName || "—"}</Text></View>
-                <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Portal</Text><Text style={styles.summaryValue}>{slug ? \`\${slug}.edutrack.cloud\` : "—"}</Text></View>
+                <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Portal</Text><Text style={styles.summaryValue}>{slug ? `${slug}.edutrack.cloud` : "—"}</Text></View>
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Administrator</Text><Text style={styles.summaryValue}>{[firstName, lastName].filter(Boolean).join(" ") || "—"}</Text></View>
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Plan</Text><Text style={styles.summaryValue}>{plan.toUpperCase()} · {billingCycle}</Text></View>
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Subscription</Text><Text style={styles.summaryValue}>{formatNaira(price)}</Text></View>
