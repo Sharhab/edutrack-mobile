@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "./config";
+import { fetch as expoFetch } from "expo/fetch";
 import { sessionStorage } from "@/services/session";
 import { getMobileDeviceHeaders } from "@/services/device";
 import { offlineRepository } from "@/database/offlineRepository";
@@ -224,7 +225,7 @@ export async function apiUpload<T>(
   }
 
   const sendUpload = async (accessToken: string) => {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await expoFetch(`${API_BASE_URL}${path}`, {
       method: "POST",
       headers: {
         Accept: "application/json",
