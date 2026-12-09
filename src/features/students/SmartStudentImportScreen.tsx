@@ -53,6 +53,7 @@ export function SmartStudentImportScreen() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});
 
   const readyRows = useMemo(
     () => preview?.rows.filter((row) => row.status === "ready") ?? [],
@@ -93,6 +94,7 @@ export function SmartStudentImportScreen() {
       // object as a FormData part is not supported by the current iOS fetch runtime.
       const nativeFile = new ExpoFile(file.uri);
       const form = new FormData();
+      form.append("columnMapping", JSON.stringify(columnMapping));
       form.append("file", nativeFile);
       const data = await apiUpload<Preview>("/data-import/students/preview", form, token);
       setPreview(data);
@@ -101,6 +103,32 @@ export function SmartStudentImportScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const updateRow = (rowNumber: number, patch: Partial<ImportRow>) => {
+    setPreview(current => {
+      if (!current) return current;
+      const rows = current.rows.map(row => row.rowNumber === rowNumber ? { ...row, ...patch } : row);
+      const admissions = new Set<string>();
+      const normalized = rows.map(row => {
+        const key = row.admissionNumber.trim().toLowerCase();
+        const duplicate = Boolean(key && admissions.has(key));
+        if (key) admissions.add(key);
+        const missing = row.firstName.trim().length < 2 || row.lastName.trim().length < 2 || !row.admissionNumber.trim() || !row.classId;
+        const status: ImportRow["status"] = duplicate ? "duplicate" : missing ? "incomplete" : "ready";
+        return { ...row, status, warnings: [
+          ...(row.firstName.trim().length < 2 ? ["First name is required"] : []),
+          ...(row.lastName.trim().length < 2 ? ["Last name is required"] : []),
+          ...(!row.admissionNumber.trim() ? ["Admission number is required"] : []),
+          ...(!row.classId ? ["Select or match a valid school class"] : []),
+          ...(duplicate ? ["Duplicate admission number in this import"] : []),
+        ] };
+      });
+      const ready = normalized.filter(row => row.status === "ready").length;
+      return { ...current, rows: normalized, ready, incomplete: normalized.filter(row => row.status === "incomplete").length,
+        duplicates: normalized.filter(row => row.status === "duplicate").length,
+        invalid: normalized.filter(row => row.status === "invalid").length };
+    });
   };
 
   const importReadyRows = async () => {
@@ -165,11 +193,37 @@ export function SmartStudentImportScreen() {
             <Stat label="Incomplete" value={preview.incomplete} />
             <Stat label="Invalid / duplicate" value={preview.invalid + preview.duplicates} />
           </View>
-          <Text style={styles.note}>No records have been saved yet. Review the row results below. Only rows marked Ready will be submitted.</Text>
+          <Text style={styles.note}>No records have been saved yet. Review and correct the extracted rows below. Only rows marked Ready will be submitted.</Text>
+          <View style={styles.mappingCard}>
+            <Text style={styles.mappingTitle}>Match spreadsheet columns</Text>
+            <Text style={styles.note}>Choose the header used for each field, then analyze again to apply the mapping.</Text>
+            {([
+              ["firstName","First name"],["middleName","Middle name"],["lastName","Last name"],
+              ["admissionNumber","Admission number"],["className","Class / arm"],["gender","Gender"],
+              ["dateOfBirth","Date of birth"],["phone","Phone"],["email","Email"],
+            ] as [string,string][]).map(([field,label]) => (
+              <View key={field} style={styles.mappingRow}>
+                <Text style={styles.mappingLabel}>{label}</Text>
+                <View style={styles.mappingChoices}>
+                  <Pressable onPress={() => setColumnMapping(current => ({...current,[field]:""}))}>
+                    <Text style={[styles.mappingChoice,!columnMapping[field]&&styles.mappingChoiceActive]}>Auto</Text>
+                  </Pressable>
+                  {preview.headers.map(header => (
+                    <Pressable key={header} onPress={() => setColumnMapping(current => ({...current,[field]:header}))}>
+                      <Text style={[styles.mappingChoice,columnMapping[field]===header&&styles.mappingChoiceActive]}>{header}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ))}
+            <Pressable disabled={loading} onPress={() => void analyze()} style={styles.remapButton}>
+              <Text style={styles.remapText}>Apply mapping and re-analyze</Text>
+            </Pressable>
+          </View>
           {preview.rows.map((row) => (
             <View key={row.rowNumber} style={styles.row}>
               <View style={styles.rowTop}>
-                <Text style={styles.rowName}>Row {row.rowNumber}: {[row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ") || "Unnamed student"}</Text>
+                <Text style={styles.rowName}>Row {row.rowNumber} · {row.status.toUpperCase()}</Text>
                 <Text style={[styles.status, row.status === "ready" ? styles.good : styles.warn]}>{row.status.toUpperCase()}</Text>
               </View>
               <Text style={styles.detail}>Admission: {row.admissionNumber || "Not supplied"}{row.admissionNumberGenerated ? " · generated" : ""}</Text>
@@ -231,7 +285,7 @@ const styles = StyleSheet.create({
   statValue: { color: "#0B6E99", fontSize: 19, fontWeight: "900" },
   statLabel: { color: "#64748B", fontSize: 9, marginTop: 3 },
   note: { color: "#64748B", fontSize: 11, lineHeight: 17, marginTop: 10 },
-  row: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 12, marginTop: 9 },
+  mappingCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 11, padding: 12, marginTop: 14 },\n  mappingTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },\n  mappingRow: { marginTop: 10 },\n  mappingLabel: { color: "#475569", fontSize: 10, fontWeight: "800" },\n  mappingChoices: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 5 },\n  mappingChoice: { color: "#64748B", backgroundColor: "#F1F5F9", borderRadius: 6, paddingHorizontal: 7, paddingVertical: 5, fontSize: 9 },\n  mappingChoiceActive: { color: "#075985", backgroundColor: "#DFF2FA", fontWeight: "900" },\n  remapButton: { backgroundColor: "#E4F4FA", borderRadius: 8, padding: 10, alignItems: "center", marginTop: 12 },\n  remapText: { color: "#075985", fontSize: 10, fontWeight: "900" },\n  rowInput: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 7, padding: 8, marginTop: 6, color: "#1E293B", fontSize: 11 },\n  row: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 12, marginTop: 9 },
   rowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
   rowName: { color: "#1E293B", fontSize: 12, fontWeight: "900", flex: 1 },
   status: { fontSize: 9, fontWeight: "900" },
