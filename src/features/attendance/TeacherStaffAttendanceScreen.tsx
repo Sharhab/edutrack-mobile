@@ -106,7 +106,8 @@ export function TeacherStaffAttendanceScreen() {
       if (result.error === "user_cancel" || result.error === "system_cancel" || result.error === "app_cancel") {
         throw new Error("Fingerprint verification was cancelled. Attendance was not recorded.");
       }
-      if (result.error === "lockout" || result.error === "lockout_permanent") {
+      const authError = String(result.error);
+      if (authError === "lockout" || authError === "lockout_permanent") {
         throw new Error("Fingerprint authentication is temporarily locked. Unlock it in your phone settings and try again.");
       }
       throw new Error("Fingerprint verification failed. Attendance was not recorded.");
