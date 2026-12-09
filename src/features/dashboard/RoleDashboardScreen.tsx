@@ -253,6 +253,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const shortcuts: Array<{ label: string; href: string }> = [];
   if (role === "school_admin") {
     shortcuts.push(
+      { label: "Generate report cards", href: "./report-cards" },
+      { label: "Smart data import", href: "./import-students" },
       { label: "CBT exams", href: "./exams" },
       { label: "Create exam", href: "./create-exam" },
       { label: "Finance", href: "./finance" },
