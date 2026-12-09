@@ -76,6 +76,10 @@ export function SchoolFinanceManagementScreen() {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [sharingReceipt, setSharingReceipt] = useState("");
   const [tab, setTab] = useState<Tab>("plans");
+  const [invoiceFilter, setInvoiceFilter] = useState<"all" | "paid" | "partial" | "unpaid">("all");
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [paymentSearch, setPaymentSearch] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const [classId, setClassId] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
@@ -360,6 +364,37 @@ export function SchoolFinanceManagementScreen() {
     }
   }
 
+  const filteredInvoices = invoices.filter((invoice) => {
+    const status = String(invoice.status || "unpaid").toLowerCase();
+    const matchesStatus = invoiceFilter === "all" || status === invoiceFilter;
+    const student = typeof invoice.studentId === "object"
+      ? [invoice.studentId.firstName, invoice.studentId.middleName, invoice.studentId.lastName, invoice.studentId.admissionNumber].filter(Boolean).join(" ")
+      : String(invoice.studentId || "");
+    const query = invoiceSearch.trim().toLowerCase();
+    const matchesSearch = !query || [invoice.invoiceNumber, invoice.title, student].filter(Boolean).join(" ").toLowerCase().includes(query);
+    return matchesStatus && matchesSearch;
+  });
+  const filteredPayments = payments.filter((payment) => {
+    const status = String(payment.status || "unknown").toLowerCase();
+    const matchesStatus = paymentStatusFilter === "all" || status === paymentStatusFilter;
+    const student = typeof payment.studentId === "object"
+      ? [payment.studentId.firstName, payment.studentId.middleName, payment.studentId.lastName].filter(Boolean).join(" ")
+      : String(payment.studentId || "");
+    const query = paymentSearch.trim().toLowerCase();
+    return matchesStatus && (!query || [student, payment.method, payment.status].filter(Boolean).join(" ").toLowerCase().includes(query));
+  });
+  const invoiceTotals = invoices.reduce((totals, invoice) => ({
+    billed: totals.billed + Number(invoice.totalAmount ?? invoice.amount ?? 0),
+    paid: totals.paid + Number(invoice.amountPaid ?? 0),
+    outstanding: totals.outstanding + Number(invoice.balance ?? (Number(invoice.totalAmount ?? invoice.amount ?? 0) - Number(invoice.amountPaid ?? 0))),
+  }), { billed: 0, paid: 0, outstanding: 0 });
+  const invoiceCounts = {
+    all: invoices.length,
+    paid: invoices.filter((item) => item.status === "paid").length,
+    partial: invoices.filter((item) => item.status === "partial").length,
+    unpaid: invoices.filter((item) => item.status === "unpaid").length,
+  };
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
@@ -448,8 +483,22 @@ export function SchoolFinanceManagementScreen() {
 
       {tab === "invoices" && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Generated invoices ({invoices.length})</Text>
-          {invoices.map((invoice) => (
+          <Text style={styles.sectionTitle}>Invoice summary</Text>
+          <View style={styles.summaryGrid}>
+            <View style={styles.summaryCard}><Text style={styles.summaryLabel}>Billed</Text><Text style={styles.summaryValue}>{money(invoiceTotals.billed)}</Text></View>
+            <View style={styles.summaryCard}><Text style={styles.summaryLabel}>Collected</Text><Text style={styles.summaryValue}>{money(invoiceTotals.paid)}</Text></View>
+            <View style={styles.summaryCard}><Text style={styles.summaryLabel}>Outstanding</Text><Text style={styles.summaryValue}>{money(invoiceTotals.outstanding)}</Text></View>
+          </View>
+          <TextInput value={invoiceSearch} onChangeText={setInvoiceSearch} style={styles.input} placeholder="Search student, invoice number or fee title" />
+          <View style={styles.choices}>
+            {(["all", "paid", "partial", "unpaid"] as const).map((item) => (
+              <Pressable key={item} onPress={() => setInvoiceFilter(item)}>
+                <Text style={[styles.choice, invoiceFilter === item && styles.choiceActive]}>{item.toUpperCase()} ({invoiceCounts[item]})</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.sectionTitle}>Generated invoices ({filteredInvoices.length})</Text>
+          {filteredInvoices.map((invoice) => (
             <View key={invoice._id} style={styles.card}>
               <Text style={styles.cardTitle}>{invoice.invoiceNumber || invoice.title || "School invoice"}</Text>
               <Text style={styles.meta}>{typeof invoice.studentId === "object" ? [invoice.studentId.firstName, invoice.studentId.middleName, invoice.studentId.lastName].filter(Boolean).join(" ") : "Student"}</Text>
@@ -460,7 +509,7 @@ export function SchoolFinanceManagementScreen() {
               {!!invoice.dueDate && <Text style={styles.meta}>Due {new Date(invoice.dueDate).toLocaleDateString()}</Text>}
             </View>
           ))}
-          {!invoices.length && <Text style={styles.meta}>No invoices have been generated yet. Assign a fee plan to a class to create student invoices.</Text>}
+          {!filteredInvoices.length && <Text style={styles.meta}>{invoices.length ? "No invoices match your search or selected status." : "No invoices have been generated yet. Assign a fee plan to a class to create student invoices."}</Text>}
         </View>
       )}
 
@@ -490,8 +539,16 @@ export function SchoolFinanceManagementScreen() {
               </Pressable>
             </View>
           ))}
-          <Text style={styles.sectionTitle}>Payment history</Text>
-          {payments.map((payment) => (
+          <Text style={styles.sectionTitle}>Payment history ({filteredPayments.length})</Text>
+          <TextInput value={paymentSearch} onChangeText={setPaymentSearch} style={styles.input} placeholder="Search student, method or status" />
+          <View style={styles.choices}>
+            {["all", ...Array.from(new Set(payments.map((item) => String(item.status || "unknown").toLowerCase())))].map((item) => (
+              <Pressable key={item} onPress={() => setPaymentStatusFilter(item)}>
+                <Text style={[styles.choice, paymentStatusFilter === item && styles.choiceActive]}>{item.replace("_", " ").toUpperCase()}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {filteredPayments.map((payment) => (
             <View key={payment._id} style={styles.card}>
               <Text style={styles.cardTitle}>{typeof payment.studentId === "object" ? [payment.studentId.firstName, payment.studentId.middleName, payment.studentId.lastName].filter(Boolean).join(" ") : "Student payment"}</Text>
               <View style={styles.row}><Text style={styles.meta}>Amount</Text><Text style={styles.amount}>{money(payment.amount)}</Text></View>
@@ -499,6 +556,7 @@ export function SchoolFinanceManagementScreen() {
               {!!payment.createdAt && <Text style={styles.meta}>{new Date(payment.createdAt).toLocaleString()}</Text>}
             </View>
           ))}
+          {!filteredPayments.length && <Text style={styles.meta}>No payments match your search or selected status.</Text>}
         </View>
       )}
 
@@ -540,6 +598,10 @@ const styles = StyleSheet.create({
   card: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 13, padding: 15, marginTop: 12 },
   section: { marginTop: 20 },
   sectionTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900", marginBottom: 8 },
+  summaryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 12 },
+  summaryCard: { flexGrow: 1, minWidth: "30%", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 10, padding: 11 },
+  summaryLabel: { color: "#64748B", fontSize: 9, fontWeight: "700" },
+  summaryValue: { color: "#0B6E99", fontSize: 13, fontWeight: "900", marginTop: 6 },
   label: { color: "#475569", fontSize: 11, fontWeight: "800", marginTop: 12, marginBottom: 7 },
   input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 11, color: "#1E293B", fontSize: 12 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
