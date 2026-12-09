@@ -281,6 +281,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "School profile & branding", href: "./settings" },
       { label: "Announcements", href: "./announcements" },
       { label: "Student attendance monitoring", href: "./attendance" },
+      { label: "Staff attendance monitoring", href: "./teacher-attendance" },
       { label: "Staff attendance settings", href: "./teacher-attendance-settings" },
     );
   } else if (role === "teacher") {
