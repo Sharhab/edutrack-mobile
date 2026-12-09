@@ -27,7 +27,7 @@ export function ParentAttendanceScreen() {
   const [children, setChildren] = useState<Child[]>([]);
   const [studentId, setStudentId] = useState("");
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [summary, setSummary] = useState<AttendanceResponse["summary"]>(null);
+  const [summary, setSummary] = useState<AttendanceResponse["summary"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
