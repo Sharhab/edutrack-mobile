@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -50,6 +51,7 @@ export function SchoolDirectoryScreen() {
   const [type, setType] = useState<DirectoryType>("students");
   const [items, setItems] = useState<DirectoryItem[]>([]);
   const [query, setQuery] = useState("");
+  const [studentStatus, setStudentStatus] = useState("all");
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
@@ -114,6 +116,28 @@ export function SchoolDirectoryScreen() {
           </Pressable>
         ))}
       </View>
+      {type === "students" && (
+        <>
+          <View style={styles.actions}>
+            <Pressable onPress={() => router.push("/(admin)/enroll-student" as never)} style={styles.actionPrimary}><Text style={styles.actionPrimaryText}>+ Enroll student</Text></Pressable>
+            <Pressable onPress={() => router.push("/(admin)/import-students" as never)} style={styles.action}><Text style={styles.actionText}>Smart import</Text></Pressable>
+            <Pressable onPress={() => router.push("/(admin)/student-csv-import" as never)} style={styles.action}><Text style={styles.actionText}>Paste from Excel</Text></Pressable>
+            <Pressable onPress={() => router.push("/(admin)/student-accounts" as never)} style={styles.action}><Text style={styles.actionText}>Login accounts</Text></Pressable>
+          </View>
+          <View style={styles.stats}>
+            {([["Total",studentCounts.total],["Active",studentCounts.active],["Inactive",studentCounts.inactive],["Suspended",studentCounts.suspended],["Graduated",studentCounts.graduated],["Login accounts",studentCounts.accounts]] as [string,number][]).map(([label,value]) => (
+              <View key={label} style={styles.stat}><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>
+            ))}
+          </View>
+          <View style={styles.filters}>
+            {(["all","active","inactive","suspended","graduated"] as const).map(value => (
+              <Pressable key={value} onPress={() => setStudentStatus(value)}>
+                <Text style={[styles.filter,studentStatus===value&&styles.filterActive]}>{value[0].toUpperCase()+value.slice(1)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
       <TextInput value={query} onChangeText={setQuery} placeholder={`Search ${type}…`} style={styles.search} autoCapitalize="none" />
       {offline && <Text style={styles.offline}>Offline · saved directory may be out of date</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
@@ -121,7 +145,16 @@ export function SchoolDirectoryScreen() {
         <View key={String(item._id ?? item.id ?? index)} style={styles.item}>
           <Text style={styles.itemTitle}>{itemTitle(item, type)}</Text>
           {!!itemSubtitle(item, type) && <Text style={styles.itemSubtitle}>{itemSubtitle(item, type)}</Text>}
-          {type === "students" && typeof item.status === "string" && <Text style={styles.status}>{item.status}</Text>}
+          {type === "students" && (
+            <>
+              <Text style={styles.status}>{String(item.status || "active")}</Text>
+              <Text style={styles.accountStatus}>
+                {((item.loginAccount as Record<string, unknown> | undefined)?.exists)
+                  ? ((item.loginAccount as Record<string, unknown>).active ? "Login account active" : "Login account disabled")
+                  : "No student login account"}
+              </Text>
+            </>
+          )}
           {type === "students" && (
             <Pressable onPress={() => router.push(`/(admin)/students/${String(item._id ?? item.id)}` as never)} style={styles.editButton}>
               <Text style={styles.editText}>Edit student</Text>
@@ -150,13 +183,29 @@ const styles = StyleSheet.create({
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 },
+  actionPrimary: { backgroundColor: "#0B6E99", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10 },
+  actionPrimaryText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
+  action: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 10, paddingVertical: 10 },
+  actionText: { color: "#075985", fontSize: 10, fontWeight: "800" },
+  stats: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 12 },
+  stat: { flexGrow: 1, minWidth: "28%", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 9, padding: 10 },
+  statValue: { color: "#0B6E99", fontSize: 18, fontWeight: "900" },
+  statLabel: { color: "#64748B", fontSize: 9, marginTop: 3 },
+  filters: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 13 },
+  filter: { color: "#64748B", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7, fontSize: 10, fontWeight: "800" },
+  filterActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   tabs: { flexDirection: "row", gap: 8, marginTop: 20 },
   tab: { color: "#64748B", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, fontSize: 11, fontWeight: "800" },
   tabActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   search: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 11, padding: 13, marginTop: 15, color: "#1E293B", fontSize: 13 },
   offline: { color: "#8A4B08", backgroundColor: "#FFF2D8", borderRadius: 9, padding: 10, marginTop: 13, fontSize: 11 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 13, fontSize: 12 },
+  rowActions: { flexDirection: "row", gap: 8, alignItems: "center" },
   editButton: { alignSelf: "flex-start", backgroundColor: "#E4F4FA", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 10 },
+  deleteButton: { alignSelf: "flex-start", backgroundColor: "#FEE2E2", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 10 },
+  deleteText: { color: "#B91C1C", fontSize: 10, fontWeight: "900" },
+  accountStatus: { color: "#64748B", fontSize: 10, marginTop: 4 },
   editText: { color: "#075985", fontSize: 10, fontWeight: "900" },
   item: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 12, padding: 14, marginTop: 9 },
   itemTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
