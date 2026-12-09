@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -330,6 +331,41 @@ export function SchoolFinanceManagementScreen() {
   }
 
 
+  async function cancelPayment(payment: Payment) {
+    Alert.alert(
+      "Cancel recorded payment?",
+      "This reverses the payment from the student's fee balance, updates the invoice and marks its receipt as cancelled. Continue only if this payment was recorded incorrectly.",
+      [
+        { text: "Keep payment", style: "cancel" },
+        {
+          text: "Cancel payment",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setSaving(true);
+              setError("");
+              setMessage("");
+              try {
+                const token = await sessionStorage.getToken();
+                if (!token) throw new Error("Please sign in again.");
+                await apiRequest(`/finance/fees/payments/${encodeURIComponent(payment._id)}/cancel`, {
+                  method: "PATCH",
+                  token,
+                });
+                setMessage("Payment cancelled. Student balance, invoice and receipt status have been updated.");
+                await load();
+              } catch (caught) {
+                setError(caught instanceof Error ? caught.message : "Unable to cancel payment.");
+              } finally {
+                setSaving(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }
+
   async function shareReceipt(receipt: Receipt) {
     setSharingReceipt(receipt._id);
     setError("");
@@ -598,6 +634,11 @@ export function SchoolFinanceManagementScreen() {
               <View style={styles.row}><Text style={styles.meta}>Amount</Text><Text style={styles.amount}>{money(payment.amount)}</Text></View>
               <Text style={styles.meta}>{payment.method || "Payment"} · {payment.status || "unknown"}</Text>
               {!!payment.createdAt && <Text style={styles.meta}>{new Date(payment.createdAt).toLocaleString()}</Text>}
+              {String(payment.status || "").toLowerCase() === "success" && (
+                <Pressable disabled={saving} onPress={() => cancelPayment(payment)} style={[styles.cancelPaymentButton, saving && styles.disabled]}>
+                  <Text style={styles.cancelPaymentText}>Cancel recorded payment</Text>
+                </Pressable>
+              )}
             </View>
           ))}
           {!filteredPayments.length && <Text style={styles.meta}>No payments match your search or selected status.</Text>}
@@ -664,6 +705,8 @@ const styles = StyleSheet.create({
   status: { color: "#0B6E99", textTransform: "capitalize", fontSize: 10, fontWeight: "900", marginTop: 8 },
   cancel: { alignSelf: "center", padding: 10 },
   cancelText: { color: "#64748B", fontSize: 11, fontWeight: "800" },
+  cancelPaymentButton: { alignSelf: "flex-start", borderWidth: 1, borderColor: "#FECACA", backgroundColor: "#FEF2F2", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginTop: 10 },
+  cancelPaymentText: { color: "#B91C1C", fontSize: 10, fontWeight: "900" },
   disabled: { opacity: 0.5 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
   success: { color: "#166534", backgroundColor: "#DCFCE7", borderRadius: 9, padding: 10, marginTop: 14, fontSize: 12 },
