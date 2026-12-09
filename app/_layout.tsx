@@ -21,10 +21,10 @@ function RootNavigator() {
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       if (!user || user.mustChangePassword) return;
-      const notificationId = response.notification.request.identifier;
+      const notificationId = String(response.notification.request.content.data?.notificationId ?? response.notification.request.identifier);
       if (handledResponse.current === notificationId) return;
       handledResponse.current = notificationId;
-      router.push(notificationRoutes[user.role] as never);
+      router.push({ pathname: notificationRoutes[user.role], params: { notificationId } } as never);
     });
 
     return () => subscription.remove();
