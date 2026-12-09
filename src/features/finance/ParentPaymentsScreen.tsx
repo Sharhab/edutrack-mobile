@@ -33,6 +33,7 @@ type Receipt = {
 };
 type Invoice = {
   _id: string;
+  studentFeeId?: string;
   invoiceNumber?: string;
   title?: string;
   amount?: number;
@@ -45,6 +46,21 @@ type Invoice = {
   dueDate?: string;
   createdAt?: string;
 };
+type StudentFeeAccount = {
+  _id: string;
+  title?: string;
+  totalAmount?: number;
+  amountPaid?: number;
+  balance?: number;
+  status?: string;
+  session?: string;
+  term?: string;
+  dueDate?: string;
+};
+type ChildFinance = {
+  finance?: { totalBilled?: number; totalPaid?: number; balance?: number };
+  studentFees?: StudentFeeAccount[];
+};
 
 const PAYMENT_CALLBACK_URL = "edutrack://payment-return";
 
@@ -53,6 +69,8 @@ export function ParentPaymentsScreen() {
   const [children, setChildren] = useState<Child[]>([]);
   const [studentId, setStudentId] = useState("");
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [feeAccounts, setFeeAccounts] = useState<StudentFeeAccount[]>([]);
+  const [financeSummary, setFinanceSummary] = useState<ChildFinance["finance"] | null>(null);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [sharingReceipt, setSharingReceipt] = useState("");
   const [pendingReference, setPendingReference] = useState("");
@@ -90,21 +108,33 @@ export function ParentPaymentsScreen() {
     const requestId = ++invoiceRequestId.current;
     if (!studentId) {
       setInvoices([]);
+      setFeeAccounts([]);
+      setFinanceSummary(null);
       setInvoicesLoading(false);
       return;
     }
     setInvoices([]);
+    setFeeAccounts([]);
+    setFinanceSummary(null);
     setInvoicesLoading(true);
     setError("");
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const rows = await apiRequest<Invoice[]>(
-        `/parent-payments/children/${encodeURIComponent(studentId)}/invoices`,
-        { token },
-      );
+      const [rows, finance] = await Promise.all([
+        apiRequest<Invoice[]>(
+          `/parent-payments/children/${encodeURIComponent(studentId)}/invoices`,
+          { token },
+        ),
+        apiRequest<ChildFinance>(
+          `/parent/children/${encodeURIComponent(studentId)}/summary`,
+          { token },
+        ),
+      ]);
       if (requestId !== invoiceRequestId.current) return;
       setInvoices(rows);
+      setFeeAccounts(Array.isArray(finance.studentFees) ? finance.studentFees : []);
+      setFinanceSummary(finance.finance || null);
     } catch (caught) {
       if (requestId !== invoiceRequestId.current) return;
       setError(caught instanceof Error ? caught.message : "Unable to load invoices.");
@@ -238,7 +268,11 @@ export function ParentPaymentsScreen() {
       <View style={styles.choices}>
         {children.map((child) => (
           <Pressable key={child._id} onPress={() => {
-              if (studentId !== child._id) setInvoices([]);
+              if (studentId !== child._id) {
+                setInvoices([]);
+                setFeeAccounts([]);
+                setFinanceSummary(null);
+              }
               setStudentId(child._id);
             }}>
             <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>
@@ -263,8 +297,48 @@ export function ParentPaymentsScreen() {
         </View>
       ) : null}
 
-      <Text style={styles.sectionTitle}>Invoices</Text>
-      {loading || invoicesLoading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : invoices.length ? invoices.map((invoice) => {
+      <Text style={styles.sectionTitle}>Fee balance summary · all terms</Text>
+      {loading || invoicesLoading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 18 }} /> : financeSummary ? (
+        <View style={styles.invoice}>
+          <View style={styles.row}><Text style={styles.rowLabel}>Total fees billed</Text><Text style={styles.amount}>{money(financeSummary.totalBilled)}</Text></View>
+          <View style={styles.row}><Text style={styles.rowLabel}>Total paid</Text><Text style={styles.amount}>{money(financeSummary.totalPaid)}</Text></View>
+          <View style={styles.row}><Text style={styles.rowLabel}>Outstanding · previous + current terms</Text><Text style={styles.balanceAmount}>{money(financeSummary.balance)}</Text></View>
+        </View>
+      ) : <Text style={styles.notice}>Fee balance summary is not available.</Text>}
+
+      <Text style={styles.sectionTitle}>Fee accounts · all terms</Text>
+      {loading || invoicesLoading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : feeAccounts.length ? feeAccounts.map((fee) => {
+        const linkedInvoice = invoices.find((invoice) => String(invoice.studentFeeId || "") === fee._id);
+        const feeBalance = Number(fee.balance ?? 0);
+        const feePaid = Number(fee.amountPaid ?? 0);
+        const feeTotal = Number(fee.totalAmount ?? 0);
+        const feeStatus = fee.status || (feeBalance <= 0 ? "paid" : feePaid > 0 ? "partial" : "unpaid");
+        const linkedInvoiceStatus = linkedInvoice?.paymentStatus ?? linkedInvoice?.status ?? "unpaid";
+        const canPay = feeBalance > 0 && linkedInvoice && !["paid", "cancelled"].includes(linkedInvoiceStatus);
+        return (
+          <View key={fee._id} style={styles.invoice}>
+            <View style={styles.invoiceTop}>
+              <Text style={styles.invoiceTitle}>{fee.title || "School fee"}</Text>
+              <Text style={[styles.status, feeStatus === "paid" ? styles.paid : feeStatus === "cancelled" ? styles.cancelled : styles.unpaid]}>{feeStatus}</Text>
+            </View>
+            <Text style={styles.date}>{[fee.session, fee.term].filter(Boolean).join(" · ") || "Academic period not recorded"}</Text>
+            <View style={styles.row}><Text style={styles.rowLabel}>Fee amount</Text><Text style={styles.amount}>{money(feeTotal)}</Text></View>
+            <View style={styles.row}><Text style={styles.rowLabel}>Paid</Text><Text style={styles.amount}>{money(feePaid)}</Text></View>
+            <View style={styles.row}><Text style={styles.rowLabel}>Outstanding</Text><Text style={styles.balanceAmount}>{money(feeBalance)}</Text></View>
+            {!!fee.dueDate && <Text style={styles.date}>Due {new Date(fee.dueDate).toLocaleDateString()}</Text>}
+            {canPay && linkedInvoice ? (
+              <Pressable disabled={!!busyId || !!pendingReference} onPress={() => void startPayment(linkedInvoice)} style={[styles.payButton, (!!busyId || !!pendingReference) && styles.disabled]}>
+                <Text style={styles.payText}>{busyId === linkedInvoice._id ? "Opening Paystack…" : "Pay this fee securely"}</Text>
+              </Pressable>
+            ) : feeBalance > 0 ? (
+              <Text style={styles.notice}>This outstanding fee has no linked payable invoice yet. Please contact the school to issue or reconcile its payment invoice.</Text>
+            ) : null}
+          </View>
+        );
+      }) : !loading ? <View style={styles.empty}><Text style={styles.invoiceTitle}>No fee accounts found</Text><Text style={styles.subtitle}>There are no fee accounts for the selected child.</Text></View> : null}
+
+      <Text style={styles.sectionTitle}>Other invoices</Text>
+      {loading || invoicesLoading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : invoices.filter((invoice) => !invoice.studentFeeId || !feeAccounts.some((fee) => fee._id === invoice.studentFeeId)).map((invoice) => {
         const invoiceStatus = invoice.paymentStatus ?? invoice.status ?? "unpaid";
         const paid = invoiceStatus === "paid";
         const cancelled = invoiceStatus === "cancelled";
@@ -336,6 +410,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
   rowLabel: { color: "#64748B", fontSize: 11 },
   amount: { color: "#1E293B", fontSize: 11, fontWeight: "900" },
+  balanceAmount: { color: "#B45309", fontSize: 11, fontWeight: "900" },
   date: { color: "#94A3B8", fontSize: 10, marginTop: 9 },
   payButton: { backgroundColor: "#0B6E99", borderRadius: 9, padding: 13, alignItems: "center", marginTop: 13 },
   payText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
