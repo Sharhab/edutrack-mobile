@@ -86,7 +86,7 @@ export function SchoolProfileSettingsScreen() {
 
   useEffect(() => { void load(); }, [load]);
 
-  function update<K extends keyof typeof form>(key: K, value: string) {
+  function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
