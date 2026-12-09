@@ -277,6 +277,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Form Master portal", href: "./form-master" },
       { label: "AI lesson notes", href: "./lesson-notes" },
       { label: "Grading scale", href: "./grading-scale" },
+      { label: "Results assessment scheme", href: "./result-scheme" },
       { label: "School profile & branding", href: "./settings" },
       { label: "Announcements", href: "./announcements" },
       { label: "Student attendance monitoring", href: "./attendance" },
