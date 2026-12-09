@@ -79,6 +79,12 @@ export function SchoolBillingScreen() {
         apiRequest<BillingHistory>("/billing/history", { token }),
       ]);
       const next = { subscription, history };
+      if (["starter", "growth", "premium"].includes(String(subscription?.plan || "").toLowerCase())) {
+        setSelectedPlan(String(subscription?.plan).toLowerCase() as "starter" | "growth" | "premium");
+      }
+      if (["monthly", "quarterly", "yearly"].includes(String(subscription?.billingCycle || "").toLowerCase())) {
+        setBillingCycle(String(subscription?.billingCycle).toLowerCase() as "monthly" | "quarterly" | "yearly");
+      }
       setSnapshot(next);
       setOffline(false);
       await offlineRepository.putCache(scope, "school-billing", "overview", next, 5 * 60 * 1000);
