@@ -195,6 +195,7 @@ export function ReportCardScreen({ role }: Props) {
         const cached = await offlineRepository.getCache<CumulativeReport>(
           partition, "report-card", cacheKey, { allowStale: true }
         ).catch(() => null);
+        if (requestId !== reportRequestId.current) return;
         if (cached) {
           setCumulativeReport(cached.value);
           setOffline(true);
@@ -205,6 +206,7 @@ export function ReportCardScreen({ role }: Props) {
         const cached = await offlineRepository.getCache<ReportCard>(
           partition, "report-card", cacheKey, { allowStale: true }
         ).catch(() => null);
+        if (requestId !== reportRequestId.current) return;
         if (cached) {
           setReport(cached.value);
           setOffline(true);
