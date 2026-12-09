@@ -142,6 +142,7 @@ export function GradingScaleScreen() {
     }
 
     const saveScope = scope; const saveClassId = selectedClassId; const saveLevel = selectedLevel;
+    const savePayload = { scope: saveScope, bands: normalized, ...(saveScope === "class" ? { classId: saveClassId } : {}), ...(saveScope === "level" ? { level: saveLevel } : {}) };
     setSaving(true);
     try {
       const token = await sessionStorage.getToken();
@@ -149,7 +150,7 @@ export function GradingScaleScreen() {
       const result = await apiRequest<{ configured: boolean; bands: Array<{ grade: string; minScore: number; maxScore: number; remark: string }> }>("/grading-scale", {
         method: "PUT",
         token,
-        body: { scope, bands: normalized, ...(scope === "class" ? { classId: selectedClassId } : {}), ...(scope === "level" ? { level: selectedLevel } : {}) },
+        body: savePayload,
       });
       if (saveScope !== scope || saveClassId !== selectedClassId || saveLevel !== selectedLevel) return;
       setConfigured(result.configured);
