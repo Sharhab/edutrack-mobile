@@ -100,7 +100,8 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
   return keys.flatMap((key) => {
     const value = data[key];
     if (!Array.isArray(value)) return [];
-    return value.map((item, index) => {
+    const visibleRows = role === "parent" ? value.slice(0, 5) : value;
+    return visibleRows.map((item, index) => {
       const row = item as Record<string, unknown>;
       const personName = [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ");
       const school = row.schoolId && typeof row.schoolId === "object" ? row.schoolId as Record<string, unknown> : null;
@@ -120,11 +121,12 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
             childFinance ? `Outstanding (all terms): ${money(childFinance.totalOutstanding)}` : "",
             currentTermFinance ? `Current term: ${money(currentTermFinance.totalOutstanding)} outstanding` : "",
           ].filter(Boolean).join(" · ")
-        : String(
-            row.message || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "") || (row.createdAt ? String(row.createdAt) : "")
-          );
+        : [
+            String(row.message || row.body || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "")),
+            row.createdAt ? new Date(String(row.createdAt)).toLocaleDateString() : "",
+          ].filter(Boolean).join(" · ");
       return {
-        title: title === "undefined" || !title ? `Item ${index + 1}` : title,
+        title: role === "parent" && key === "announcements" ? `Announcement: ${title}` : title === "undefined" || !title ? `Item ${index + 1}` : title,
         subtitle,
       };
     });
