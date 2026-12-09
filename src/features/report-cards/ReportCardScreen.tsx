@@ -19,7 +19,7 @@ function getSessionId(value: Item["sessionId"]): string {
   if (!value) return "";
   return typeof value === "object" ? String(value._id ?? "") : String(value);
 }
-type Child = { _id: string; firstName?: string; lastName?: string; admissionNumber?: string };
+type Child = { _id: string; firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string };
 type SubjectResult = {
   subjectName: string;
   subjectCode?: string;
@@ -32,7 +32,7 @@ type SubjectResult = {
   remark?: string;
 };
 type ReportCard = {
-  student: { firstName: string; lastName: string; admissionNumber: string; gender?: string; className?: string; classLevel?: string };
+  student: { firstName: string; middleName?: string; lastName: string; admissionNumber: string; gender?: string; className?: string; classLevel?: string };
   session: { name: string };
   term: { name: string; nextTermResumptionDate?: string | null };
   results: SubjectResult[];
@@ -237,7 +237,7 @@ export function ReportCardScreen({ role }: Props) {
           <View style={styles.choices}>
             {children.map((child) => (
               <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
-                <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>{child.firstName} {child.lastName}</Text>
+                <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>{[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}</Text>
               </Pressable>
             ))}
           </View>
@@ -288,7 +288,7 @@ export function ReportCardScreen({ role }: Props) {
         <>
           <View style={styles.reportHeader}>
             <Text style={styles.schoolName}>CUMULATIVE ANNUAL REPORT</Text>
-            <Text style={styles.studentName}>{cumulativeReport.student.firstName} {cumulativeReport.student.lastName}</Text>
+            <Text style={styles.studentName}>{[cumulativeReport.student.firstName, cumulativeReport.student.middleName, cumulativeReport.student.lastName].filter(Boolean).join(" ")}</Text>
             <Text style={styles.studentMeta}>{cumulativeReport.student.admissionNumber} · {cumulativeReport.student.className}</Text>
             <Text style={styles.studentMeta}>{cumulativeReport.session.name}</Text>
           </View>
@@ -334,7 +334,7 @@ export function ReportCardScreen({ role }: Props) {
         <>
           <View style={styles.reportHeader}>
             <Text style={styles.schoolName}>STUDENT REPORT CARD</Text>
-            <Text style={styles.studentName}>{report.student.firstName} {report.student.lastName}</Text>
+            <Text style={styles.studentName}>{[report.student.firstName, report.student.middleName, report.student.lastName].filter(Boolean).join(" ")}</Text>
             <Text style={styles.studentMeta}>{report.student.admissionNumber} · {report.student.className}</Text>
             <Text style={styles.studentMeta}>{report.session.name} · {report.term.name}</Text>
           </View>
@@ -393,7 +393,7 @@ export function ReportCardScreen({ role }: Props) {
       {!report && !loading && !error && (
         <View style={styles.empty}><Text style={styles.sectionTitle}>Report card not available</Text><Text style={styles.subtitle}>The school may not have generated or published this report yet.</Text></View>
       )}
-      {!!selectedChild && <Text style={styles.footer}>Viewing {selectedChild.firstName} {selectedChild.lastName}</Text>}
+      {!!selectedChild && <Text style={styles.footer}>Viewing {[selectedChild.firstName, selectedChild.middleName, selectedChild.lastName].filter(Boolean).join(" ")}</Text>}
     </ScrollView>
   );
 }
