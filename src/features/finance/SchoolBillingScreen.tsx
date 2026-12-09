@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
@@ -62,6 +62,9 @@ export function SchoolBillingScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState<"starter" | "growth" | "premium">("starter");
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "quarterly" | "yearly">("monthly");
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
   const scope = { accountId: user?.id ?? "", schoolId: user?.schoolId };
 
   const load = useCallback(async (manual = false) => {
@@ -95,11 +98,47 @@ export function SchoolBillingScreen() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const pricing = {
+    monthly: { starter: 10000, growth: 25000, premium: 50000 },
+    quarterly: { starter: 27000, growth: 67500, premium: 135000 },
+    yearly: { starter: 96000, growth: 240000, premium: 480000 },
+  };
+  const planRank = { starter: 1, growth: 2, premium: 3 };
   const sub = snapshot?.subscription;
   const history = snapshot?.history;
   const timeline = history?.timeline ?? [];
   const status = label(sub?.subscriptionStatus);
   const expiry = sub?.isTrial ? sub?.trialEndsAt : sub?.subscriptionExpiresAt;
+  const activePaid = sub?.subscriptionStatus === "active" && sub?.isActive === true &&
+    sub?.isTrial !== true && !!sub?.subscriptionExpiresAt &&
+    new Date(sub.subscriptionExpiresAt).getTime() > Date.now();
+  const currentPlan = (sub?.plan || "starter").toLowerCase() as keyof typeof planRank;
+  const downgrade = activePaid && planRank[selectedPlan] < (planRank[currentPlan] || 1);
+  const upgrade = activePaid && planRank[selectedPlan] > (planRank[currentPlan] || 1);
+  const selectedPrice = pricing[billingCycle][selectedPlan];
+
+  async function startCheckout() {
+    if (checkoutLoading || downgrade) return;
+    setCheckoutLoading(true);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const callbackUrl = Linking.createURL("subscription-payment-return");
+      const endpoint = upgrade ? "/billing/upgrade" : "/billing/paystack/initialize";
+      const result = await apiRequest<{ authorizationUrl?: string }>(endpoint, {
+        method: "POST",
+        token,
+        body: { plan: selectedPlan, billingCycle, callbackUrl },
+      });
+      if (!result.authorizationUrl) throw new Error("EduTrack did not return a secure checkout link.");
+      await Linking.openURL(result.authorizationUrl);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to start subscription checkout.");
+    } finally {
+      setCheckoutLoading(false);
+    }
+  }
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}>
@@ -129,6 +168,37 @@ export function SchoolBillingScreen() {
             <Metric label="Payment records" value={history?.summary?.totalPayments ?? 0} />
             <Metric label="Subscription records" value={history?.summary?.totalSubscriptions ?? 0} />
             <Metric label="Invoices" value={history?.summary?.totalInvoices ?? 0} />
+          </View>
+          <View style={styles.panel}>
+            <Text style={styles.sectionTitle}>Choose a plan or renew</Text>
+            <Text style={styles.meta}>Subscription payments are separate from student school-fee payments.</Text>
+            <View style={styles.choiceRow}>
+              {(["monthly", "quarterly", "yearly"] as const).map((cycle) => (
+                <Pressable key={cycle} onPress={() => setBillingCycle(cycle)} style={[styles.choice, billingCycle === cycle && styles.choiceSelected]}>
+                  <Text style={[styles.choiceText, billingCycle === cycle && styles.choiceTextSelected]}>{cycle}</Text>
+                  {cycle === "quarterly" && <Text style={styles.choiceHint}>Save 10%</Text>}
+                  {cycle === "yearly" && <Text style={styles.choiceHint}>Save 20%</Text>}
+                </Pressable>
+              ))}
+            </View>
+            {(["starter", "growth", "premium"] as const).map((plan) => {
+              const lower = activePaid && planRank[plan] < (planRank[currentPlan] || 1);
+              return (
+                <Pressable key={plan} disabled={lower || checkoutLoading} onPress={() => setSelectedPlan(plan)} style={[styles.planChoice, selectedPlan === plan && styles.planSelected, lower && styles.planDisabled]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.planChoiceTitle}>{plan.toUpperCase()}{sub?.plan === plan ? " · CURRENT" : ""}</Text>
+                    <Text style={styles.meta}>{plan === "starter" ? "For small schools" : plan === "growth" ? "For growing schools" : "Advanced school management"}</Text>
+                  </View>
+                  <Text style={styles.amount}>₦{pricing[billingCycle][plan].toLocaleString("en-NG")}</Text>
+                </Pressable>
+              );
+            })}
+            {downgrade && <Text style={styles.error}>Downgrading an active paid subscription is unavailable. Contact support for assistance.</Text>}
+            <Text style={styles.orderTotal}>Total: ₦{selectedPrice.toLocaleString("en-NG")} / {billingCycle}</Text>
+            <Pressable disabled={checkoutLoading || downgrade} onPress={() => void startCheckout()} style={[styles.checkoutButton, (checkoutLoading || downgrade) && styles.buttonDisabled]}>
+              <Text style={styles.checkoutText}>{checkoutLoading ? "Opening secure checkout…" : upgrade ? "Upgrade plan with Paystack" : "Renew / continue with Paystack"}</Text>
+            </Pressable>
+            <Text style={styles.meta}>Your plan changes only after EduTrack verifies successful payment with Paystack.</Text>
           </View>
           <View style={styles.panel}>
             <Text style={styles.sectionTitle}>Subscription details</Text>
@@ -192,6 +262,20 @@ const styles = StyleSheet.create({
   metricLabel: { color: "#64748B", fontSize: 10, fontWeight: "700", marginTop: 5 },
   panel: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 13, padding: 15, marginTop: 17 },
   sectionTitle: { color: "#142B3A", fontSize: 15, fontWeight: "900" },
+  choiceRow: { flexDirection: "row", gap: 7, marginTop: 14 },
+  choice: { flex: 1, borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, padding: 9, alignItems: "center" },
+  choiceSelected: { backgroundColor: "#0B6E99", borderColor: "#0B6E99" },
+  choiceText: { color: "#334155", fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+  choiceTextSelected: { color: "#FFFFFF" },
+  choiceHint: { color: "#0B6E99", fontSize: 8, marginTop: 3 },
+  planChoice: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 10, padding: 12, marginTop: 9 },
+  planSelected: { borderColor: "#0B6E99", backgroundColor: "#EAF6FB" },
+  planDisabled: { opacity: 0.4 },
+  planChoiceTitle: { color: "#142B3A", fontSize: 12, fontWeight: "900" },
+  orderTotal: { color: "#0B6E99", fontSize: 17, fontWeight: "900", marginTop: 16 },
+  checkoutButton: { backgroundColor: "#0B6E99", borderRadius: 11, padding: 15, alignItems: "center", marginTop: 12 },
+  checkoutText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
+  buttonDisabled: { opacity: 0.45 },
   detail: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#EEF2F6" },
   detailLabel: { color: "#64748B", fontSize: 11 },
   detailValue: { color: "#1E293B", fontSize: 11, fontWeight: "800", textTransform: "capitalize", flexShrink: 1, textAlign: "right" },
