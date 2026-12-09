@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
+import { File as ExpoFile } from "expo-file-system";
 import { apiUpload, apiRequest } from "@/api/client";
 import { sessionStorage } from "@/services/session";
 
@@ -88,12 +89,11 @@ export function SmartStudentImportScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
+      // Use Expo's native File/Blob implementation. Passing a plain { uri, name, type }
+      // object as a FormData part is not supported by the current iOS fetch runtime.
+      const nativeFile = new ExpoFile(file.uri);
       const form = new FormData();
-      form.append("file", {
-        uri: file.uri,
-        name: file.name,
-        type: file.mimeType || "application/octet-stream",
-      } as unknown as Blob);
+      form.append("file", nativeFile);
       const data = await apiUpload<Preview>("/data-import/students/preview", form, token);
       setPreview(data);
     } catch (cause) {

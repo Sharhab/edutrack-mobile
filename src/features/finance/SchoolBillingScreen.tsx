@@ -122,7 +122,10 @@ export function SchoolBillingScreen() {
               : sub?.subscriptionStatus === "active" ? `Subscription expires ${date(expiry)}` : "A current paid subscription is not confirmed."}</Text>
           </View>
           <View style={styles.metrics}>
+            <Metric label="Current plan" value={label(sub?.plan)} />
+            <Metric label="Subscription status" value={status} />
             <Metric label="Days remaining" value={sub?.daysLeft == null ? "—" : sub.daysLeft} />
+            <Metric label="Billing cycle" value={label(sub?.billingCycle)} />
             <Metric label="Payment records" value={history?.summary?.totalPayments ?? 0} />
             <Metric label="Subscription records" value={history?.summary?.totalSubscriptions ?? 0} />
             <Metric label="Invoices" value={history?.summary?.totalInvoices ?? 0} />
@@ -143,11 +146,17 @@ export function SchoolBillingScreen() {
           {timeline.length === 0 ? <View style={styles.empty}><Text style={styles.emptyTitle}>No billing history yet</Text><Text style={styles.meta}>Payments, subscriptions and invoices will appear here.</Text></View> : timeline.map((item) => (
             <View key={`${item.type}:${item.data._id}`} style={styles.historyCard}>
               <View style={styles.historyTop}>
-                <Text style={styles.historyTitle}>{label(item.type)}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.historyTitle}>{item.type === "subscription" ? `Subscription${item.data.plan ? ` — ${label(item.data.plan)}` : ""}` : item.type === "payment" ? "Subscription payment" : "Invoice"}</Text>
+                  <Text style={styles.meta}>Created: {date(item.data.createdAt)}</Text>
+                </View>
                 <Text style={styles.amount}>{money(item.data.amount)}</Text>
               </View>
-              <Text style={styles.meta}>{item.data.plan ? label(item.data.plan) : item.data.invoiceNumber || item.data.reference || "Billing record"} · {date(item.data.createdAt)}</Text>
-              <Text style={styles.status}>{label(item.data.status)}</Text>
+              {!!item.data.paidAt && <Text style={styles.meta}>Paid: {date(item.data.paidAt)}</Text>}
+              {!!item.data.reference && <Text style={styles.meta}>Reference: {item.data.reference}</Text>}
+              {!!item.data.invoiceNumber && <Text style={styles.meta}>Invoice: {item.data.invoiceNumber}</Text>}
+              {!!item.data.dueDate && <Text style={styles.meta}>Due: {date(item.data.dueDate)}</Text>}
+              <Text style={styles.status}>{label(item.data.status || item.type)}</Text>
             </View>
           ))}
           <Text style={styles.notice}>Billing information is read-only here. Payment confirmation and subscription activation remain controlled by EduTrack&apos;s verified Paystack backend.</Text>
