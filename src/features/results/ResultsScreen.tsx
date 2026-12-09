@@ -24,6 +24,13 @@ type ResultItem = {
   grade?: string;
   remark?: string;
   status?: string;
+  published?: boolean;
+  ca1?: number | null;
+  ca2?: number | null;
+  assignment?: number | null;
+  exam?: number | null;
+  scores?: Record<string, number | null>;
+  assessmentScheme?: { components?: Array<{ key: string; label: string; enabled?: boolean; maxScore?: number }> };
 };
 
 type Props = { role: "student" | "parent" };
@@ -102,7 +109,8 @@ export function ResultsScreen({ role }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   const selectedChild = children.find((child) => child._id === studentId);
-  const grouped = useMemo(() => results.reduce<Record<string, ResultItem[]>>((groups, result) => {
+  const publishedResults = useMemo(() => results.filter((result) => result.published === true || result.status === "published"), [results]);
+  const grouped = useMemo(() => publishedResults.reduce<Record<string, ResultItem[]>>((groups, result) => {
     const key = [result.sessionName || "Academic session", result.termName || "Term"].join(" · ");
     (groups[key] ??= []).push(result);
     return groups;
@@ -142,9 +150,25 @@ export function ResultsScreen({ role }: Props) {
                   </View>
                   <Text style={styles.score}>{item.total ?? "—"}</Text>
                 </View>
+                <View style={styles.scoreBreakdown}>
+                  {(item.assessmentScheme?.components?.filter((component) => component.enabled !== false) ?? [
+                    { key: "ca1", label: "CA 1" },
+                    { key: "ca2", label: "CA 2" },
+                    { key: "assignment", label: "Assignment" },
+                    { key: "exam", label: "Exam" },
+                  ]).map((component) => {
+                    const value = item.scores?.[component.key] ?? (item as ResultItem)[component.key as keyof ResultItem] as number | null | undefined;
+                    return (
+                      <View key={component.key} style={styles.scoreComponent}>
+                        <Text style={styles.componentLabel}>{component.label}</Text>
+                        <Text style={styles.componentValue}>{value ?? "—"}{component.maxScore ? ` / ${component.maxScore}` : ""}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
                 <View style={styles.cardBottom}>
                   <Text style={styles.grade}>Grade {item.grade || "—"}</Text>
-                  <Text style={styles.remark}>{item.remark || item.status || ""}</Text>
+                  <Text style={styles.remark}>{item.remark || ""}</Text>
                 </View>
               </View>
             ))}
@@ -180,6 +204,10 @@ const styles = StyleSheet.create({
   subject: { color: "#1E293B", fontSize: 14, fontWeight: "900" },
   code: { color: "#94A3B8", fontSize: 11, marginTop: 3 },
   score: { color: "#0B6E99", fontSize: 22, fontWeight: "900" },
+  scoreBreakdown: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 12 },
+  scoreComponent: { minWidth: "22%", flexGrow: 1, backgroundColor: "#F1F5F9", borderRadius: 8, padding: 9 },
+  componentLabel: { color: "#64748B", fontSize: 9, fontWeight: "700" },
+  componentValue: { color: "#1E293B", fontSize: 12, fontWeight: "900", marginTop: 4 },
   cardBottom: { flexDirection: "row", justifyContent: "space-between", marginTop: 12, borderTopWidth: 1, borderTopColor: "#EDF2F6", paddingTop: 10 },
   grade: { color: "#334155", fontSize: 12, fontWeight: "800" },
   remark: { color: "#64748B", fontSize: 11, maxWidth: "65%", textAlign: "right" },
