@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,6 +28,8 @@ type Profile = {
   motto?: string;
   logo?: string;
   logoUrl?: string;
+  principalSignature?: string;
+  schoolStamp?: string;
   brandColors?: Record<string, string>;
   reportCardComments?: { teacher?: string; principal?: string };
   reportCardPositionDisplay?: "all" | "top5" | "top10" | "none";
@@ -136,6 +139,68 @@ export function SchoolProfileSettingsScreen() {
     }
   }
 
+  async function uploadBrandingImage(type: "principal-signature" | "stamp") {
+    setError("");
+    setMessage("");
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError("Allow photo library access to select the image.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      quality: 0.9,
+    });
+    if (result.canceled || !result.assets[0]) return;
+
+    setUploading(true);
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token || !API_BASE_URL) throw new Error("Please sign in again.");
+      const asset = result.assets[0];
+      const data = new FormData();
+      data.append("image", {
+        uri: asset.uri,
+        name: asset.fileName || `${type}.jpg`,
+        type: asset.mimeType || "image/jpeg",
+      } as unknown as Blob);
+      const response = await fetch(`${API_BASE_URL}/school-profile/${type}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(await getMobileDeviceHeaders()),
+        },
+        body: data,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.success === false) throw new Error(payload.message || "Unable to upload image.");
+      setMessage(type === "stamp" ? "School stamp uploaded." : "Principal signature uploaded.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to upload image.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function deleteBrandingImage(type: "principal-signature" | "stamp") {
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest(`/school-profile/${type}`, { method: "DELETE", token });
+      setMessage(type === "stamp" ? "School stamp removed." : "Principal signature removed.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to remove image.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function uploadLogo() {
     setError("");
     setMessage("");
@@ -221,6 +286,23 @@ export function SchoolProfileSettingsScreen() {
       </View>
 
       <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Report-card signature and stamp</Text>
+        <Text style={styles.helper}>Upload or replace the principal signature and official school stamp used on generated report cards.</Text>
+        <Text style={styles.label}>Principal signature</Text>
+        {profile.principalSignature ? <Image source={{ uri: profile.principalSignature }} resizeMode="contain" style={styles.brandingPreview} /> : <Text style={styles.helper}>No principal signature uploaded.</Text>}
+        <View style={styles.actions}>
+          <Pressable disabled={uploading || saving} onPress={() => void uploadBrandingImage("principal-signature")} style={styles.primary}><Text style={styles.primaryText}>{uploading ? "Uploading…" : "Upload / replace signature"}</Text></Pressable>
+          {!!profile.principalSignature && <Pressable disabled={saving || uploading} onPress={() => void deleteBrandingImage("principal-signature")} style={styles.remove}><Text style={styles.removeText}>Remove</Text></Pressable>}
+        </View>
+        <Text style={styles.label}>Official school stamp</Text>
+        {profile.schoolStamp ? <Image source={{ uri: profile.schoolStamp }} resizeMode="contain" style={styles.brandingPreview} /> : <Text style={styles.helper}>No school stamp uploaded.</Text>}
+        <View style={styles.actions}>
+          <Pressable disabled={uploading || saving} onPress={() => void uploadBrandingImage("stamp")} style={styles.primary}><Text style={styles.primaryText}>{uploading ? "Uploading…" : "Upload / replace stamp"}</Text></Pressable>
+          {!!profile.schoolStamp && <Pressable disabled={saving || uploading} onPress={() => void deleteBrandingImage("stamp")} style={styles.remove}><Text style={styles.removeText}>Remove</Text></Pressable>}
+        </View>
+      </View>
+
+      <View style={styles.card}>
         <Text style={styles.sectionTitle}>School information</Text>
         {([
           ["schoolName", "School name"], ["email", "School email"], ["phone", "Phone"],
@@ -291,6 +373,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900" },
   helper: { color: "#64748B", fontSize: 11, marginTop: 6 },
   actions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 13 },
+  brandingPreview: { width: "100%", height: 100, backgroundColor: "#F8FAFC", borderRadius: 8, marginTop: 8 },
   rankOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 13 },
   rankOption: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, paddingHorizontal: 11, paddingVertical: 10, backgroundColor: "#FFFFFF" },
   rankOptionActive: { borderColor: "#0B6E99", backgroundColor: "#DFF2FA" },
