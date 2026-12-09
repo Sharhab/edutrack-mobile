@@ -13,6 +13,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
 type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type Overview = {
+  totalResults: number;
+  totalStudents: number;
+  publishedResults: number;
+  lockedResults: number;
+  averageScore: number;
+};
 type Summary = {
   classId: string;
   className: string;
@@ -32,6 +39,7 @@ export function AdminResultsManagementScreen() {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
   const [summary, setSummary] = useState<Summary[]>([]);
+  const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
@@ -71,11 +79,13 @@ export function AdminResultsManagementScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<Summary[]>(
-        `/results/admin/summary?sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`,
-        { token },
-      );
+      const query = `sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`;
+      const [result, overviewResult] = await Promise.all([
+        apiRequest<Summary[]>(`/results/admin/summary?${query}`, { token }),
+        apiRequest<Overview>(`/results/admin/overview?${query}`, { token }),
+      ]);
       setSummary(result);
+      setOverview(overviewResult);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load result summary.");
     }
@@ -137,6 +147,16 @@ export function AdminResultsManagementScreen() {
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
+      {overview && (
+        <View style={styles.overviewGrid}>
+          <Metric label="Total results" value={overview.totalResults} />
+          <Metric label="Students" value={overview.totalStudents} />
+          <Metric label="Published" value={overview.publishedResults} />
+          <Metric label="Locked" value={overview.lockedResults} />
+          <Metric label="Average score" value={Number(overview.averageScore ?? 0).toFixed(1)} />
+        </View>
+      )}
+
       <Text style={styles.label}>Academic session</Text>
       <View style={styles.choices}>
         {sessions.map((item) => (
@@ -186,6 +206,15 @@ export function AdminResultsManagementScreen() {
   );
 }
 
+function Metric({ label, value }: { label: string; value: string | number }) {
+  return (
+    <View style={styles.metricCard}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue}>{value}</Text>
+    </View>
+  );
+}
+
 function Action({ label, onPress, disabled }: { label: string; onPress: () => void; disabled: boolean }) {
   return (
     <Pressable disabled={disabled} onPress={onPress} style={[styles.action, disabled && styles.disabled]}>
@@ -200,6 +229,10 @@ const styles = StyleSheet.create({
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
+  overviewGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
+  metricCard: { minWidth: "30%", flexGrow: 1, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 12 },
+  metricLabel: { color: "#64748B", fontSize: 10, fontWeight: "700" },
+  metricValue: { color: "#142B3A", fontSize: 21, fontWeight: "900", marginTop: 5 },
   label: { color: "#334155", fontSize: 12, fontWeight: "800", marginTop: 18, marginBottom: 8 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9, fontSize: 11, fontWeight: "700" },
