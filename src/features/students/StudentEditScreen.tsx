@@ -58,7 +58,7 @@ export function StudentEditScreen(){
   setSaving(true);setError("");setMessage("");
   try{
    const token=await sessionStorage.getToken();if(!token)throw new Error("Please sign in again.");
-   await apiRequest(`/students/${encodeURIComponent(id)}`,{method:"PUT",token,body:{...form,firstName:form.firstName.trim(),middleName:form.middleName.trim(),lastName:form.lastName.trim(),admissionNumber:form.admissionNumber.trim(),email:form.email.trim()}});
+   await apiRequest(`/students/${encodeURIComponent(id)}`,{method:"PUT",token,body:{...form,firstName:form.firstName.trim(),middleName:form.middleName.trim(),lastName:form.lastName.trim(),admissionNumber:form.admissionNumber.trim(),email:form.email.trim(),dateOfBirth:form.dateOfBirth||null,bloodGroup:form.bloodGroup||undefined,genotype:form.genotype||undefined}});
    setMessage("Student record updated successfully.");await load();
   }catch(cause){setError(cause instanceof Error?cause.message:"Unable to update student.");}
   finally{setSaving(false);}
