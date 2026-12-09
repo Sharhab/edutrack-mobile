@@ -183,12 +183,16 @@ export function ParentPaymentsScreen() {
       const html = `<!doctype html><html><head><meta charset="utf-8"><style>
         body{font-family:Arial,sans-serif;padding:28px;color:#172b3a}
         .receipt{border:2px solid #0b6e99;border-radius:10px;padding:25px;max-width:700px;margin:auto}
+        .school-header{display:flex;align-items:center;gap:16px;margin-bottom:22px}
+        .school-logo{width:68px;height:68px;object-fit:contain;flex-shrink:0}
         h1{color:#0b6e99;font-size:23px;margin:0 0 5px}.muted{color:#64748b;font-size:12px}
         h2{margin-top:28px;font-size:17px}.row{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:12px 0;gap:15px}
         .amount{font-size:24px;font-weight:bold;color:#0b6e99;margin:22px 0}
         .footer{margin-top:30px;color:#64748b;font-size:11px}
       </style></head><body><main class="receipt">
-        <h1>${safe(school.name || "EduTrack School")}</h1><div class="muted">${safe(school.address)} · ${safe(school.phone)}</div>
+        <header class="school-header">${school.logo ? `<img class="school-logo" src="${safe(school.logo)}" alt="School logo" />` : ""}
+          <div><h1>${safe(school.name || "EduTrack School")}</h1><div class="muted">${safe(school.address)} · ${safe(school.phone)}</div></div>
+        </header>
         <h2>Payment receipt</h2><div class="row"><span>Receipt number</span><strong>${safe(detail.receiptNumber ?? detail.receiptId ?? receipt.receiptNumber)}</strong></div>
         <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
         <div class="row"><span>Admission number</span><strong>${safe(student?.admissionNumber)}</strong></div>
@@ -247,20 +251,22 @@ export function ParentPaymentsScreen() {
 
       <Text style={styles.sectionTitle}>Invoices</Text>
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : invoices.length ? invoices.map((invoice) => {
-        const paid = (invoice.paymentStatus ?? invoice.status) === "paid";
+        const invoiceStatus = invoice.paymentStatus ?? invoice.status ?? "unpaid";
+        const paid = invoiceStatus === "paid";
+        const cancelled = invoiceStatus === "cancelled";
         const invoiceTotal = invoice.totalAmount ?? invoice.amount ?? 0;
         const invoiceBalance = invoice.balanceAmount ?? invoice.balance ?? (Number(invoiceTotal) - Number(invoice.amountPaid || 0));
         return (
           <View key={invoice._id} style={styles.invoice}>
             <View style={styles.invoiceTop}>
               <Text style={styles.invoiceTitle}>{invoice.title || invoice.invoiceNumber || "School invoice"}</Text>
-              <Text style={[styles.status, paid ? styles.paid : styles.unpaid]}>{invoice.status || "pending"}</Text>
+              <Text style={[styles.status, paid ? styles.paid : cancelled ? styles.cancelled : styles.unpaid]}>{invoiceStatus}</Text>
             </View>
             <View style={styles.row}><Text style={styles.rowLabel}>Invoice amount</Text><Text style={styles.amount}>{money(invoiceTotal)}</Text></View>
             <View style={styles.row}><Text style={styles.rowLabel}>Paid</Text><Text style={styles.amount}>{money(invoice.amountPaid)}</Text></View>
             <View style={styles.row}><Text style={styles.rowLabel}>Balance</Text><Text style={styles.amount}>{money(invoiceBalance)}</Text></View>
             {!!invoice.dueDate && <Text style={styles.date}>Due {new Date(invoice.dueDate).toLocaleDateString()}</Text>}
-            {!paid && (
+            {!paid && !cancelled && (
               <Pressable disabled={!!busyId || !!pendingReference} onPress={() => void startPayment(invoice)} style={[styles.payButton, (busyId === invoice._id || !!pendingReference) && styles.disabled]}>
                 <Text style={styles.payText}>{busyId === invoice._id ? "Opening Paystack…" : "Pay securely"}</Text>
               </Pressable>
@@ -312,6 +318,7 @@ const styles = StyleSheet.create({
   status: { textTransform: "capitalize", paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, overflow: "hidden", fontSize: 9, fontWeight: "900", marginLeft: 8 },
   paid: { color: "#166534", backgroundColor: "#DCFCE7" },
   unpaid: { color: "#92400E", backgroundColor: "#FEF3C7" },
+  cancelled: { color: "#991B1B", backgroundColor: "#FEE2E2" },
   row: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
   rowLabel: { color: "#64748B", fontSize: 11 },
   amount: { color: "#1E293B", fontSize: 11, fontWeight: "900" },
