@@ -86,7 +86,7 @@ export function ResultsScreen({ role }: Props) {
       }
 
       const rows = await apiRequest<ResultItem[]>(
-        `/results/student/${encodeURIComponent(selectedStudentId)}`,
+        `/parent/children/${encodeURIComponent(selectedStudentId)}/results`,
         { token },
       );
       if (requestId !== requestGeneration.current) return;
@@ -137,7 +137,14 @@ export function ResultsScreen({ role }: Props) {
       {role === "parent" && children.length > 0 && (
         <View style={styles.childChoices}>
           {children.map((child) => (
-            <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
+            <Pressable key={child._id} onPress={() => {
+                if (studentId !== child._id) {
+                  setResults([]);
+                  setOffline(false);
+                  setError("");
+                }
+                setStudentId(child._id);
+              }}>
               <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>
                 {[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}
               </Text>
@@ -150,7 +157,7 @@ export function ResultsScreen({ role }: Props) {
       )}
       {offline && <Text style={styles.offline}>Offline · saved results may be out of date</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
-      {loading && !results.length ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : results.length ? (
+      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : results.length ? (
         Object.entries(grouped).map(([period, rows]) => (
           <View key={period} style={styles.period}>
             <Text style={styles.periodTitle}>{period}</Text>
