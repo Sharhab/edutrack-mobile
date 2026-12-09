@@ -60,16 +60,21 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
     : data;
   const money = (value: unknown) => `₦${Number(value || 0).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
   if (role === "school_admin") {
-    // Mirror the web school-admin dashboard's eight primary KPI cards.
+    // Match the web dashboard's academic and finance KPIs.
     return [
       ["Students", displayValue(source.students) ?? "0"],
       ["Teachers", displayValue(source.teachers) ?? "0"],
       ["Parents", displayValue(source.parents) ?? "0"],
       ["Classes", displayValue(source.classes) ?? "0"],
       ["Subjects", displayValue(source.subjects) ?? "0"],
-      ["Attendance", displayValue(source.attendance) ?? "0"],
-      ["Revenue", money(source.revenue)],
-      ["Expected", money(source.expected)],
+      ["Attendance today", displayValue(source.attendance) ?? "0"],
+      ["Total revenue", money(source.revenue)],
+      ["Expected revenue", money(source.expected)],
+      ["Outstanding fees", money(source.outstanding)],
+      ["Invoices", displayValue(source.invoicesTotal) ?? "0"],
+      ["Paid invoices", displayValue(source.invoicesPaid) ?? "0"],
+      ["Pending invoices", displayValue(source.invoicesPending) ?? "0"],
+      ["Total payments", displayValue(source.paymentsTotal) ?? "0"],
     ];
   }
   if (role === "parent") {
@@ -105,7 +110,14 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
       const row = item as Record<string, unknown>;
       const personName = [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ");
       const school = row.schoolId && typeof row.schoolId === "object" ? row.schoolId as Record<string, unknown> : null;
-      const title = String(row.title ?? row.name ?? school?.name ?? row.fullName ?? (personName || `Item ${index + 1}`));
+      const student = row.studentId && typeof row.studentId === "object" ? row.studentId as Record<string, unknown> : null;
+      const subject = row.subjectId && typeof row.subjectId === "object" ? row.subjectId as Record<string, unknown> : null;
+      const resultStudentName = student
+        ? [student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ")
+        : "";
+      const title = String(key === "recentResults"
+        ? (resultStudentName || row.studentName || "Student result")
+        : row.title ?? row.name ?? school?.name ?? row.fullName ?? (personName || `Item ${index + 1}`));
       const childFinance = row.finance && typeof row.finance === "object"
         ? row.finance as Record<string, unknown>
         : null;
@@ -114,17 +126,24 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
         : null;
       const money = (amount: unknown) =>
         `₦${Number(amount || 0).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
-      const subtitle = role === "parent" && key === "children"
+      const subtitle = key === "recentResults"
         ? [
-            row.className ? String(row.className) : "",
-            row.attendanceRate !== undefined ? `Attendance ${String(row.attendanceRate)}%` : "",
-            childFinance ? `Outstanding (all terms): ${money(childFinance.totalOutstanding)}` : "",
-            currentTermFinance ? `Current term: ${money(currentTermFinance.totalOutstanding)} outstanding` : "",
+            String(subject?.name || row.subjectName || "Subject not specified"),
+            row.total !== undefined ? `Score: ${String(row.total)}` : "",
+            row.grade ? `Grade: ${String(row.grade)}` : "",
+            row.status ? `Status: ${String(row.status)}` : "",
           ].filter(Boolean).join(" · ")
-        : [
-            String(row.message || row.body || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "")),
-            row.createdAt ? new Date(String(row.createdAt)).toLocaleDateString() : "",
-          ].filter(Boolean).join(" · ");
+        : role === "parent" && key === "children"
+          ? [
+              row.className ? String(row.className) : "",
+              row.attendanceRate !== undefined ? `Attendance ${String(row.attendanceRate)}%` : "",
+              childFinance ? `Outstanding (all terms): ${money(childFinance.totalOutstanding)}` : "",
+              currentTermFinance ? `Current term: ${money(currentTermFinance.totalOutstanding)} outstanding` : "",
+            ].filter(Boolean).join(" · ")
+          : [
+              String(row.message || row.description || row.body || row.className || row.status || row.email || (row.amount !== undefined ? `Amount: ${String(row.amount)}` : "")),
+              row.createdAt ? new Date(String(row.createdAt)).toLocaleDateString() : "",
+            ].filter(Boolean).join(" · ");
       return {
         title: role === "parent" && key === "announcements" ? `Announcement: ${title}` : title === "undefined" || !title ? `Item ${index + 1}` : title,
         subtitle,
@@ -284,6 +303,11 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const isSchoolAdmin = role === "school_admin";
   const brandColor = schoolBranding?.brandColors?.primary || schoolBranding?.themeColor || "#0B6E99";
   const items = data ? listFrom(data, role) : [];
+  const dashboardStats = data?.stats && typeof data.stats === "object"
+    ? data.stats as Record<string, unknown>
+    : {};
+  const formatMoney = (value: unknown) =>
+    `₦${Number(value || 0).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
   const profile = data && role === "student" ? data : null;
   const firstName = user?.firstName || "there";
   const shortcuts: Array<{ label: string; href: string }> = [];
@@ -435,33 +459,51 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Text style={styles.sectionTitle}>Data & report tools</Text>
           <View style={styles.featuredTools}>
             {role === "school_admin" && (
-              <Pressable
-                onPress={() => router.push("./import-students" as never)}
-                style={styles.featuredTool}
-                accessibilityRole="button"
-                accessibilityLabel="Open smart student data import"
-              >
-                <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>⇧</Text></View>
+              <>
+                <Pressable onPress={() => router.push("./import-students" as never)} style={styles.featuredTool} accessibilityRole="button" accessibilityLabel="Open smart student data import">
+                  <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>⇧</Text></View>
+                  <View style={styles.featuredToolCopy}>
+                    <Text style={styles.featuredToolTitle}>Smart data import</Text>
+                    <Text style={styles.featuredToolDescription}>Upload a spreadsheet, review detected records, fix validation issues and confirm the import.</Text>
+                  </View>
+                  <Text style={styles.featuredToolArrow}>›</Text>
+                </Pressable>
+                <Pressable onPress={() => router.push("./enroll-student" as never)} style={styles.featuredTool}>
+                  <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>＋</Text></View>
+                  <View style={styles.featuredToolCopy}>
+                    <Text style={styles.featuredToolTitle}>Enroll a student</Text>
+                    <Text style={styles.featuredToolDescription}>Register a student and add them to the correct class.</Text>
+                  </View>
+                  <Text style={styles.featuredToolArrow}>›</Text>
+                </Pressable>
+                <Pressable onPress={() => router.push("./fee-management" as never)} style={styles.featuredTool}>
+                  <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>₦</Text></View>
+                  <View style={styles.featuredToolCopy}>
+                    <Text style={styles.featuredToolTitle}>Manage fees & invoices</Text>
+                    <Text style={styles.featuredToolDescription}>Set fee plans, review balances and follow up pending payments.</Text>
+                  </View>
+                  <Text style={styles.featuredToolArrow}>›</Text>
+                </Pressable>
+              </>
+            )}
+            <Pressable onPress={() => router.push("./report-cards" as never)} style={styles.featuredTool} accessibilityRole="button" accessibilityLabel="Open report card generation">
+              <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>▤</Text></View>
+              <View style={styles.featuredToolCopy}>
+                <Text style={styles.featuredToolTitle}>Generate report cards</Text>
+                <Text style={styles.featuredToolDescription}>Choose a class and academic period, generate reports, review progress and share PDFs.</Text>
+              </View>
+              <Text style={styles.featuredToolArrow}>›</Text>
+            </Pressable>
+            {role === "school_admin" && (
+              <Pressable onPress={() => router.push("./announcements" as never)} style={styles.featuredTool}>
+                <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>✎</Text></View>
                 <View style={styles.featuredToolCopy}>
-                  <Text style={styles.featuredToolTitle}>Smart data import</Text>
-                  <Text style={styles.featuredToolDescription}>Import student records from spreadsheets with a review and validation step.</Text>
+                  <Text style={styles.featuredToolTitle}>Publish a notice</Text>
+                  <Text style={styles.featuredToolDescription}>Share an announcement with parents, students and staff.</Text>
                 </View>
                 <Text style={styles.featuredToolArrow}>›</Text>
               </Pressable>
             )}
-            <Pressable
-              onPress={() => router.push("./report-cards" as never)}
-              style={styles.featuredTool}
-              accessibilityRole="button"
-              accessibilityLabel="Open report card generation"
-            >
-              <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>▤</Text></View>
-              <View style={styles.featuredToolCopy}>
-                <Text style={styles.featuredToolTitle}>Generate report cards</Text>
-                <Text style={styles.featuredToolDescription}>Create and share individual or class report-card PDFs.</Text>
-              </View>
-              <Text style={styles.featuredToolArrow}>›</Text>
-            </Pressable>
           </View>
         </View>
       )}
@@ -486,6 +528,39 @@ export function RoleDashboardScreen({ role, title }: Props) {
                     <Text style={styles.statLabel}>{label}</Text>
                   </View>
                 ))}
+              </View>
+            </View>
+          )}
+          {isSchoolAdmin && data && (
+            <View style={styles.section}>
+              <View style={styles.financeHeading}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>Finance snapshot</Text>
+                  <Text style={styles.financeHint}>A quick view of collections and invoices for the selected academic period.</Text>
+                </View>
+                <Pressable onPress={() => router.push("./finance" as never)} style={[styles.financeLink, { borderColor: brandColor }]}>
+                  <Text style={[styles.financeLinkText, { color: brandColor }]}>Open finance</Text>
+                </Pressable>
+              </View>
+              <View style={styles.financeGrid}>
+                {[
+                  ["Collected revenue", formatMoney(dashboardStats.revenue), "Successful payments"],
+                  ["Expected revenue", formatMoney(dashboardStats.expected), "Generated invoices"],
+                  ["Outstanding fees", formatMoney(dashboardStats.outstanding), "Balances still due"],
+                  ["Paid invoices", displayValue(dashboardStats.invoicesPaid) ?? "0", `${displayValue(dashboardStats.invoicesTotal) ?? "0"} total invoices`],
+                  ["Pending invoices", displayValue(dashboardStats.invoicesPending) ?? "0", "Awaiting payment"],
+                  ["Payments received", displayValue(dashboardStats.paymentsTotal) ?? "0", "Recorded transactions"],
+                ].map(([label, value, hint]) => (
+                  <View key={label} style={styles.financeCard}>
+                    <Text style={styles.financeLabel}>{label}</Text>
+                    <Text numberOfLines={1} adjustsFontSizeToFit style={styles.financeValue}>{value}</Text>
+                    <Text style={styles.financeHint}>{hint}</Text>
+                  </View>
+                ))}
+              </View>
+              <View style={styles.financeActions}>
+                <Pressable onPress={() => router.push("./fee-management" as never)} style={styles.financeAction}><Text style={styles.financeActionText}>Fee plans</Text></Pressable>
+                <Pressable onPress={() => router.push("./finance" as never)} style={styles.financeAction}><Text style={styles.financeActionText}>Payments & balances</Text></Pressable>
               </View>
             </View>
           )}
@@ -596,6 +671,17 @@ const styles = StyleSheet.create({
   section: { marginTop: 25 },
   sectionTitle: { color: "#142B3A", fontSize: 17, fontWeight: "900", marginBottom: 12 },
   featuredTools: { gap: 10 },
+  financeHeading: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
+  financeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  financeCard: { width: "48%", flexGrow: 1, minHeight: 112, backgroundColor: "#FFFFFF", borderRadius: 16, padding: 14, borderWidth: 1, borderColor: "#DCE6EE", shadowColor: "#183B56", shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  financeLabel: { color: "#526B7C", fontSize: 11, fontWeight: "800" },
+  financeValue: { color: "#102A43", fontSize: 19, fontWeight: "900", marginTop: 10 },
+  financeHint: { color: "#718596", fontSize: 10, lineHeight: 15, marginTop: 5 },
+  financeLink: { borderWidth: 1, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: "#FFFFFF" },
+  financeLinkText: { fontSize: 11, fontWeight: "900" },
+  financeActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  financeAction: { backgroundColor: "#EAF4F9", paddingHorizontal: 13, paddingVertical: 10, borderRadius: 11 },
+  financeActionText: { color: "#075985", fontSize: 11, fontWeight: "900" },
   featuredTool: { flexDirection: "row", alignItems: "center", gap: 13, minHeight: 86, backgroundColor: "#E8F5FB", borderWidth: 1, borderColor: "#B9DCEB", borderRadius: 16, padding: 14 },
   featuredToolIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: "#D2ECF7", alignItems: "center", justifyContent: "center" },
   featuredToolIconText: { color: "#075985", fontSize: 25, fontWeight: "900" },
@@ -607,7 +693,7 @@ const styles = StyleSheet.create({
   shortcut: { width: "48%", minHeight: 62, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE6EE", borderRadius: 15, paddingHorizontal: 14, paddingVertical: 12, justifyContent: "center", shadowColor: "#183B56", shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   shortcutText: { color: "#075985", fontSize: 12, lineHeight: 17, fontWeight: "800" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  statCard: { width: "48%", flexGrow: 1, minHeight: 106, backgroundColor: "#FFFFFF", borderRadius: 17, padding: 16, borderWidth: 1, borderColor: "#E2EAF0", shadowColor: "#183B56", shadowOpacity: 0.04, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  statCard: { width: "48%", flexGrow: 1, minHeight: 106, backgroundColor: "#FFFFFF", borderRadius: 17, padding: 16, borderWidth: 1, borderColor: "#DCE6EE", shadowColor: "#183B56", shadowOpacity: 0.055, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
   statValue: { color: "#0B6E99", fontSize: 23, fontWeight: "900" },
   statLabel: { color: "#64748B", fontSize: 12, fontWeight: "700", marginTop: 6 },
   panel: { backgroundColor: "#FFFFFF", borderRadius: 15, borderWidth: 1, borderColor: "#E2EAF0", paddingHorizontal: 15 },
