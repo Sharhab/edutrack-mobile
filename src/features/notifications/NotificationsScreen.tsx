@@ -78,9 +78,19 @@ export function NotificationsScreen() {
         method: "PATCH",
         token,
       });
-      setItems((current) => current.map((row) =>
+      const updatedItems = items.map((row) =>
         row._id === item._id ? { ...row, isRead: true } : row
-      ));
+      );
+      setItems(updatedItems);
+      if (user?.id) {
+        await offlineRepository.putCache(
+          { accountId: user.id, schoolId: user.schoolId },
+          "notifications",
+          "inbox",
+          updatedItems,
+          10 * 60 * 1000,
+        );
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to update notification.");
     }
@@ -92,7 +102,17 @@ export function NotificationsScreen() {
       const token = await sessionStorage.getToken();
       if (!token) return;
       await apiRequest("/notifications/read-all", { method: "PATCH", token });
-      setItems((current) => current.map((row) => ({ ...row, isRead: true })));
+      const updatedItems = items.map((row) => ({ ...row, isRead: true }));
+      setItems(updatedItems);
+      if (user?.id) {
+        await offlineRepository.putCache(
+          { accountId: user.id, schoolId: user.schoolId },
+          "notifications",
+          "inbox",
+          updatedItems,
+          10 * 60 * 1000,
+        );
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to update notifications.");
     }
