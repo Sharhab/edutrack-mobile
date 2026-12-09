@@ -49,6 +49,7 @@ export function BusinessDashboardScreen(){
    <Pressable onPress={()=>router.push(`/(admin)/businesses/${businessId}/pos` as never)} style={styles.link}><Text style={styles.linkText}>Point of Sale →</Text></Pressable>
    <Pressable onPress={()=>router.push(`/(admin)/businesses/${businessId}/sales` as never)} style={styles.link}><Text style={styles.linkText}>Sales history →</Text></Pressable>
    <Pressable onPress={()=>router.push(`/(admin)/businesses/${businessId}/catalog` as never)} style={styles.link}><Text style={styles.linkText}>Products & inventory →</Text></Pressable>
+   <Pressable onPress={()=>router.push(`/(admin)/businesses/${businessId}/purchases` as never)} style={styles.link}><Text style={styles.linkText}>Suppliers & purchases →</Text></Pressable>
    <Text style={styles.section}>Business overview</Text>
    <View style={styles.metrics}>{cards.map(card=><View key={card.label} style={styles.metric}><Text style={styles.metricLabel}>{card.label}</Text><Text style={styles.metricValue}>{card.value}</Text><Text style={styles.detail}>{card.detail}</Text></View>)}</View>
   </>}
