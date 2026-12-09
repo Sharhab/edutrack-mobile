@@ -176,6 +176,23 @@ export function RoleDashboardScreen({ role, title }: Props) {
     return () => { cancelled = true; };
   }, [role, selectedSessionId, sessions]);
 
+  useEffect(() => {
+    if (!["school_admin", "teacher", "parent"].includes(role)) return;
+    let cancelled = false;
+    async function loadBranding() {
+      try {
+        const token = await sessionStorage.getToken();
+        if (!token) return;
+        const response = await apiRequest<{ branding?: SchoolBranding }>("/settings/school-profile/branding", { token });
+        if (!cancelled) setSchoolBranding(response.branding || null);
+      } catch {
+        // Keep the dashboard usable if school branding is temporarily unavailable.
+      }
+    }
+    void loadBranding();
+    return () => { cancelled = true; };
+  }, [role]);
+
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
     if (role === "school_admin" && (!selectedSessionId || !selectedTermId)) return;
@@ -191,15 +208,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
         ? await apiRequest<DashboardPayload>(`/dashboard/school-admin?sessionId=${encodeURIComponent(selectedSessionId)}&termId=${encodeURIComponent(selectedTermId)}`, { token })
         : await fetchRoleDashboard(role, token);
       setData(result);
-      if (role === "school_admin") {
-        try {
-          // Match the web TenantProvider: GET /settings/school-profile returns { profile }.
-          const response = await apiRequest<{ profile: SchoolBranding }>("/settings/school-profile", { token });
-          setSchoolBranding(response.profile || null);
-        } catch {
-          // Dashboard data should remain available if the optional branding request fails.
-        }
-      }
       setOffline(false);
       await offlineRepository.putCache(
         { accountId: user.id, schoolId: user.schoolId },
@@ -321,7 +329,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
     >
-      <View style={[styles.topBar, isSchoolAdmin && styles.schoolAdminTopBar]}>
+      <View style={[styles.topBar, ["school_admin", "teacher", "parent"].includes(role) && styles.schoolAdminTopBar]}>
         <View style={styles.identity}>
           {schoolBranding?.logoUrl ? (
             <Image source={{ uri: schoolBranding.logoUrl }} style={styles.schoolLogo} resizeMode="contain" />
@@ -331,7 +339,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <View style={styles.identityText}>
             <Text numberOfLines={2} style={styles.schoolName}>{schoolBranding?.schoolName || "School workspace"}</Text>
             <Text style={styles.eyebrow}>{humanize(role)}</Text>
-            {!!(isSchoolAdmin && (schoolBranding?.currentSession || schoolBranding?.currentTerm)) && (
+            {!!(schoolBranding?.currentSession || schoolBranding?.currentTerm) && (
               <Text numberOfLines={1} style={styles.periodText}>{[schoolBranding?.currentSession, schoolBranding?.currentTerm].filter(Boolean).join(" · ")}</Text>
             )}
           </View>
@@ -520,8 +528,8 @@ function ProfileRow({ label, value }: { label: string; value: unknown }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
   content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 40 },
-  topBar: { flexDirection: "row", alignItems: "center", minHeight: 68, gap: 10 },
-  schoolAdminTopBar: { paddingHorizontal: 2, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#E1EAF1", marginBottom: 8 },
+  topBar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", minHeight: 76, gap: 10, paddingTop: 6 },
+  schoolAdminTopBar: { paddingHorizontal: 2, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#E1EAF1", marginBottom: 8 },
   identity: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0, gap: 11 },
   schoolLogo: { width: 58, height: 58, borderRadius: 15, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0" },
   logoFallback: { width: 58, height: 58, borderRadius: 15, backgroundColor: "#DCEFF7", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#D6E7F0" },
@@ -529,7 +537,7 @@ const styles = StyleSheet.create({
   identityText: { flex: 1, minWidth: 0 },
   schoolName: { color: "#102A43", fontSize: 16, fontWeight: "900", letterSpacing: -0.2, lineHeight: 20 },
   periodText: { color: "#64748B", fontSize: 10, fontWeight: "600", marginTop: 3 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  headerActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, marginLeft: "auto" },
   headerIconButton: { width: 34, height: 34, borderRadius: 11, backgroundColor: "#EAF3F8", alignItems: "center", justifyContent: "center" },
   headerIconText: { color: "#0B6E99", fontSize: 19, fontWeight: "800" },
   headerSignOut: { backgroundColor: "#F0F5F8", paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10 },
