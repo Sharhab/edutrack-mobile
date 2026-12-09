@@ -13,6 +13,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
+import { API_BASE_URL } from "@/api/config";
 
 type Child = { _id: string; firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string };
 type Receipt = {
@@ -182,41 +183,34 @@ export function ParentPaymentsScreen() {
     setSharingReceipt(receipt._id);
     setError("");
     try {
-      const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
       const paymentId = String(receipt.paymentId ?? "");
       if (!paymentId) throw new Error("Receipt does not include a payment reference.");
-      const detail = await apiRequest<Record<string, unknown>>(`/receipts/payment/${encodeURIComponent(paymentId)}`, { token });
-      const student = (detail.student && typeof detail.student === "object" ? detail.student : receipt.studentId) as Record<string, unknown> | undefined;
-      const school = detail.school && typeof detail.school === "object" ? detail.school as Record<string, unknown> : {};
-      const amount = Number(detail.amount ?? receipt.amount ?? detail.amountPaid ?? receipt.amountPaid ?? 0);
-      const safe = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
-      const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-        body{font-family:Arial,sans-serif;padding:28px;color:#172b3a}
-        .receipt{border:2px solid #0b6e99;border-radius:10px;padding:25px;max-width:700px;margin:auto}
-        .school-header{display:flex;align-items:center;gap:16px;margin-bottom:22px}
-        .school-logo{width:68px;height:68px;object-fit:contain;flex-shrink:0}
-        h1{color:#0b6e99;font-size:23px;margin:0 0 5px}.muted{color:#64748b;font-size:12px}
-        h2{margin-top:28px;font-size:17px}.row{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:12px 0;gap:15px}
-        .amount{font-size:24px;font-weight:bold;color:#0b6e99;margin:22px 0}
-        .footer{margin-top:30px;color:#64748b;font-size:11px}
-      </style></head><body><main class="receipt">
-        <header class="school-header">${school.logo ? `<img class="school-logo" src="${safe(school.logo)}" alt="School logo" />` : ""}
-          <div><h1>${safe(school.name || "EduTrack School")}</h1><div class="muted">${safe(school.address)} · ${safe(school.phone)}</div></div>
-        </header>
-        <h2>Payment receipt</h2><div class="row"><span>Receipt number</span><strong>${safe(detail.receiptNumber ?? detail.receiptId ?? receipt.receiptNumber)}</strong></div>
-        <div class="row"><span>Student</span><strong>${safe([student?.firstName, student?.middleName, student?.lastName].filter(Boolean).join(" "))}</strong></div>
-        <div class="row"><span>Admission number</span><strong>${safe(student?.admissionNumber)}</strong></div>
-        <div class="row"><span>Purpose</span><strong>${safe(detail.title ?? receipt.title ?? "School fees")}</strong></div>
-        <div class="row"><span>Session / Term</span><strong>${safe(detail.session ?? receipt.session)} / ${safe(detail.term ?? receipt.term)}</strong></div>
-        <div class="row"><span>Payment method</span><strong>${safe(detail.method ?? receipt.method)}</strong></div>
-        <div class="row"><span>Payment reference</span><strong>${safe(detail.reference ?? receipt.reference)}</strong></div>
-        <div class="amount">Amount received: ₦${amount.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-        <div class="footer">Payment confirmed by EduTrack. Keep this receipt for your records.</div>
-      </main></body></html>`;
+
+      // Use the same school-generated receipt HTML as the web portal so
+      // mobile preserves the school's logo, theme, complete student name,
+      // receipt number, payment details and official print layout.
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const response = await fetch(
+        `${API_BASE_URL}/receipts/download/${encodeURIComponent(paymentId)}`,
+        { headers: { Accept: "text/html", Authorization: `Bearer ${token}` } },
+      );
+      if (!response.ok) {
+        const message = await response.text().catch(() => "");
+        throw new Error(message || `Unable to load receipt (${response.status}).`);
+      }
+      const html = await response.text();
+      if (!html.toLowerCase().includes("<html")) {
+        throw new Error("The school receipt could not be prepared. Please try again.");
+      }
+
       const file = await Print.printToFileAsync({ html });
       if (!await Sharing.isAvailableAsync()) throw new Error("Sharing is not available on this device.");
-      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", dialogTitle: "Save or share payment receipt", UTI: "com.adobe.pdf" });
+      await Sharing.shareAsync(file.uri, {
+        mimeType: "application/pdf",
+        dialogTitle: "Print or share school receipt",
+        UTI: "com.adobe.pdf",
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to create receipt PDF.");
     } finally {
