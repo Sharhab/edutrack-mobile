@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { File as ExpoFile } from "expo-file-system";
 import { apiUpload, apiRequest } from "@/api/client";
 import { sessionStorage } from "@/services/session";
 
-type ImportRow = {
+type ClassOption = { _id: string; name: string };\ntype ImportRow = {
   rowNumber: number;
   admissionNumber: string;
   admissionNumberGenerated?: boolean;
@@ -53,7 +53,22 @@ export function SmartStudentImportScreen() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});
+  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});\n  const [classes, setClasses] = useState<ClassOption[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = await sessionStorage.getToken();
+        if (!token) return;
+        const rows = await apiRequest<ClassOption[]>("/classes", { token });
+        if (!cancelled) setClasses(rows);
+      } catch {
+        // Preview still provides class matching; the import endpoint remains authoritative.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const readyRows = useMemo(
     () => preview?.rows.filter((row) => row.status === "ready") ?? [],
@@ -121,7 +136,7 @@ export function SmartStudentImportScreen() {
           ...(row.lastName.trim().length < 2 ? ["Last name is required"] : []),
           ...(!row.admissionNumber.trim() ? ["Admission number is required"] : []),
           ...(!row.classId ? ["Select or match a valid school class"] : []),
-          ...(duplicate ? ["Duplicate admission number in this import"] : []),
+          ...(invalid ? ["Gender or date of birth is invalid"] : []),\n          ...(duplicate ? ["Duplicate admission number in this import"] : []),
         ] };
       });
       const ready = normalized.filter(row => row.status === "ready").length;
