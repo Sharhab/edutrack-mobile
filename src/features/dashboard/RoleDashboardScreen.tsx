@@ -333,6 +333,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   } else if (role === "parent") {
     shortcuts.push(
       { label: "Fees & balances", href: "./finance" },
+      { label: "Attendance history", href: "./attendance" },
       { label: "Pay invoices", href: "./payments" },
       { label: "Timetable", href: "./timetable" },
       { label: "Academic results", href: "./results" },
