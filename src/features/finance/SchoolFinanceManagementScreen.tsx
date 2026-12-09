@@ -394,6 +394,12 @@ export function SchoolFinanceManagementScreen() {
     partial: invoices.filter((item) => item.status === "partial").length,
     unpaid: invoices.filter((item) => item.status === "unpaid").length,
   };
+  const paymentTotals = {
+    successful: payments.filter((item) => ["paid", "success", "successful"].includes(String(item.status || "").toLowerCase()))
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0),
+    pending: payments.filter((item) => ["pending", "processing"].includes(String(item.status || "").toLowerCase())).length,
+    records: payments.length,
+  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -539,6 +545,12 @@ export function SchoolFinanceManagementScreen() {
               </Pressable>
             </View>
           ))}
+          <Text style={styles.sectionTitle}>Payment summary</Text>
+          <View style={styles.summaryGrid}>
+            <View style={styles.summaryCard}><Text style={styles.summaryLabel}>Payment records</Text><Text style={styles.summaryValue}>{paymentTotals.records}</Text></View>
+            <View style={styles.summaryCard}><Text style={styles.summaryLabel}>Confirmed collected</Text><Text style={styles.summaryValue}>{money(paymentTotals.successful)}</Text></View>
+            <View style={styles.summaryCard}><Text style={styles.summaryLabel}>Awaiting confirmation</Text><Text style={styles.summaryValue}>{paymentTotals.pending}</Text></View>
+          </View>
           <Text style={styles.sectionTitle}>Payment history ({filteredPayments.length})</Text>
           <TextInput value={paymentSearch} onChangeText={setPaymentSearch} style={styles.input} placeholder="Search student, method or status" />
           <View style={styles.choices}>
