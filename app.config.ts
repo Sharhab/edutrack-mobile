@@ -44,7 +44,7 @@ const config: ExpoConfig = {
       origin: false,
     },
     eas: {
-      projectId: process.env.EAS_PROJECT_ID,
+      projectId: "534ffa84-923c-4a6f-b832-7fabe1cab078",
     },
   },
 };
