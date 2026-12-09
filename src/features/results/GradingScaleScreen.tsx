@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,6 +13,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
 type GradeBand = { grade: string; minScore: string; maxScore: string; remark: string };
+type Scope = "school" | "level" | "class";
+type ClassItem = { _id: string; name: string; level?: string };
 const DEFAULT_BANDS: GradeBand[] = [
   { grade: "F", minScore: "0", maxScore: "39", remark: "Fail" },
   { grade: "E", minScore: "40", maxScore: "44", remark: "Pass" },
@@ -25,36 +27,48 @@ const DEFAULT_BANDS: GradeBand[] = [
 export function GradingScaleScreen() {
   const { user } = useAuth();
   const [bands, setBands] = useState<GradeBand[]>([]);
+  const [scope, setScope] = useState<Scope>("school");
+  const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState("");
+  const [selectedLevel, setSelectedLevel] = useState("");
+  const [classesReady, setClassesReady] = useState(false);
+  const [inherited, setInherited] = useState(false);
+  const requestId = useRef(0);
+  const levels = useMemo(() => Array.from(new Set(classes.map((item) => item.level?.trim()).filter((item): item is string => Boolean(item)))).sort(), [classes]);
   const [configured, setConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const load = useCallback(async () => {
-    if (!user?.id) return;
-    setLoading(true);
-    setError("");
-    try {
-      const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
-      const result = await apiRequest<{ configured: boolean; bands: Array<{ grade: string; minScore: number; maxScore: number; remark: string }> }>("/grading-scale", { token });
-      setConfigured(result.configured);
-      setBands(result.bands.length ? result.bands.map((band) => ({
-        grade: band.grade,
-        minScore: String(band.minScore),
-        maxScore: String(band.maxScore),
-        remark: band.remark,
-      })) : DEFAULT_BANDS.map((band) => ({ ...band })));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to load grading scale.");
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try { const token = await sessionStorage.getToken(); if (!token) throw new Error("Please sign in again."); const rows = await apiRequest<ClassItem[]>("/classes", { token }); if (active) setClasses(Array.isArray(rows) ? rows : []); }
+      catch (cause) { if (active) setError(cause instanceof Error ? cause.message : "Unable to load classes."); }
+      finally { if (active) setClassesReady(true); }
+    })();
+    return () => { active = false; };
   }, [user?.id]);
 
-  useEffect(() => { void load(); }, [load]);
+  const load = useCallback(async () => {
+    if (!user?.id) return;
+    if ((scope === "class" && !selectedClassId) || (scope === "level" && !selectedLevel)) { requestId.current += 1; setConfigured(false); setInherited(false); setBands(DEFAULT_BANDS.map((band) => ({ ...band }))); setLoading(false); return; }
+    const currentRequestId = ++requestId.current;
+    setLoading(true); setError("");
+    try {
+      const token = await sessionStorage.getToken(); if (!token) throw new Error("Please sign in again.");
+      const params = scope === "class" ? "?classId=" + encodeURIComponent(selectedClassId) : scope === "level" ? "?level=" + encodeURIComponent(selectedLevel) : "";
+      const result = await apiRequest<{ configured: boolean; inherited?: boolean; bands: Array<{ grade: string; minScore: number; maxScore: number; remark: string }> }>("/grading-scale" + params, { token });
+      if (currentRequestId !== requestId.current) return;
+      setConfigured(result.configured); setInherited(Boolean(result.inherited));
+      setBands(result.bands?.length ? result.bands.map((band) => ({ grade: band.grade, minScore: String(band.minScore), maxScore: String(band.maxScore), remark: band.remark })) : DEFAULT_BANDS.map((band) => ({ ...band })));
+    } catch (cause) { if (currentRequestId === requestId.current) setError(cause instanceof Error ? cause.message : "Unable to load grading scale."); }
+    finally { if (currentRequestId === requestId.current) setLoading(false); }
+  }, [user?.id, scope, selectedClassId, selectedLevel]);
 
+  useEffect(() => { if (classesReady) void load(); }, [classesReady, load]);
+  useEffect(() => () => { requestId.current += 1; }, []);
   function updateBand(index: number, key: keyof GradeBand, value: string) {
     setBands((current) => current.map((band, i) => i === index ? { ...band, [key]: value } : band));
   }
@@ -132,7 +146,7 @@ export function GradingScaleScreen() {
       const result = await apiRequest<{ configured: boolean; bands: Array<{ grade: string; minScore: number; maxScore: number; remark: string }> }>("/grading-scale", {
         method: "PUT",
         token,
-        body: { bands: normalized },
+        body: { scope, bands: normalized, ...(scope === "class" ? { classId: selectedClassId } : {}), ...(scope === "level" ? { level: selectedLevel } : {}) },
       });
       setConfigured(result.configured);
       setBands(result.bands.map((band) => ({
@@ -141,7 +155,8 @@ export function GradingScaleScreen() {
         maxScore: String(band.maxScore),
         remark: band.remark,
       })));
-      setMessage("School grading scale saved successfully.");
+      setInherited(false);
+      setMessage("Grading scale saved successfully for this scope.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to save grading scale.");
     } finally {
@@ -157,6 +172,11 @@ export function GradingScaleScreen() {
       <Text style={styles.title}>Grading scale</Text>
       <Text style={styles.subtitle}>Define the grade bands and remarks used by your school&apos;s result calculations and report cards.</Text>
       <Text style={styles.status}>{configured ? "A school grading scale is configured." : "No grading scale has been saved yet."}</Text>
+      <Text style={styles.label}>Apply grading scale to</Text>
+      <View style={styles.chips}>{(["school", "level", "class"] as Scope[]).map((item) => <Pressable key={item} onPress={() => setScope(item)} style={[styles.chip, scope === item && styles.active]}><Text style={[styles.chipText, scope === item && styles.activeText]}>{item === "school" ? "Whole school" : item === "level" ? "Academic level" : "Class"}</Text></Pressable>)}</View>
+      {scope === "level" && <><Text style={styles.label}>Academic level</Text><View style={styles.chips}>{levels.map((level) => <Pressable key={level} onPress={() => setSelectedLevel(level)} style={[styles.chip, selectedLevel === level && styles.active]}><Text style={[styles.chipText, selectedLevel === level && styles.activeText]}>{level}</Text></Pressable>)}</View></>}
+      {scope === "class" && <><Text style={styles.label}>Class</Text><View style={styles.chips}>{classes.map((item) => <Pressable key={item._id} onPress={() => setSelectedClassId(item._id)} style={[styles.chip, selectedClassId === item._id && styles.active]}><Text style={[styles.chipText, selectedClassId === item._id && styles.activeText]}>{item.name}</Text></Pressable>)}</View></>}
+      {!!inherited && <Text style={styles.status}>This scope is using an inherited grading scale. Saving creates an override.</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
@@ -199,6 +219,7 @@ const styles = StyleSheet.create({
   title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
   status: { color: "#0B6E99", fontSize: 11, fontWeight: "800", marginTop: 15 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, chip: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9 }, active: { backgroundColor: "#DFF2FA", borderColor: "#0B6E99" }, chipText: { color: "#475569", fontSize: 11, fontWeight: "800" }, activeText: { color: "#075985" },
   band: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 13, padding: 15, marginTop: 13 },
   bandHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   bandTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
