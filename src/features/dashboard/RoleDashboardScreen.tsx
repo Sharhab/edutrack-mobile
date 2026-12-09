@@ -91,7 +91,7 @@ function listFrom(data: DashboardPayload, role: UserRole): Array<{ title: string
     if (!Array.isArray(value)) return [];
     return value.map((item, index) => {
       const row = item as Record<string, unknown>;
-      const personName = [row.firstName, row.lastName].filter(Boolean).join(" ");
+      const personName = [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ");
       const school = row.schoolId && typeof row.schoolId === "object" ? row.schoolId as Record<string, unknown> : null;
       const title = String(row.title ?? row.name ?? school?.name ?? row.fullName ?? (personName || `Item ${index + 1}`));
       const subtitle = String(
