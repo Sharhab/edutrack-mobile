@@ -93,7 +93,7 @@ export function SmartStudentImportScreen() {
       // object as a FormData part is not supported by the current iOS fetch runtime.
       const nativeFile = new ExpoFile(file.uri);
       const form = new FormData();
-      form.append("file", nativeFile, file.name);
+      form.append("file", nativeFile);
       const data = await apiUpload<Preview>("/data-import/students/preview", form, token);
       setPreview(data);
     } catch (cause) {
