@@ -149,6 +149,14 @@ export function SchoolOnboardingScreen() {
     setLogoError("");
   }
 
+  async function openSchoolPortal(url: string) {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setError("Unable to open the school portal. Please check your internet connection or use the portal link shown below.");
+    }
+  }
+
   const price = PLAN_PRICING[billingCycle][plan];
 
   return (
@@ -175,10 +183,19 @@ export function SchoolOnboardingScreen() {
           <Text style={styles.successTitle}>School registration successful</Text>
           <Text style={styles.successText}>{success.school?.name ?? schoolName} is ready.</Text>
           <Text style={styles.label}>School portal</Text>
-          {!!success.publicUrl && <Pressable onPress={() => void Linking.openURL(success.publicUrl!)}><Text style={styles.url}>{success.publicUrl}</Text></Pressable>}
+          {!!success.publicUrl && <Pressable onPress={() => void openSchoolPortal(success.publicUrl!)}><Text style={styles.url}>{success.publicUrl}</Text></Pressable>}
           <Text style={styles.label}>Administrator login</Text>
-          {!!success.loginUrl && <Pressable onPress={() => void Linking.openURL(success.loginUrl!)}><Text style={styles.url}>{success.loginUrl}</Text></Pressable>}
-          <Pressable onPress={() => router.replace("/(auth)/sign-in")} style={styles.primary}><Text style={styles.primaryText}>Continue to sign in</Text></Pressable>
+          {!!success.loginUrl && <Pressable onPress={() => void openSchoolPortal(success.loginUrl!)}><Text style={styles.url}>{success.loginUrl}</Text></Pressable>}
+          {success.publicUrl ? (
+            <Pressable onPress={() => void openSchoolPortal(success.publicUrl!)} style={styles.primary}>
+              <Text style={styles.primaryText}>Open School Portal</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.note}>Your portal has been created. Use the sign-in option to continue in the EduTrack app.</Text>
+          )}
+          <Pressable onPress={() => router.replace("/(auth)/sign-in")} style={styles.secondary}>
+            <Text style={styles.secondaryText}>Continue to EduTrack App</Text>
+          </Pressable>
         </View>
       ) : (
         <>
