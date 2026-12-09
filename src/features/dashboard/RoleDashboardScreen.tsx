@@ -261,7 +261,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Fee management", href: "./fee-management" },
       { label: "Directory", href: "./directory" },
       { label: "Enroll student", href: "./enroll-student" },
-      { label: "Import students (CSV)", href: "./import-students" },
       { label: "Reset student / teacher password", href: "./reset-credentials" },
       { label: "Student login accounts", href: "./student-accounts" },
       { label: "Add teacher", href: "./add-teacher" },
@@ -274,7 +273,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Trait assessment", href: "./traits" },
       { label: "School profile", href: "./school-profile" },
       { label: "Results", href: "./results" },
-      { label: "Report cards", href: "./report-cards" },
       { label: "Trait assessments", href: "./trait-assessments" },
       { label: "Form Master portal", href: "./form-master" },
       { label: "AI lesson notes", href: "./lesson-notes" },
@@ -392,6 +390,42 @@ export function RoleDashboardScreen({ role, title }: Props) {
           </ScrollView>
         </View>
       )}
+      {(role === "school_admin" || role === "teacher") && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Data & report tools</Text>
+          <View style={styles.featuredTools}>
+            {role === "school_admin" && (
+              <Pressable
+                onPress={() => router.push("./import-students" as never)}
+                style={styles.featuredTool}
+                accessibilityRole="button"
+                accessibilityLabel="Open smart student data import"
+              >
+                <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>⇧</Text></View>
+                <View style={styles.featuredToolCopy}>
+                  <Text style={styles.featuredToolTitle}>Smart data import</Text>
+                  <Text style={styles.featuredToolDescription}>Import student records from spreadsheets with a review and validation step.</Text>
+                </View>
+                <Text style={styles.featuredToolArrow}>›</Text>
+              </Pressable>
+            )}
+            <Pressable
+              onPress={() => router.push("./report-cards" as never)}
+              style={styles.featuredTool}
+              accessibilityRole="button"
+              accessibilityLabel="Open report card generation"
+            >
+              <View style={styles.featuredToolIcon}><Text style={styles.featuredToolIconText}>▤</Text></View>
+              <View style={styles.featuredToolCopy}>
+                <Text style={styles.featuredToolTitle}>Generate report cards</Text>
+                <Text style={styles.featuredToolDescription}>Create and share individual or class report-card PDFs.</Text>
+              </View>
+              <Text style={styles.featuredToolArrow}>›</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
       {loading && !data ? (
         <View style={styles.loading}><ActivityIndicator size="large" color="#0B6E99" /><Text style={styles.muted}>Loading your workspace…</Text></View>
       ) : error && !data ? (
@@ -521,6 +555,14 @@ const styles = StyleSheet.create({
   periodEmpty: { color: "#94A3B8", fontSize: 11, paddingVertical: 8 },
   section: { marginTop: 25 },
   sectionTitle: { color: "#142B3A", fontSize: 17, fontWeight: "900", marginBottom: 12 },
+  featuredTools: { gap: 10 },
+  featuredTool: { flexDirection: "row", alignItems: "center", gap: 13, minHeight: 86, backgroundColor: "#E8F5FB", borderWidth: 1, borderColor: "#B9DCEB", borderRadius: 16, padding: 14 },
+  featuredToolIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: "#D2ECF7", alignItems: "center", justifyContent: "center" },
+  featuredToolIconText: { color: "#075985", fontSize: 25, fontWeight: "900" },
+  featuredToolCopy: { flex: 1, minWidth: 0 },
+  featuredToolTitle: { color: "#075985", fontSize: 14, fontWeight: "900" },
+  featuredToolDescription: { color: "#36546A", fontSize: 11, lineHeight: 16, marginTop: 4 },
+  featuredToolArrow: { color: "#075985", fontSize: 26, fontWeight: "700" },
   shortcuts: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 10 },
   shortcut: { width: "48%", minHeight: 62, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE6EE", borderRadius: 15, paddingHorizontal: 14, paddingVertical: 12, justifyContent: "center", shadowColor: "#183B56", shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   shortcutText: { color: "#075985", fontSize: 12, lineHeight: 17, fontWeight: "800" },
