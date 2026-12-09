@@ -19,6 +19,7 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-status-bar",
     "expo-secure-store",
+    ["expo-local-authentication", { faceIDPermission: "EduTrack uses device biometrics to verify staff identity before clocking in or out." }],
     "expo-sqlite",
     ["expo-image-picker", { photosPermission: "EduTrack lets school administrators select their school logo and official signature images." }],
     [
