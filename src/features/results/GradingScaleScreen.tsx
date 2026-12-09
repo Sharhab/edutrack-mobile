@@ -13,6 +13,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
 type GradeBand = { grade: string; minScore: string; maxScore: string; remark: string };
+const DEFAULT_BANDS: GradeBand[] = [
+  { grade: "F", minScore: "0", maxScore: "39", remark: "Fail" },
+  { grade: "E", minScore: "40", maxScore: "44", remark: "Pass" },
+  { grade: "D", minScore: "45", maxScore: "49", remark: "Fair" },
+  { grade: "C", minScore: "50", maxScore: "59", remark: "Good" },
+  { grade: "B", minScore: "60", maxScore: "69", remark: "Very Good" },
+  { grade: "A", minScore: "70", maxScore: "100", remark: "Excellent" },
+];
 
 export function GradingScaleScreen() {
   const { user } = useAuth();
@@ -32,12 +40,12 @@ export function GradingScaleScreen() {
       if (!token) throw new Error("Please sign in again.");
       const result = await apiRequest<{ configured: boolean; bands: Array<{ grade: string; minScore: number; maxScore: number; remark: string }> }>("/grading-scale", { token });
       setConfigured(result.configured);
-      setBands(result.bands.map((band) => ({
+      setBands(result.bands.length ? result.bands.map((band) => ({
         grade: band.grade,
         minScore: String(band.minScore),
         maxScore: String(band.maxScore),
         remark: band.remark,
-      })));
+      })) : DEFAULT_BANDS.map((band) => ({ ...band })));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load grading scale.");
     } finally {
@@ -53,7 +61,7 @@ export function GradingScaleScreen() {
 
   function addBand() {
     const last = bands[bands.length - 1];
-    const nextMin = last ? last.maxScore : "0";
+    const nextMin = last ? String(Number(last.maxScore) + 1) : "0";
     setBands((current) => [...current, {
       grade: "",
       minScore: nextMin,
@@ -84,13 +92,9 @@ export function GradingScaleScreen() {
       setError("Each band needs a unique grade, valid 0–100 score range and remark.");
       return;
     }
-    if (normalized[0].minScore !== 0 || normalized[normalized.length - 1].maxScore !== 100) {
-      setError("The grading scale must start at 0 and end at 100.");
-      return;
-    }
     for (let i = 1; i < normalized.length; i++) {
-      if (normalized[i].minScore !== normalized[i - 1].maxScore) {
-        setError("Grade ranges must be continuous, without overlaps or gaps.");
+      if (normalized[i].minScore <= normalized[i - 1].maxScore) {
+        setError("Grade ranges must not overlap. Gaps are allowed when your school does not assign a grade to every score.");
         return;
       }
     }
