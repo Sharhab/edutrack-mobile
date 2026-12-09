@@ -58,9 +58,9 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
   const source = data.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
     : data;
+  const money = (value: unknown) => `₦${Number(value || 0).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
   if (role === "school_admin") {
     // Mirror the web school-admin dashboard's eight primary KPI cards.
-    const money = (value: unknown) => `₦${Number(value || 0).toLocaleString()}`;
     return [
       ["Students", displayValue(source.students) ?? "0"],
       ["Teachers", displayValue(source.teachers) ?? "0"],
@@ -70,6 +70,17 @@ function statsFrom(data: DashboardPayload, role: UserRole): Array<[string, strin
       ["Attendance", displayValue(source.attendance) ?? "0"],
       ["Revenue", money(source.revenue)],
       ["Expected", money(source.expected)],
+    ];
+  }
+  if (role === "parent") {
+    // Distinguish the all-term debt (including arrears) from the active
+    // session/term debt so parents do not mistake old balances for new fees.
+    return [
+      ["Children", displayValue(source.totalChildren) ?? "0"],
+      ["Total paid (all terms)", money(source.totalPaid)],
+      ["Total outstanding (all terms)", money(source.totalOutstanding)],
+      ["Current-term paid", money(source.currentTermPaid)],
+      ["Current-term outstanding", money(source.currentTermOutstanding)],
     ];
   }
   return Object.entries(source)
