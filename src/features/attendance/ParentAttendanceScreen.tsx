@@ -95,7 +95,7 @@ export function ParentAttendanceScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Attendance history</Text>
-      <Text style={styles.subtitle}>Review the attendance records recorded by your child's school.</Text>
+      <Text style={styles.subtitle}>Review the attendance records recorded by your child&apos;s school.</Text>
       <Text style={styles.label}>Select child</Text>
       <View style={styles.choices}>
         {children.map((child) => (
