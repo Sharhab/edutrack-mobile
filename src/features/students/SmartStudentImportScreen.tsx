@@ -53,7 +53,8 @@ export function SmartStudentImportScreen() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});\n  const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});
+  const [classes, setClasses] = useState<ClassOption[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -92,6 +93,7 @@ export function SmartStudentImportScreen() {
       }
       setFile(selected);
       setPreview(null);
+      setColumnMapping({});
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to select the file.");
     }
@@ -130,13 +132,17 @@ export function SmartStudentImportScreen() {
         const duplicate = Boolean(key && admissions.has(key));
         if (key) admissions.add(key);
         const missing = row.firstName.trim().length < 2 || row.lastName.trim().length < 2 || !row.admissionNumber.trim() || !row.classId;
-        const status: ImportRow["status"] = duplicate ? "duplicate" : missing ? "incomplete" : "ready";
+        const invalid = Boolean(row.gender && !["male", "female"].includes(row.gender.toLowerCase()))
+          || Boolean(row.dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(row.dateOfBirth));
+        const status: ImportRow["status"] = duplicate ? "duplicate" : invalid ? "invalid" : missing ? "incomplete" : "ready";
         return { ...row, status, warnings: [
           ...(row.firstName.trim().length < 2 ? ["First name is required"] : []),
           ...(row.lastName.trim().length < 2 ? ["Last name is required"] : []),
           ...(!row.admissionNumber.trim() ? ["Admission number is required"] : []),
           ...(!row.classId ? ["Select or match a valid school class"] : []),
-          ...(invalid ? ["Gender or date of birth is invalid"] : []),\n          ...(duplicate ? ["Duplicate admission number in this import"] : []),
+          ...(invalid ? ["Gender or date of birth is invalid"] : []),
+          ...(invalid ? ["Gender or date of birth is invalid"] : []),
+          ...(duplicate ? ["Duplicate admission number in this import"] : []),
         ] };
       });
       const ready = normalized.filter(row => row.status === "ready").length;
@@ -243,7 +249,20 @@ export function SmartStudentImportScreen() {
               </View>
               <Text style={styles.detail}>Admission: {row.admissionNumber || "Not supplied"}{row.admissionNumberGenerated ? " · generated" : ""}</Text>
               <Text style={styles.detail}>Class: {row.matchedClassName || row.className || "Not matched"}</Text>
-              {!!row.gender && <Text style={styles.detail}>Gender: {row.gender}</Text>}
+              <View style={styles.mappingChoices}>
+                {classes.map(item => (
+                  <Pressable key={item._id} onPress={() => updateRow(row.rowNumber, { classId: item._id, matchedClassName: item.name, className: item.name })}>
+                    <Text style={[styles.mappingChoice, row.classId === item._id && styles.mappingChoiceActive]}>{item.name}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.detail}>Gender</Text>
+              <View style={styles.mappingChoices}>
+                {(["male", "female"] as const).map(value => <Pressable key={value} onPress={() => updateRow(row.rowNumber, { gender: value })}><Text style={[styles.mappingChoice, row.gender?.toLowerCase() === value && styles.mappingChoiceActive]}>{value}</Text></Pressable>)}
+              </View>
+              <TextInput style={styles.rowInput} value={row.dateOfBirth || ""} placeholder="Date of birth (YYYY-MM-DD)" onChangeText={value => updateRow(row.rowNumber, { dateOfBirth: value })} />
+              <TextInput style={styles.rowInput} value={row.phone || ""} placeholder="Phone (optional)" onChangeText={value => updateRow(row.rowNumber, { phone: value })} />
+              <TextInput style={styles.rowInput} value={row.email || ""} placeholder="Email (optional)" autoCapitalize="none" onChangeText={value => updateRow(row.rowNumber, { email: value })} />
               {row.warnings.map((warning, index) => <Text key={index} style={styles.warning}>• {warning}</Text>)}
             </View>
           ))}
