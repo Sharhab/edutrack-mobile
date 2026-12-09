@@ -186,6 +186,12 @@ export function ParentPaymentsScreen() {
       const paymentId = String(receipt.paymentId ?? "");
       if (!paymentId) throw new Error("Receipt does not include a payment reference.");
 
+      // Validate the receipt through the JSON API first. This also runs the
+      // shared access-token refresh path before requesting the HTML document.
+      const tokenBeforeRefresh = await sessionStorage.getToken();
+      if (!tokenBeforeRefresh) throw new Error("Please sign in again.");
+      await apiRequest(`/receipts/payment/${encodeURIComponent(paymentId)}`, { token: tokenBeforeRefresh });
+
       // Use the same school-generated receipt HTML as the web portal so
       // mobile preserves the school's logo, theme, complete student name,
       // receipt number, payment details and official print layout.
