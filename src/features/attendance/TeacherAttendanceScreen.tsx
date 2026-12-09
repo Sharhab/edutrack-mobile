@@ -17,7 +17,7 @@ import { offlineRepository, type OutboxItem } from "@/database/offlineRepository
 import { syncPendingAttendanceOperations } from "@/services/offlineSync";
 
 type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
-type OptionItem = { value: string; label: string; isCurrent?: boolean; sessionId?: string };
+type OptionItem = { value: string; label: string; isCurrent?: boolean; sessionId?: string | { _id: string } };
 type ClassItem = { _id: string; name: string };
 type StudentItem = {
   _id: string;
@@ -92,13 +92,16 @@ export function TeacherAttendanceScreen() {
         _id: item.value, name: item.label, isCurrent: item.isCurrent,
       }));
       const terms: AcademicItem[] = termOptions.map((item) => ({
-        _id: item.value, name: item.label, isCurrent: item.isCurrent, sessionId: item.sessionId,
+        _id: item.value, name: item.label, isCurrent: item.isCurrent,
+        sessionId: typeof item.sessionId === "string" ? item.sessionId : item.sessionId?._id,
       }));
       const result: TeacherContext = {
         classes: (overview.classes ?? []).map((item) => ({ _id: item.classId, name: item.name })),
         sessions, terms,
         session: sessions.find((item) => item._id === selectedSessionId) ?? null,
-        term: terms.find((item) => item.isCurrent) ?? terms[0] ?? null,
+        term: terms.find((item) => item.isCurrent && (!item.sessionId || item.sessionId === selectedSessionId))
+          ?? terms.find((item) => !item.sessionId || item.sessionId === selectedSessionId)
+          ?? null,
       };
       setContext(result);
       setSessionId(selectedSessionId);
@@ -361,7 +364,19 @@ export function TeacherAttendanceScreen() {
       <Text style={styles.label}>Academic session</Text>
       <View style={styles.choices}>
         {(context?.sessions ?? []).map((item) => (
-          <Pressable key={item._id} onPress={() => { setSessionId(item._id); setClassId(""); setStudents([]); setAttendanceLoaded(false); setExistingRecords(false); }}>
+          <Pressable key={item._id} onPress={() => {
+            const nextTerm = context?.terms.find((term) =>
+              term.isCurrent && (!term.sessionId || term.sessionId === item._id)
+            ) ?? context?.terms.find((term) => !term.sessionId || term.sessionId === item._id);
+            setSessionId(item._id);
+            setTermId(nextTerm?._id ?? "");
+            setClassId("");
+            setStudents([]);
+            setAttendanceLoaded(false);
+            setExistingRecords(false);
+            setMessage("");
+            setError("");
+          }}>
             <Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text>
           </Pressable>
         ))}
