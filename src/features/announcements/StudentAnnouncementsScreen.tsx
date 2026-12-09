@@ -72,6 +72,9 @@ export function StudentAnnouncementsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
   content: { padding: 20, paddingTop: 54, paddingBottom: 40 },
+  brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
+  title: { color: "#142B3A", fontSize: 26, fontWeight: "900", marginTop: 22 },
+  subtitle: { color: "#64748B", fontSize: 13, lineHeight: 19, marginTop: 6 },
   error: { color: "#B91C1C", backgroundColor: "#FEE2E2", borderRadius: 9, padding: 10, fontSize: 12, marginTop: 14 },
   card: { backgroundColor: "#FFFFFF", borderRadius: 15, borderWidth: 1, borderColor: "#E2EAF0", padding: 16, marginTop: 13 },
   cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
