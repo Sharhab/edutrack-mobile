@@ -110,12 +110,16 @@ export function ReportCardScreen({ role }: Props) {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       if (role === "student") {
-        const context = await apiRequest<{
-          session?: Item | null;
-          term?: Item | null;
-          sessions?: Item[];
-          terms?: Item[];
-        }>("/student-portal/academic-context", { token });
+        const [context, profile] = await Promise.all([
+          apiRequest<{
+            session?: Item | null;
+            term?: Item | null;
+            sessions?: Item[];
+            terms?: Item[];
+          }>("/student-portal/academic-context", { token }),
+          apiRequest<{ id: string }>("/student-portal/me", { token }),
+        ]);
+        if (!profile.id) throw new Error("Your student account is not linked to a student record.");
         const sessionRows = context.sessions?.length ? context.sessions : context.session ? [context.session] : [];
         const termRows = context.terms?.length ? context.terms : context.term ? [context.term] : [];
         setSessions(sessionRows);
@@ -125,7 +129,7 @@ export function ReportCardScreen({ role }: Props) {
           ?? termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id) ?? termRows[0];
         setSessionId(currentSession?._id ?? "");
         setTermId(currentTerm?._id ?? "");
-        setStudentId(user.studentId ?? "");
+        setStudentId(profile.id);
       } else {
         const [childRows, sessionRows, termRows] = await Promise.all([
           apiRequest<Child[]>("/parent/children", { token }),
