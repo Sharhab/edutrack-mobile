@@ -84,13 +84,9 @@ export function GradingScaleScreen() {
       setError("Each band needs a unique grade, valid 0–100 score range and remark.");
       return;
     }
-    if (normalized[0].minScore !== 0 || normalized[normalized.length - 1].maxScore !== 100) {
-      setError("The grading scale must start at 0 and end at 100.");
-      return;
-    }
     for (let i = 1; i < normalized.length; i++) {
-      if (normalized[i].minScore !== normalized[i - 1].maxScore) {
-        setError("Grade ranges must be continuous, without overlaps or gaps.");
+      if (normalized[i].minScore <= normalized[i - 1].maxScore) {
+        setError("Grade ranges must not overlap. Gaps are allowed when your school does not assign a grade to every score.");
         return;
       }
     }
