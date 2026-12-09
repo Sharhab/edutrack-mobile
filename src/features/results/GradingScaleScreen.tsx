@@ -61,7 +61,6 @@ export function GradingScaleScreen() {
       const params = scope === "class" ? "?classId=" + encodeURIComponent(selectedClassId) : scope === "level" ? "?level=" + encodeURIComponent(selectedLevel) : "";
       const result = await apiRequest<{ configured: boolean; inherited?: boolean; bands: Array<{ grade: string; minScore: number; maxScore: number; remark: string }> }>("/grading-scale" + params, { token });
       if (currentRequestId !== requestId.current) return;
-      if (saveScope !== scope || saveClassId !== selectedClassId || saveLevel !== selectedLevel) return;
       setConfigured(result.configured); setInherited(Boolean(result.inherited));
       setBands(result.bands?.length ? result.bands.map((band) => ({ grade: band.grade, minScore: String(band.minScore), maxScore: String(band.maxScore), remark: band.remark })) : DEFAULT_BANDS.map((band) => ({ ...band })));
     } catch (cause) { if (currentRequestId === requestId.current) setError(cause instanceof Error ? cause.message : "Unable to load grading scale."); }
@@ -152,6 +151,7 @@ export function GradingScaleScreen() {
         token,
         body: { scope, bands: normalized, ...(scope === "class" ? { classId: selectedClassId } : {}), ...(scope === "level" ? { level: selectedLevel } : {}) },
       });
+      if (saveScope !== scope || saveClassId !== selectedClassId || saveLevel !== selectedLevel) return;
       setConfigured(result.configured);
       setBands(result.bands.map((band) => ({
         grade: band.grade,
