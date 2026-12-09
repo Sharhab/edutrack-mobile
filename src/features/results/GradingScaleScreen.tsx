@@ -61,6 +61,7 @@ export function GradingScaleScreen() {
       const params = scope === "class" ? "?classId=" + encodeURIComponent(selectedClassId) : scope === "level" ? "?level=" + encodeURIComponent(selectedLevel) : "";
       const result = await apiRequest<{ configured: boolean; inherited?: boolean; bands: Array<{ grade: string; minScore: number; maxScore: number; remark: string }> }>("/grading-scale" + params, { token });
       if (currentRequestId !== requestId.current) return;
+      if (saveScope !== scope || saveClassId !== selectedClassId || saveLevel !== selectedLevel) return;
       setConfigured(result.configured); setInherited(Boolean(result.inherited));
       setBands(result.bands?.length ? result.bands.map((band) => ({ grade: band.grade, minScore: String(band.minScore), maxScore: String(band.maxScore), remark: band.remark })) : DEFAULT_BANDS.map((band) => ({ ...band })));
     } catch (cause) { if (currentRequestId === requestId.current) setError(cause instanceof Error ? cause.message : "Unable to load grading scale."); }
@@ -95,6 +96,8 @@ export function GradingScaleScreen() {
   async function save() {
     setError("");
     setMessage("");
+    if (scope === "class" && !selectedClassId) { setError("Select a class."); return; }
+    if (scope === "level" && !selectedLevel) { setError("Select an academic level."); return; }
     if (!bands.length) {
       setError("Add at least one grade band.");
       return;
@@ -139,6 +142,7 @@ export function GradingScaleScreen() {
       return;
     }
 
+    const saveScope = scope; const saveClassId = selectedClassId; const saveLevel = selectedLevel;
     setSaving(true);
     try {
       const token = await sessionStorage.getToken();
@@ -158,7 +162,7 @@ export function GradingScaleScreen() {
       setInherited(false);
       setMessage("Grading scale saved successfully for this scope.");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to save grading scale.");
+      if (saveScope === scope && saveClassId === selectedClassId && saveLevel === selectedLevel) setError(caught instanceof Error ? caught.message : "Unable to save grading scale.");
     } finally {
       setSaving(false);
     }
@@ -171,7 +175,7 @@ export function GradingScaleScreen() {
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Grading scale</Text>
       <Text style={styles.subtitle}>Define the grade bands and remarks used by your school&apos;s result calculations and report cards.</Text>
-      <Text style={styles.status}>{configured ? "A school grading scale is configured." : "No grading scale has been saved yet."}</Text>
+      <Text style={styles.status}>{configured ? "A grading scale is configured for this scope." : "No grading scale has been saved for this scope."}</Text>
       <Text style={styles.label}>Apply grading scale to</Text>
       <View style={styles.chips}>{(["school", "level", "class"] as Scope[]).map((item) => <Pressable key={item} onPress={() => setScope(item)} style={[styles.chip, scope === item && styles.active]}><Text style={[styles.chipText, scope === item && styles.activeText]}>{item === "school" ? "Whole school" : item === "level" ? "Academic level" : "Class"}</Text></Pressable>)}</View>
       {scope === "level" && <><Text style={styles.label}>Academic level</Text><View style={styles.chips}>{levels.map((level) => <Pressable key={level} onPress={() => setSelectedLevel(level)} style={[styles.chip, selectedLevel === level && styles.active]}><Text style={[styles.chipText, selectedLevel === level && styles.activeText]}>{level}</Text></Pressable>)}</View></>}
