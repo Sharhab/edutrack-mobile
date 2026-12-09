@@ -394,7 +394,7 @@ export function ReportCardScreen({ role }: Props) {
           )}
         </>
       )}
-      {!report && !loading && !error && (
+      {!report && !(viewMode === "annual" && cumulativeReport) && !loading && !error && (
         <View style={styles.empty}><Text style={styles.sectionTitle}>Report card not available</Text><Text style={styles.subtitle}>The school may not have generated or published this report yet.</Text></View>
       )}
       {!!selectedChild && <Text style={styles.footer}>Viewing {[selectedChild.firstName, selectedChild.middleName, selectedChild.lastName].filter(Boolean).join(" ")}</Text>}
