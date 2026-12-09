@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -34,6 +34,7 @@ export function ResultSchemeScreen() {
   const [version, setVersion] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const requestId = useRef(0);
 
   const levels = useMemo(() => Array.from(new Set(classes.map((item) => item.level?.trim()).filter((item): item is string => Boolean(item)))).sort(), [classes]);
   const enabledTotal = components.filter((item) => item.enabled).reduce((sum, item) => sum + (Number(item.maxScore) || 0), 0);
@@ -57,10 +58,14 @@ export function ResultSchemeScreen() {
 
   useEffect(() => { void loadClasses(); }, [loadClasses]);
 
+  useEffect(() => () => { requestId.current += 1; }, []);
+
   const loadScheme = useCallback(async () => {
     if ((scope === "class" && !selectedClassId) || (scope === "level" && !selectedLevel)) {
-      setComponents(cloneDefaults()); setConfigured(false); setInherited(false); setVersion(null); return;
+      requestId.current += 1;
+      setName("Standard Results Scheme"); setComponents(cloneDefaults()); setConfigured(false); setInherited(false); setVersion(null); setLoading(false); return;
     }
+    const currentRequestId = ++requestId.current;
     setLoading(true); setError(""); setMessage("");
     try {
       const token = await sessionStorage.getToken();
@@ -68,6 +73,7 @@ export function ResultSchemeScreen() {
       const params = scope === "class" ? `?classId=${encodeURIComponent(selectedClassId)}`
         : scope === "level" ? `?level=${encodeURIComponent(selectedLevel)}` : "";
       const result = await apiRequest<SchemeResponse>(`/result-scheme${params}`, { token });
+      if (currentRequestId !== requestId.current) return;
       if (result.scheme) {
         setName(result.scheme.name || "Standard Results Scheme");
         setComponents((result.scheme.components ?? cloneDefaults()).map((item, index) => ({
@@ -80,8 +86,8 @@ export function ResultSchemeScreen() {
         setName("Standard Results Scheme"); setComponents(cloneDefaults()); setConfigured(false); setInherited(false); setVersion(null);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load assessment scheme.");
-    } finally { setLoading(false); }
+      if (currentRequestId === requestId.current) setError(cause instanceof Error ? cause.message : "Unable to load assessment scheme.");
+    } finally { if (currentRequestId === requestId.current) setLoading(false); }
   }, [scope, selectedClassId, selectedLevel]);
 
   useEffect(() => { if (classesReady) void loadScheme(); }, [classesReady, loadScheme]);
@@ -115,6 +121,9 @@ export function ResultSchemeScreen() {
     if (!enabledCount || Math.abs(enabledTotal - 100) >= 0.001) { setError(`Enabled components must total exactly 100. Current total: ${enabledTotal.toFixed(2)}.`); return; }
     if (scope === "class" && !selectedClassId) { setError("Select a class."); return; }
     if (scope === "level" && !selectedLevel) { setError("Select an academic level."); return; }
+    const saveScope = scope;
+    const saveClassId = selectedClassId;
+    const saveLevel = selectedLevel;
     setSaving(true);
     try {
       const token = await sessionStorage.getToken();
@@ -126,12 +135,13 @@ export function ResultSchemeScreen() {
       if (scope === "class") payload.classId = selectedClassId;
       if (scope === "level") payload.level = selectedLevel;
       const saved = await apiRequest<{ name?: string; components?: Array<Omit<Component, "maxScore"> & { maxScore: number }>; version?: number }>("/result-scheme", { method: "PUT", token, body: payload });
+      if (saveScope !== scope || saveClassId !== selectedClassId || saveLevel !== selectedLevel) return;
       if (saved.components) setComponents(saved.components.map((item, order) => ({ ...item, maxScore: String(item.maxScore), order })));
       setName(saved.name || name); setConfigured(true); setInherited(false);
       setVersion(Number.isFinite(Number(saved.version)) ? Number(saved.version) : null);
       setMessage("Assessment scheme saved successfully.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to save assessment scheme.");
+      if (saveScope === scope && saveClassId === selectedClassId && saveLevel === selectedLevel) setError(cause instanceof Error ? cause.message : "Unable to save assessment scheme.");
     } finally { setSaving(false); }
   }
 
