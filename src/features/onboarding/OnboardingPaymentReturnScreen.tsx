@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { apiRequest } from "@/api/client";
 import { sessionStorage } from "@/services/session";
@@ -20,8 +20,8 @@ export function OnboardingPaymentReturnScreen() {
       if (!reference) throw new Error("No payment reference was found. Return to school registration and check the payment status.");
       await apiRequest(`/onboarding/paystack/verify/${encodeURIComponent(reference)}`);
       await sessionStorage.clearPendingOnboarding();
-      const loginUrl = pending?.slug ? `https://${pending.slug}.edutrack.cloud/login` : "";
-      setPortalUrl(loginUrl);
+      const schoolPortalUrl = pending?.slug ? `https://${pending.slug}.edutrack.cloud` : "";
+      setPortalUrl(schoolPortalUrl);
       setStatus("success");
       setMessage("Your subscription payment has been verified. Your school portal is ready. Sign in with the school administrator email and password used during registration.");
     } catch (cause) {
@@ -43,9 +43,20 @@ export function OnboardingPaymentReturnScreen() {
           </View>
         )}
         <Text style={styles.message}>{message}</Text>
-        {!!portalUrl && <Text style={styles.portal}>{portalUrl}</Text>}
+        {!!portalUrl && status === "success" && (
+          <Pressable onPress={() => void Linking.openURL(portalUrl).catch(() => setMessage("Payment is verified, but the portal could not be opened. Please check your connection and try the portal link again."))}>
+            <Text style={styles.portal}>{portalUrl}</Text>
+          </Pressable>
+        )}
         {status === "pending" && <Pressable onPress={() => void verify()} style={styles.secondary}><Text style={styles.secondaryText}>Verify payment again</Text></Pressable>}
-        <Pressable onPress={() => router.replace("/(auth)/sign-in")} style={styles.primary}><Text style={styles.primaryText}>Continue to sign in</Text></Pressable>
+        {status === "success" && !!portalUrl && (
+          <Pressable onPress={() => void Linking.openURL(portalUrl).catch(() => setMessage("Payment is verified, but the portal could not be opened. Please try again."))} style={styles.primary}>
+            <Text style={styles.primaryText}>Open School Portal</Text>
+          </Pressable>
+        )}
+        <Pressable onPress={() => router.replace("/(auth)/sign-in")} style={status === "success" ? styles.secondary : styles.primary}>
+          <Text style={status === "success" ? styles.secondaryText : styles.primaryText}>Continue to EduTrack App</Text>
+        </Pressable>
         <Text style={styles.note}>EduTrack activates paid subscriptions only after the payment provider confirms the transaction.</Text>
       </View>
     </View>
