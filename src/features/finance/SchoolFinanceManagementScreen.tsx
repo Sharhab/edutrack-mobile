@@ -15,7 +15,7 @@ import * as Sharing from "expo-sharing";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
-type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string; level?: string | { name?: string } };
 type FeePlan = {
   _id: string;
   title: string;
@@ -103,6 +103,17 @@ export function SchoolFinanceManagementScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [bulkTitle, setBulkTitle] = useState("");
+  const [bulkDescription, setBulkDescription] = useState("");
+  const [bulkSessionId, setBulkSessionId] = useState("");
+  const [bulkTermId, setBulkTermId] = useState("");
+  const [bulkSelectedClasses, setBulkSelectedClasses] = useState<string[]>([]);
+  const [bulkAmounts, setBulkAmounts] = useState<Record<string, string>>({});
+  const [bulkPolicy, setBulkPolicy] = useState<"full_only" | "flexible_partial" | "fixed_installment">("full_only");
+  const [bulkMinimum, setBulkMinimum] = useState("");
+  const [bulkInstallment, setBulkInstallment] = useState("");
+  const [invoiceDetail, setInvoiceDetail] = useState<Record<string, unknown> | null>(null);
+  const [loadingInvoiceId, setLoadingInvoiceId] = useState("");
 
   const load = useCallback(async () => {
     if (!user?.id) return;
@@ -242,6 +253,95 @@ export function SchoolFinanceManagementScreen() {
     }
   }
 
+
+  async function createAndAssignBulkFees() {
+    setError("");
+    setMessage("");
+    if (!bulkTitle.trim() || !bulkSessionId || !bulkTermId || bulkSelectedClasses.length === 0) {
+      setError("Enter a fee title, select a session and term, and choose at least one class.");
+      return;
+    }
+    const amounts = bulkSelectedClasses.map((id) => Number(bulkAmounts[id]));
+    if (amounts.some((value) => !Number.isFinite(value) || value <= 0)) {
+      setError("Enter a valid fee amount greater than zero for every selected class.");
+      return;
+    }
+    const minimumClassAmount = Math.min(...amounts);
+    const minimum = bulkMinimum.trim() ? Number(bulkMinimum) : null;
+    const installment = bulkInstallment.trim() ? Number(bulkInstallment) : null;
+    if (bulkPolicy === "flexible_partial" && minimum !== null && (!Number.isFinite(minimum) || minimum <= 0 || minimum > minimumClassAmount)) {
+      setError("The minimum payment cannot exceed any selected class fee."); return;
+    }
+    if (bulkPolicy === "fixed_installment" && (installment === null || !Number.isFinite(installment) || installment <= 0 || installment > minimumClassAmount)) {
+      setError("The installment cannot exceed any selected class fee."); return;
+    }
+    setSaving(true);
+    const failures: string[] = [];
+    let created = 0, updated = 0, assigned = 0;
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const paymentPolicy = {
+        mode: bulkPolicy,
+        minimumPaymentAmount: bulkPolicy === "flexible_partial" ? minimum : null,
+        installmentAmount: bulkPolicy === "fixed_installment" ? installment : null,
+      };
+      for (const selectedClassId of bulkSelectedClasses) {
+        const className = classes.find((item) => item._id === selectedClassId)?.name || selectedClassId;
+        try {
+          const existing = plans.find((plan) => {
+            const planClass = typeof plan.classId === "string" ? plan.classId : plan.classId?._id;
+            const sessionRef = (plan as FeePlan & { sessionId?: string | { _id?: string } }).sessionId;
+            const termRef = (plan as FeePlan & { termId?: string | { _id?: string } }).termId;
+            const session = typeof sessionRef === "string" ? sessionRef : sessionRef?._id;
+            const term = typeof termRef === "string" ? termRef : termRef?._id;
+            return planClass === selectedClassId && session === bulkSessionId && term === bulkTermId;
+          });
+          const payload = { title: bulkTitle.trim(), amount: Number(bulkAmounts[selectedClassId]), description: bulkDescription.trim(), paymentPolicy };
+          let feePlanId: string;
+          if (existing) {
+            await apiRequest(`/finance/fees/plans/${encodeURIComponent(existing._id)}`, { method: "PATCH", token, body: payload });
+            feePlanId = existing._id; updated++;
+          } else {
+            const result = await apiRequest<{ _id?: string; data?: { _id?: string } }>("/finance/fees/plans", {
+              method: "POST", token, body: { ...payload, classId: selectedClassId, sessionId: bulkSessionId, termId: bulkTermId },
+            });
+            feePlanId = String(result?._id ?? result?.data?._id ?? "");
+            if (!feePlanId) throw new Error("The server did not return the created fee-plan ID.");
+            created++;
+          }
+          const assignment = await apiRequest<{ success?: boolean; summary?: { failed?: number } }>("/finance/fees/assign-class", {
+            method: "POST", token, body: { classId: selectedClassId, feePlanId },
+          });
+          if (Number(assignment.summary?.failed ?? 0) > 0 || assignment.success === false) failures.push(`${className}: some student assignments failed.`);
+          else assigned++;
+        } catch (caught) {
+          failures.push(`${className}: ${caught instanceof Error ? caught.message : "Fee creation or assignment failed."}`);
+        }
+      }
+      await load();
+      const summary = `Created ${created} plan(s), updated ${updated} existing plan(s), assigned ${assigned} class(es).`;
+      if (failures.length) setError(`${summary} Attention required: ${failures.join("; ")}`);
+      else {
+        setMessage(`${summary} Existing student balances and payment history were preserved.`);
+        setBulkSelectedClasses([]); setBulkAmounts({});
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Bulk fee assignment failed.");
+    } finally { setSaving(false); }
+  }
+
+  async function viewInvoiceDetails(invoice: Invoice) {
+    setLoadingInvoiceId(invoice._id); setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const detail = await apiRequest<Record<string, unknown>>(`/finance/fees/invoices/${encodeURIComponent(invoice._id)}`, { token });
+      setInvoiceDetail(detail);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load invoice details.");
+    } finally { setLoadingInvoiceId(""); }
+  }
 
   async function loadAssignableStudents() {
     const plan = plans.find((item) => item._id === selectedPlan);
@@ -487,6 +587,35 @@ export function SchoolFinanceManagementScreen() {
           </View>
 
           <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Create and assign fees to multiple classes</Text>
+            <Text style={styles.meta}>Set a separate amount for each class. Existing plans for the same class and academic period are updated without resetting student balances or payment history.</Text>
+            <Text style={styles.label}>Fee-plan title</Text>
+            <TextInput value={bulkTitle} onChangeText={setBulkTitle} style={styles.input} placeholder="e.g. First Term Tuition" />
+            <Text style={styles.label}>Academic session</Text>
+            <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => { setBulkSessionId(item._id); setBulkTermId(""); }}><Text style={[styles.choice, bulkSessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <Text style={styles.label}>Term</Text>
+            <View style={styles.choices}>{terms.filter((item) => !item.sessionId || item.sessionId === bulkSessionId).map((item) => <Pressable key={item._id} onPress={() => setBulkTermId(item._id)}><Text style={[styles.choice, bulkTermId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <Text style={styles.label}>Description (optional)</Text>
+            <TextInput value={bulkDescription} onChangeText={setBulkDescription} style={styles.input} placeholder="What does this fee cover?" />
+            <Text style={styles.label}>Select classes and set amounts ({bulkSelectedClasses.length} selected)</Text>
+            <View style={styles.choices}>{classes.map((item) => {
+              const selected = bulkSelectedClasses.includes(item._id);
+              return <Pressable key={item._id} onPress={() => setBulkSelectedClasses((current) => selected ? current.filter((id) => id !== item._id) : [...current, item._id])}>
+                <Text style={[styles.choice, selected && styles.choiceActive]}>{selected ? "✓ " : ""}{item.name}</Text>
+              </Pressable>;
+            })}</View>
+            {bulkSelectedClasses.map((id) => <View key={id}>
+              <Text style={styles.label}>{classes.find((item) => item._id === id)?.name || "Class"} amount (₦)</Text>
+              <TextInput value={bulkAmounts[id] || ""} onChangeText={(value) => setBulkAmounts((current) => ({ ...current, [id]: value }))} keyboardType="decimal-pad" style={styles.input} placeholder="Enter amount" />
+            </View>)}
+            <Text style={styles.label}>Parent payment policy</Text>
+            <View style={styles.choices}>{(["full_only", "flexible_partial", "fixed_installment"] as const).map((item) => <Pressable key={item} onPress={() => setBulkPolicy(item)}><Text style={[styles.choice, bulkPolicy === item && styles.choiceActive]}>{item.replace(/_/g, " ")}</Text></Pressable>)}</View>
+            {bulkPolicy === "flexible_partial" && <><Text style={styles.label}>Minimum payment (optional)</Text><TextInput value={bulkMinimum} onChangeText={setBulkMinimum} keyboardType="decimal-pad" style={styles.input} placeholder="Minimum amount" /></>}
+            {bulkPolicy === "fixed_installment" && <><Text style={styles.label}>Installment amount</Text><TextInput value={bulkInstallment} onChangeText={setBulkInstallment} keyboardType="decimal-pad" style={styles.input} placeholder="Installment amount" /></>}
+            <Pressable disabled={saving || !bulkSelectedClasses.length} onPress={() => void createAndAssignBulkFees()} style={[styles.primaryButton, (saving || !bulkSelectedClasses.length) && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Processing classes…" : "Create plans and assign fees"}</Text></Pressable>
+          </View>
+
+          <View style={styles.card}>
             <Text style={styles.sectionTitle}>Existing fee plans ({plans.length})</Text>
             {plans.map((plan) => (
               <View key={plan._id} style={styles.planRow}>
@@ -581,9 +710,28 @@ export function SchoolFinanceManagementScreen() {
               <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(invoice.balance ?? (Number(invoice.totalAmount ?? invoice.amount ?? 0) - Number(invoice.amountPaid ?? 0)))}</Text></View>
               <Text style={styles.status}>{invoice.status || "pending"}</Text>
               {!!invoice.dueDate && <Text style={styles.meta}>Due {new Date(invoice.dueDate).toLocaleDateString()}</Text>}
+              <Pressable disabled={loadingInvoiceId === invoice._id} onPress={() => void viewInvoiceDetails(invoice)} style={[styles.secondaryButton, { marginTop: 10 }, loadingInvoiceId === invoice._id && styles.disabled]}>
+                <Text style={styles.secondaryText}>{loadingInvoiceId === invoice._id ? "Loading details…" : "View invoice details"}</Text>
+              </Pressable>
             </View>
           ))}
           {!filteredInvoices.length && <Text style={styles.meta}>{invoices.length ? "No invoices match your search or selected status." : "No invoices have been generated yet. Assign a fee plan to a class to create student invoices."}</Text>}
+          {invoiceDetail && <View style={styles.card}>
+            <View style={styles.row}><Text style={styles.sectionTitle}>Invoice details</Text><Pressable onPress={() => setInvoiceDetail(null)}><Text style={styles.cancelText}>Close</Text></Pressable></View>
+            {Object.entries(invoiceDetail).filter(([key, value]) => !["_id", "__v", "createdAt", "updatedAt", "studentId", "classId", "sessionId", "termId"].includes(key) && (typeof value !== "object" || value === null)).map(([key, value]) => (
+              <View key={key} style={styles.row}><Text style={styles.meta}>{key.replace(/([A-Z])/g, " $1").replace(/^./, (char) => char.toUpperCase())}</Text><Text style={styles.amount}>{String(value ?? "—")}</Text></View>
+            ))}
+            {(() => {
+              const student = invoiceDetail.student && typeof invoiceDetail.student === "object" ? invoiceDetail.student as Record<string, unknown> : invoiceDetail.studentId && typeof invoiceDetail.studentId === "object" ? invoiceDetail.studentId as Record<string, unknown> : null;
+              return student ? <><Text style={styles.label}>Student</Text><Text style={styles.cardTitle}>{[student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ") || "Student"}</Text><Text style={styles.meta}>Admission number: {String(student.admissionNumber ?? "—")}</Text></> : null;
+            })()}
+            {(["classId", "sessionId", "termId"] as const).map((key) => {
+              const value = invoiceDetail[key];
+              const label = key === "classId" ? "Class" : key === "sessionId" ? "Session" : "Term";
+              const display = value && typeof value === "object" ? String((value as Record<string, unknown>).name ?? "—") : String(value ?? "—");
+              return <View key={key} style={styles.row}><Text style={styles.meta}>{label}</Text><Text style={styles.amount}>{display}</Text></View>;
+            })}
+          </View>}
         </View>
       )}
 
