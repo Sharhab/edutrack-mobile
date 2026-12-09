@@ -50,10 +50,14 @@ type Invoice = {
 };
 type Payment = {
   _id: string;
-  studentId?: { firstName?: string; middleName?: string; lastName?: string } | string;
+  studentId?: { firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string; classId?: { name?: string; level?: string } | string } | string;
+  studentName?: string;
+  studentFeeId?: { title?: string; totalAmount?: number; amountPaid?: number; balance?: number; status?: string; session?: string; term?: string } | string;
   amount: number;
   method?: string;
   status?: string;
+  reference?: string;
+  paidAt?: string;
   createdAt?: string;
 };
 
@@ -114,6 +118,9 @@ export function SchoolFinanceManagementScreen() {
   const [bulkInstallment, setBulkInstallment] = useState("");
   const [invoiceDetail, setInvoiceDetail] = useState<Record<string, unknown> | null>(null);
   const [loadingInvoiceId, setLoadingInvoiceId] = useState("");
+  const [expandedPaymentId, setExpandedPaymentId] = useState("");
+  const [receiptDetail, setReceiptDetail] = useState<Record<string, unknown> | null>(null);
+  const [loadingReceiptId, setLoadingReceiptId] = useState("");
 
   const load = useCallback(async () => {
     if (!user?.id) return;
@@ -466,6 +473,21 @@ export function SchoolFinanceManagementScreen() {
     );
   }
 
+  async function viewReceiptDetails(receipt: Receipt) {
+    setLoadingReceiptId(receipt._id);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const paymentId = String(receipt.paymentId ?? "");
+      if (!paymentId) throw new Error("Receipt does not include a payment reference.");
+      const detail = await apiRequest<Record<string, unknown>>(`/receipts/payment/${encodeURIComponent(paymentId)}`, { token });
+      setReceiptDetail(detail);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load receipt details.");
+    } finally { setLoadingReceiptId(""); }
+  }
+
   async function shareReceipt(receipt: Receipt) {
     setSharingReceipt(receipt._id);
     setError("");
@@ -782,6 +804,18 @@ export function SchoolFinanceManagementScreen() {
               <View style={styles.row}><Text style={styles.meta}>Amount</Text><Text style={styles.amount}>{money(payment.amount)}</Text></View>
               <Text style={styles.meta}>{payment.method || "Payment"} · {payment.status || "unknown"}</Text>
               {!!payment.createdAt && <Text style={styles.meta}>{new Date(payment.createdAt).toLocaleString()}</Text>}
+              <Pressable onPress={() => setExpandedPaymentId((current) => current === payment._id ? "" : payment._id)} style={[styles.secondaryButton, { marginTop: 10 }]}>
+                <Text style={styles.secondaryText}>{expandedPaymentId === payment._id ? "Hide payment details" : "View payment details"}</Text>
+              </Pressable>
+              {expandedPaymentId === payment._id && <View style={{ marginTop: 8 }}>
+                <Text style={styles.meta}>Student: {payment.studentName || (typeof payment.studentId === "object" ? [payment.studentId.firstName, payment.studentId.middleName, payment.studentId.lastName].filter(Boolean).join(" ") : "Student")}</Text>
+                {typeof payment.studentId === "object" && <Text style={styles.meta}>Admission number: {payment.studentId.admissionNumber || "—"}</Text>}
+                {typeof payment.studentId === "object" && typeof payment.studentId.classId === "object" && <Text style={styles.meta}>Class: {payment.studentId.classId.name || "—"}</Text>}
+                <Text style={styles.meta}>Fee: {typeof payment.studentFeeId === "object" ? payment.studentFeeId.title || "School fees" : "School fees"}</Text>
+                {typeof payment.studentFeeId === "object" && <><Text style={styles.meta}>Session / term: {payment.studentFeeId.session || "—"} / {payment.studentFeeId.term || "—"}</Text><Text style={styles.meta}>Fee total: {money(payment.studentFeeId.totalAmount)} · Paid: {money(payment.studentFeeId.amountPaid)} · Balance: {money(payment.studentFeeId.balance)}</Text></>}
+                <Text style={styles.meta}>Reference: {payment.reference || "—"}</Text>
+                {!!payment.paidAt && <Text style={styles.meta}>Paid at: {new Date(payment.paidAt).toLocaleString()}</Text>}
+              </View>}
               {String(payment.status || "").toLowerCase() === "success" && (
                 <Pressable disabled={saving} onPress={() => cancelPayment(payment)} style={[styles.cancelPaymentButton, saving && styles.disabled]}>
                   <Text style={styles.cancelPaymentText}>Cancel recorded payment</Text>
@@ -802,12 +836,38 @@ export function SchoolFinanceManagementScreen() {
               <Text style={styles.meta}>{[receipt.studentId?.firstName, receipt.studentId?.middleName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
               <View style={styles.row}><Text style={styles.meta}>Amount received</Text><Text style={styles.amount}>{money(receipt.amount ?? receipt.amountPaid)}</Text></View>
               <Text style={styles.meta}>{receipt.title || "School fees"} · {receipt.method || "Payment"} · {receipt.createdAt ? new Date(receipt.createdAt).toLocaleDateString() : ""}</Text>
-              <Pressable disabled={Boolean(sharingReceipt)} onPress={() => void shareReceipt(receipt)} style={styles.secondaryButton}>
-                <Text style={styles.secondaryText}>{sharingReceipt === receipt._id ? "Preparing PDF…" : "Print / share receipt"}</Text>
-              </Pressable>
+              <View style={styles.inlineActions}>
+                <Pressable disabled={loadingReceiptId === receipt._id} onPress={() => void viewReceiptDetails(receipt)} style={styles.secondaryButton}>
+                  <Text style={styles.secondaryText}>{loadingReceiptId === receipt._id ? "Loading…" : "View receipt details"}</Text>
+                </Pressable>
+                <Pressable disabled={Boolean(sharingReceipt)} onPress={() => void shareReceipt(receipt)} style={styles.secondaryButton}>
+                  <Text style={styles.secondaryText}>{sharingReceipt === receipt._id ? "Preparing PDF…" : "Print / share receipt"}</Text>
+                </Pressable>
+              </View>
             </View>
           ))}
           {!receipts.length && <Text style={styles.meta}>No successful receipts have been issued yet.</Text>}
+          {receiptDetail && <View style={styles.card}>
+            <View style={styles.row}><Text style={styles.sectionTitle}>Receipt details</Text><Pressable onPress={() => setReceiptDetail(null)}><Text style={styles.cancelText}>Close</Text></Pressable></View>
+            <Text style={styles.cardTitle}>{String(receiptDetail.receiptNumber || "Payment receipt")}</Text>
+            {(() => {
+              const student = receiptDetail.student && typeof receiptDetail.student === "object" ? receiptDetail.student as Record<string, unknown> : {};
+              const payment = receiptDetail.payment && typeof receiptDetail.payment === "object" ? receiptDetail.payment as Record<string, unknown> : {};
+              const school = receiptDetail.school && typeof receiptDetail.school === "object" ? receiptDetail.school as Record<string, unknown> : {};
+              return <>
+                <Text style={styles.meta}>School: {String(school.name || "—")}</Text>
+                <Text style={styles.meta}>Student: {[student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ") || "—"}</Text>
+                <Text style={styles.meta}>Admission number: {String(student.admissionNumber || "—")}</Text>
+                <Text style={styles.meta}>Purpose: {String(receiptDetail.title || "School fees")}</Text>
+                <Text style={styles.meta}>Amount: {money(receiptDetail.amount ?? receiptDetail.amountPaid)}</Text>
+                <Text style={styles.meta}>Total fee: {money(receiptDetail.totalAmount)} · Balance: {money(receiptDetail.balance)}</Text>
+                <Text style={styles.meta}>Method: {String(receiptDetail.method || "—")} · Status: {String(receiptDetail.status || "—")}</Text>
+                <Text style={styles.meta}>Session / term: {String(receiptDetail.session || "—")} / {String(receiptDetail.term || "—")}</Text>
+                <Text style={styles.meta}>Reference: {String(receiptDetail.reference || payment.reference || "—")}</Text>
+                <Text style={styles.meta}>Issued: {receiptDetail.issuedAt || receiptDetail.createdAt ? new Date(String(receiptDetail.issuedAt || receiptDetail.createdAt)).toLocaleString() : "—"}</Text>
+              </>;
+            })()}
+          </View>}
         </View>
       )}
     </ScrollView>
