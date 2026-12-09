@@ -5,7 +5,8 @@ import { File as ExpoFile } from "expo-file-system";
 import { apiUpload, apiRequest } from "@/api/client";
 import { sessionStorage } from "@/services/session";
 
-type ClassOption = { _id: string; name: string };\ntype ImportRow = {
+type ClassOption = { _id: string; name: string };
+type ImportRow = {
   rowNumber: number;
   admissionNumber: string;
   admissionNumberGenerated?: boolean;
