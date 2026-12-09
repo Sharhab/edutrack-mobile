@@ -9,7 +9,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "doctor": "npx expo-doctor"
   },
   "dependencies": {
     "expo": "~58.1.0",
