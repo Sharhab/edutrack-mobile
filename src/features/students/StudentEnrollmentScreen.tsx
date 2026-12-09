@@ -77,7 +77,8 @@ export function StudentEnrollmentScreen() {
       const token=await sessionStorage.getToken();if(!token)throw new Error("Please sign in again.");
       const result=await apiRequest<CreatedStudent>("/students",{method:"POST",token,body:{
         ...form,firstName:form.firstName.trim(),middleName:form.middleName.trim(),lastName:form.lastName.trim(),
-        admissionNumber:form.admissionNumber.trim(),email:form.email.trim(),parentIds:selectedParents,status:"active",
+        admissionNumber:form.admissionNumber.trim(),email:form.email.trim(),dateOfBirth:form.dateOfBirth||undefined,
+        bloodGroup:form.bloodGroup||undefined,genotype:form.genotype||undefined,parentIds:selectedParents,status:"active",
       }});
       setCreated(result);setForm({...initialForm,classId:classes[0]?._id||""});setSelectedParents([]);
       Alert.alert("Student enrolled","The student record has been created successfully.");
