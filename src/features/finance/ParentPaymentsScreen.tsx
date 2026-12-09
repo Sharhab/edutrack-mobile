@@ -255,6 +255,9 @@ export function ParentPaymentsScreen() {
   }
 
   const selectedChild = children.find((child) => child._id === studentId);
+  const otherInvoices = invoices.filter(
+    (invoice) => !invoice.studentFeeId || !feeAccounts.some((fee) => fee._id === invoice.studentFeeId),
+  );
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -338,7 +341,7 @@ export function ParentPaymentsScreen() {
       }) : !loading ? <View style={styles.empty}><Text style={styles.invoiceTitle}>No fee accounts found</Text><Text style={styles.subtitle}>There are no fee accounts for the selected child.</Text></View> : null}
 
       <Text style={styles.sectionTitle}>Other invoices</Text>
-      {loading || invoicesLoading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : invoices.filter((invoice) => !invoice.studentFeeId || !feeAccounts.some((fee) => fee._id === invoice.studentFeeId)).map((invoice) => {
+      {loading || invoicesLoading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : otherInvoices.length ? otherInvoices.map((invoice) => {
         const invoiceStatus = invoice.paymentStatus ?? invoice.status ?? "unpaid";
         const paid = invoiceStatus === "paid";
         const cancelled = invoiceStatus === "cancelled";
