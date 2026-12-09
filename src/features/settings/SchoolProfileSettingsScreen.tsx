@@ -29,6 +29,7 @@ type Profile = {
   logoUrl?: string;
   brandColors?: Record<string, string>;
   reportCardComments?: { teacher?: string; principal?: string };
+  reportCardPositionDisplay?: "all" | "top5" | "top10" | "none";
 };
 
 const colorFields = ["primary", "secondary", "accent", "background", "surface", "text"] as const;
@@ -39,7 +40,7 @@ export function SchoolProfileSettingsScreen() {
   const [form, setForm] = useState({
     schoolName: "", email: "", phone: "", address: "", principalName: "",
     currentSession: "", currentTerm: "", themeColor: "#0B6E99", motto: "",
-    teacherComment: "", principalComment: "",
+    teacherComment: "", principalComment: "", reportCardPositionDisplay: "all" as "all" | "top5" | "top10" | "none",
   });
   const [brandColors, setBrandColors] = useState<Record<string, string>>({
     primary: "#0B6E99", secondary: "#075985", accent: "#22C55E",
@@ -73,6 +74,7 @@ export function SchoolProfileSettingsScreen() {
         motto: value.motto || "",
         teacherComment: value.reportCardComments?.teacher || "",
         principalComment: value.reportCardComments?.principal || "",
+        reportCardPositionDisplay: value.reportCardPositionDisplay || "all",
       });
       setBrandColors((current) => ({ ...current, ...(value.brandColors || {}) }));
     } catch (caught) {
@@ -121,6 +123,7 @@ export function SchoolProfileSettingsScreen() {
             teacher: form.teacherComment.trim(),
             principal: form.principalComment.trim(),
           },
+          reportCardPositionDisplay: form.reportCardPositionDisplay,
           brandColors,
         },
       });
@@ -232,6 +235,23 @@ export function SchoolProfileSettingsScreen() {
       </View>
 
       <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Report card ranking display</Text>
+        <Text style={styles.helper}>Choose which student positions are displayed on generated term and annual report cards. This does not change ranking calculations.</Text>
+        <View style={styles.rankOptions}>
+          {([
+            ["all", "All positions"],
+            ["top5", "Top 5"],
+            ["top10", "Top 10"],
+            ["none", "Hide positions"],
+          ] as Array<[typeof form.reportCardPositionDisplay, string]>).map(([value, label]) => (
+            <Pressable key={value} onPress={() => update("reportCardPositionDisplay", value)} style={[styles.rankOption, form.reportCardPositionDisplay === value && styles.rankOptionActive]}>
+              <Text style={[styles.rankOptionText, form.reportCardPositionDisplay === value && styles.rankOptionTextActive]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.card}>
         <Text style={styles.sectionTitle}>Report card comments</Text>
         <Text style={styles.helper}>Optional school-wide overrides. Leave either field blank to keep EduTrack&apos;s automatic performance-based comment.</Text>
         <Text style={styles.label}>Class teacher comment</Text>
@@ -271,6 +291,11 @@ const styles = StyleSheet.create({
   sectionTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900" },
   helper: { color: "#64748B", fontSize: 11, marginTop: 6 },
   actions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 13 },
+  rankOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 13 },
+  rankOption: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, paddingHorizontal: 11, paddingVertical: 10, backgroundColor: "#FFFFFF" },
+  rankOptionActive: { borderColor: "#0B6E99", backgroundColor: "#DFF2FA" },
+  rankOptionText: { color: "#475569", fontSize: 10, fontWeight: "800" },
+  rankOptionTextActive: { color: "#075985" },
   primary: { backgroundColor: "#0B6E99", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10 },
   primaryText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
   remove: { borderWidth: 1, borderColor: "#FCA5A5", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10 },
