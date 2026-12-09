@@ -77,7 +77,7 @@ export function SchoolOnboardingScreen() {
     if (schoolName.trim().length < 2) return "Enter the school name.";
     if (slug.trim().length < 3 || slug.trim().length > 50 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug.trim().toLowerCase())) return "Use 3–50 lowercase letters or numbers, with single hyphens between words.";
     if (firstName.trim().length < 2 || lastName.trim().length < 2) return "Enter the administrator's first and last name.";
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim())) return "Enter a valid administrator email address.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid administrator email address.";
     if (logoError) return logoError;
     return "";
   }
