@@ -27,6 +27,7 @@ export function ResultSchemeScreen() {
   const [name, setName] = useState("Standard Results Scheme");
   const [components, setComponents] = useState<Component[]>(cloneDefaults());
   const [loading, setLoading] = useState(true);
+  const [classesReady, setClassesReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [inherited, setInherited] = useState(false);
@@ -50,6 +51,7 @@ export function ResultSchemeScreen() {
       setError(cause instanceof Error ? cause.message : "Unable to load classes.");
     } finally {
       setLoading(false);
+      setClassesReady(true);
     }
   }, [user?.id]);
 
@@ -82,7 +84,7 @@ export function ResultSchemeScreen() {
     } finally { setLoading(false); }
   }, [scope, selectedClassId, selectedLevel]);
 
-  useEffect(() => { if (!loading) void loadScheme(); }, [scope, selectedClassId, selectedLevel]); // load only after class options have loaded
+  useEffect(() => { if (classesReady) void loadScheme(); }, [classesReady, loadScheme]);
 
   function update(index: number, field: keyof Component, value: string | boolean) {
     setComponents((current) => current.map((item, i) => i === index ? { ...item, [field]: value } : item));
