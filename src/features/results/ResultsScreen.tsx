@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -43,6 +43,7 @@ export function ResultsScreen({ role }: Props) {
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
+  const requestGeneration = useRef(0);
 
   const partition = useMemo(() => ({
     accountId: user?.id ?? "",
@@ -51,29 +52,36 @@ export function ResultsScreen({ role }: Props) {
 
   const load = useCallback(async () => {
     if (!user?.id) return;
+    const requestId = ++requestGeneration.current;
+    let requestedStudentId = studentId;
     setLoading(true);
     setError("");
     try {
       const token = await sessionStorage.getToken();
+      if (requestId !== requestGeneration.current) return;
       if (!token) throw new Error("Please sign in again.");
 
       let selectedStudentId = studentId;
       if (role === "student") {
         const profile = await apiRequest<{ id: string }>("/student-portal/me", { token });
         selectedStudentId = profile.id;
+        requestedStudentId = profile.id;
+        if (requestId !== requestGeneration.current) return;
         setStudentId(profile.id);
       } else {
         const linkedChildren = await apiRequest<Child[]>("/parent/children", { token });
+        if (requestId !== requestGeneration.current) return;
         setChildren(linkedChildren);
         if (!selectedStudentId) selectedStudentId = linkedChildren[0]?._id ?? "";
         if (selectedStudentId && !linkedChildren.some((child) => child._id === selectedStudentId)) {
           selectedStudentId = linkedChildren[0]?._id ?? "";
         }
+        requestedStudentId = selectedStudentId;
         setStudentId(selectedStudentId);
       }
 
       if (!selectedStudentId) {
-        setResults([]);
+        if (requestId === requestGeneration.current) setResults([]);
         return;
       }
 
@@ -81,6 +89,7 @@ export function ResultsScreen({ role }: Props) {
         `/results/student/${encodeURIComponent(selectedStudentId)}`,
         { token },
       );
+      if (requestId !== requestGeneration.current) return;
       setResults(rows);
       setOffline(false);
       await offlineRepository.putCache(
@@ -91,10 +100,11 @@ export function ResultsScreen({ role }: Props) {
         30 * 60 * 1000,
       );
     } catch (caught) {
-      const cacheKey = studentId || user?.studentId || "self";
+      const cacheKey = requestedStudentId || user?.studentId || "self";
       const cached = await offlineRepository.getCache<ResultItem[]>(
         partition, "student-results", cacheKey, { allowStale: true }
       ).catch(() => null);
+      if (requestId !== requestGeneration.current) return;
       if (cached) {
         setResults(cached.value);
         setOffline(true);
@@ -102,11 +112,14 @@ export function ResultsScreen({ role }: Props) {
         setError(caught instanceof Error ? caught.message : "Unable to load results.");
       }
     } finally {
-      setLoading(false);
+      if (requestId === requestGeneration.current) setLoading(false);
     }
   }, [role, user?.id, user?.studentId, partition, studentId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => { requestGeneration.current += 1; };
+  }, [load]);
 
   const selectedChild = children.find((child) => child._id === studentId);
   const publishedResults = useMemo(() => results.filter((result) => result.published === true || result.status === "published"), [results]);
