@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -60,6 +60,8 @@ export function ParentPaymentsScreen() {
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [invoicesLoading, setInvoicesLoading] = useState(false);
+  const invoiceRequestId = useRef(0);
 
   const loadChildren = useCallback(async () => {
     if (!user?.id) return;
@@ -84,10 +86,14 @@ export function ParentPaymentsScreen() {
   }, [user?.id]);
 
   const loadInvoices = useCallback(async () => {
+    const requestId = ++invoiceRequestId.current;
     if (!studentId) {
       setInvoices([]);
+      setInvoicesLoading(false);
       return;
     }
+    setInvoices([]);
+    setInvoicesLoading(true);
     setError("");
     try {
       const token = await sessionStorage.getToken();
@@ -96,9 +102,13 @@ export function ParentPaymentsScreen() {
         `/parent-payments/children/${encodeURIComponent(studentId)}/invoices`,
         { token },
       );
+      if (requestId !== invoiceRequestId.current) return;
       setInvoices(rows);
     } catch (caught) {
+      if (requestId !== invoiceRequestId.current) return;
       setError(caught instanceof Error ? caught.message : "Unable to load invoices.");
+    } finally {
+      if (requestId === invoiceRequestId.current) setInvoicesLoading(false);
     }
   }, [studentId]);
 
@@ -114,6 +124,7 @@ export function ParentPaymentsScreen() {
 
   useEffect(() => { void loadChildren(); }, [loadChildren]);
   useEffect(() => { if (!loading) { void loadInvoices(); void loadReceipts(); } }, [loading, loadInvoices, loadReceipts]);
+  useEffect(() => () => { invoiceRequestId.current += 1; }, []);
 
   async function startPayment(invoice: Invoice) {
     setBusyId(invoice._id);
@@ -226,7 +237,10 @@ export function ParentPaymentsScreen() {
       <Text style={styles.label}>Select child</Text>
       <View style={styles.choices}>
         {children.map((child) => (
-          <Pressable key={child._id} onPress={() => setStudentId(child._id)}>
+          <Pressable key={child._id} onPress={() => {
+              if (studentId !== child._id) setInvoices([]);
+              setStudentId(child._id);
+            }}>
             <Text style={[styles.choice, studentId === child._id && styles.choiceActive]}>
               {[child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ")}
             </Text>
@@ -250,7 +264,7 @@ export function ParentPaymentsScreen() {
       ) : null}
 
       <Text style={styles.sectionTitle}>Invoices</Text>
-      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : invoices.length ? invoices.map((invoice) => {
+      {loading || invoicesLoading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 25 }} /> : invoices.length ? invoices.map((invoice) => {
         const invoiceStatus = invoice.paymentStatus ?? invoice.status ?? "unpaid";
         const paid = invoiceStatus === "paid";
         const cancelled = invoiceStatus === "cancelled";
