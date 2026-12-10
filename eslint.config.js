@@ -6,8 +6,9 @@ export default defineConfig([
   {
     rules: {
       // Existing screens intentionally load remote data from effects.
-      // Keep this pattern while retaining the rest of the Expo lint rules.
       "react-hooks/set-state-in-effect": "off",
+      // Existing callbacks use narrower dependencies than the React Compiler infers.
+      "react-hooks/preserve-manual-memoization": "off",
     },
   },
 ]);
