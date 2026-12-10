@@ -38,15 +38,23 @@ type ReportCard = {
   results: SubjectResult[];
   summary: {
     subjectsCount: number;
-    totalScore: number;
+    subjectsOffered?: number;
+    totalScore?: number | null;
     averageScore: number | null;
     position?: number | null;
     positionLabel?: string;
     classAverage?: number | null;
     highestInClass?: number | null;
     lowestInClass?: number | null;
+    rankedStudents?: number;
   };
   attendance?: { total?: number; present?: number; absent?: number; late?: number; percentage?: number };
+  gradingScale?: Array<{ grade: string; minScore: number; maxScore: number; remark: string }>;
+  traitAssessment?: {
+    psychomotor?: Array<{ traitKey: string; traitName: string; rating: number }>;
+    affective?: Array<{ traitKey: string; traitName: string; rating: number }>;
+    teacherComment?: string;
+  } | null;
   comments?: Record<string, unknown>;
 };
 
@@ -77,8 +85,39 @@ type CumulativeReport = {
 
 type Props = { role: "student" | "parent" };
 
+type SchoolBranding = {
+  schoolName?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  principalName?: string;
+  motto?: string;
+  logoUrl?: string;
+  themeColor?: string;
+  brandColors?: { primary?: string };
+  principalSignature?: string;
+  schoolStamp?: string;
+};
+
 function score(value: number | null | undefined) {
   return value === null || value === undefined ? "—" : String(value);
+}
+
+function formatSubjectName(value: string) {
+  return value.trim().replace(/\s+/g, " ").toLocaleUpperCase("en");
+}
+
+function formatAcademicDate(value?: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+  }).format(date);
+}
+
+function traitRatingLabel(rating: number) {
+  return ({ 5: "Excellent", 4: "Very Good", 3: "Good", 2: "Fair", 1: "Needs Improvement" } as Record<number, string>)[rating] ?? "—";
 }
 
 export function ReportCardScreen({ role }: Props) {
@@ -90,6 +129,7 @@ export function ReportCardScreen({ role }: Props) {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
   const [report, setReport] = useState<ReportCard | null>(null);
+  const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null);
   const [cumulativeReport, setCumulativeReport] = useState<CumulativeReport | null>(null);
   const [viewMode, setViewMode] = useState<"term" | "annual">("term");
   const [loading, setLoading] = useState(true);
@@ -111,6 +151,8 @@ export function ReportCardScreen({ role }: Props) {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
+      const branding = await apiRequest<SchoolBranding>("/settings/school-profile/branding", { token }).catch(() => null);
+      if (branding) setSchoolBranding(branding);
       if (role === "student") {
         const [context, profile] = await Promise.all([
           apiRequest<{
@@ -233,9 +275,9 @@ export function ReportCardScreen({ role }: Props) {
     setError("");
     try {
       if (viewMode === "annual" && cumulativeReport) {
-        await shareCumulativeReportCardPdf(cumulativeReport);
+        await shareCumulativeReportCardPdf(cumulativeReport, schoolBranding ?? undefined);
       } else if (viewMode === "term" && report) {
-        await shareTermReportCardPdf(report);
+        await shareTermReportCardPdf(report, schoolBranding ?? undefined);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to export report card.");
@@ -321,13 +363,14 @@ export function ReportCardScreen({ role }: Props) {
           <View style={styles.summary}>
             <Metric label="Annual average" value={score(cumulativeReport.summary.averageScore)} />
             <Metric label="Class position" value={cumulativeReport.summary.positionLabel || score(cumulativeReport.summary.position)} />
+            <Metric label="Grade" value={cumulativeReport.summary.grade || "—"} />
             <Metric label="Subjects" value={String(cumulativeReport.summary.subjectsCount ?? 0)} />
           </View>
           <Text style={styles.sectionTitle}>Annual subject performance</Text>
           {cumulativeReport.subjects.map((subject, index) => (
             <View key={subject.subjectCode || `${subject.subjectName}-${index}`} style={styles.subjectCard}>
               <View style={styles.subjectHeader}>
-                <Text style={styles.subjectName}>{subject.subjectName}</Text>
+                <Text style={styles.subjectName}>{formatSubjectName(subject.subjectName)}</Text>
                 <Text style={styles.subjectAverage}>{score(subject.average)}</Text>
               </View>
               <View style={styles.termScores}>
@@ -367,32 +410,72 @@ export function ReportCardScreen({ role }: Props) {
 
           <View style={styles.summary}>
             <Metric label="Average" value={score(report.summary.averageScore)} />
+            <Metric label="Total score" value={score(report.summary.totalScore)} />
             <Metric label="Class position" value={report.summary.positionLabel || score(report.summary.position)} />
-            <Metric label="Subjects" value={String(report.summary.subjectsCount)} />
+            <Metric label="Subjects scored / offered" value={`${report.summary.subjectsCount} / ${report.summary.subjectsOffered ?? report.summary.subjectsCount}`} />
+            <Metric label="Class average" value={score(report.summary.classAverage)} />
+            <Metric label="Highest in class" value={score(report.summary.highestInClass)} />
+            <Metric label="Lowest in class" value={score(report.summary.lowestInClass)} />
+            <Metric label="Students ranked" value={report.summary.rankedStudents == null ? "—" : String(report.summary.rankedStudents)} />
           </View>
 
           <Text style={styles.sectionTitle}>Subject performance</Text>
-          <View style={styles.tableHeader}>
-            <Text style={[styles.tableCell, styles.subjectCell]}>Subject</Text>
-            <Text style={styles.tableCell}>CA1</Text>
-            <Text style={styles.tableCell}>CA2</Text>
-            <Text style={styles.tableCell}>Exam</Text>
-            <Text style={styles.tableCell}>Total</Text>
-            <Text style={styles.tableCell}>Grade</Text>
-          </View>
-          {report.results.map((item, index) => (
-            <View key={`${item.subjectCode || item.subjectName}-${index}`} style={styles.tableRow}>
-              <Text style={[styles.rowCell, styles.subjectCell]}>{item.subjectName}</Text>
-              <Text style={styles.rowCell}>{score(item.ca1)}</Text>
-              <Text style={styles.rowCell}>{score(item.ca2)}</Text>
-              <Text style={styles.rowCell}>{score(item.exam)}</Text>
-              <Text style={styles.rowCell}>{score(item.total)}</Text>
-              <Text style={styles.rowCell}>{item.grade || "—"}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator>
+            <View>
+              <View style={styles.tableHeader}>
+                <Text style={[styles.tableCell, styles.subjectCell]}>Subject</Text>
+                <Text style={styles.tableCell}>CA1</Text>
+                <Text style={styles.tableCell}>CA2</Text>
+                <Text style={styles.tableCell}>Assignment</Text>
+                <Text style={styles.tableCell}>Exam</Text>
+                <Text style={styles.tableCell}>Total</Text>
+                <Text style={styles.tableCell}>Grade</Text>
+                <Text style={styles.tableCell}>Remark</Text>
+              </View>
+              {report.results.map((item, index) => (
+                <View key={`${item.subjectCode || item.subjectName}-${index}`} style={styles.tableRow}>
+                  <Text style={[styles.rowCell, styles.subjectCell]}>{formatSubjectName(item.subjectName)}</Text>
+                  <Text style={styles.rowCell}>{score(item.ca1)}</Text>
+                  <Text style={styles.rowCell}>{score(item.ca2)}</Text>
+                  <Text style={styles.rowCell}>{score(item.assignment)}</Text>
+                  <Text style={styles.rowCell}>{score(item.exam)}</Text>
+                  <Text style={styles.rowCell}>{score(item.total)}</Text>
+                  <Text style={styles.rowCell}>{item.grade || "—"}</Text>
+                  <Text style={styles.rowCell}>{item.remark || "—"}</Text>
+                </View>
+              ))}
             </View>
-          ))}
+          </ScrollView>
 
+          {!!report.traitAssessment && (
+            <>
+              <Text style={styles.sectionTitle}>Psychomotor & affective development</Text>
+              <View style={styles.panel}>
+                {[{ title: "Psychomotor skills", traits: report.traitAssessment.psychomotor ?? [] }, { title: "Affective traits", traits: report.traitAssessment.affective ?? [] }].map((group) => (
+                  <View key={group.title} style={styles.comment}>
+                    <Text style={styles.commentLabel}>{group.title}</Text>
+                    {group.traits.length ? group.traits.map((trait) => (
+                      <Text key={trait.traitKey} style={styles.detail}>{trait.traitName}: {trait.rating} - {traitRatingLabel(trait.rating)}</Text>
+                    )) : <Text style={styles.detail}>No assessment recorded.</Text>}
+                  </View>
+                ))}
+                {!!report.traitAssessment.teacherComment?.trim() && <Text style={styles.detail}>Class teacher&apos;s trait comment: {report.traitAssessment.teacherComment}</Text>}
+              </View>
+            </>
+          )}
+          {!!report.gradingScale?.length && (
+            <>
+              <Text style={styles.sectionTitle}>Grading scale</Text>
+              <View style={styles.panel}>
+                {[...report.gradingScale].sort((a, b) => a.minScore - b.minScore).map((band) => (
+                  <Text key={band.grade} style={styles.detail}>{band.grade}: {band.minScore}–{band.maxScore} · {band.remark}</Text>
+                ))}
+              </View>
+            </>
+          )}
           <Text style={styles.sectionTitle}>Attendance</Text>
           <View style={styles.panel}>
+            <Text style={styles.detail}>Total days: {report.attendance?.total ?? "—"}</Text>
             <Text style={styles.detail}>Present: {report.attendance?.present ?? 0}</Text>
             <Text style={styles.detail}>Absent: {report.attendance?.absent ?? 0}</Text>
             <Text style={styles.detail}>Late: {report.attendance?.late ?? 0}</Text>
@@ -412,7 +495,7 @@ export function ReportCardScreen({ role }: Props) {
             )}
           </View>
           {!!report.term.nextTermResumptionDate && (
-            <Text style={styles.resumption}>Next term resumes: {new Date(report.term.nextTermResumptionDate).toLocaleDateString()}</Text>
+            <Text style={styles.resumption}>Next term resumes: {formatAcademicDate(report.term.nextTermResumptionDate)}</Text>
           )}
         </>
       )}
@@ -455,15 +538,15 @@ const styles = StyleSheet.create({
   schoolName: { color: "#CBEAF6", fontSize: 11, fontWeight: "900", letterSpacing: 1 },
   studentName: { color: "#FFFFFF", fontSize: 19, fontWeight: "900", marginTop: 10 },
   studentMeta: { color: "#E0F2F8", fontSize: 11, marginTop: 5 },
-  summary: { flexDirection: "row", gap: 8, marginTop: 12 },
-  metric: { flex: 1, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 11 },
+  summary: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  metric: { width: "48%", flexGrow: 1, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 11 },
   metricValue: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   metricLabel: { color: "#64748B", fontSize: 9, fontWeight: "700", marginTop: 4 },
   sectionTitle: { color: "#142B3A", fontSize: 15, fontWeight: "900", marginTop: 23, marginBottom: 10 },
-  tableHeader: { flexDirection: "row", backgroundColor: "#E4EFF5", borderRadius: 8, paddingVertical: 10, paddingHorizontal: 6 },
+  tableHeader: { flexDirection: "row", backgroundColor: "#E4EFF5", borderRadius: 8, paddingVertical: 10, paddingHorizontal: 6, minWidth: 760 },
   tableCell: { flex: 1, textAlign: "center", color: "#334155", fontSize: 9, fontWeight: "900" },
   subjectCell: { flex: 2.2, textAlign: "left" },
-  tableRow: { flexDirection: "row", backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#EDF2F6", paddingVertical: 11, paddingHorizontal: 6 },
+  tableRow: { flexDirection: "row", backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#EDF2F6", paddingVertical: 11, paddingHorizontal: 6, minWidth: 760 },
   rowCell: { flex: 1, textAlign: "center", color: "#475569", fontSize: 9 },
   panel: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 14 },
   detail: { color: "#475569", fontSize: 12, lineHeight: 19, marginTop: 4 },
