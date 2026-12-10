@@ -4,7 +4,7 @@ import * as Sharing from "expo-sharing";
 type TermReport = {
   student: { firstName: string; middleName?: string; lastName: string; admissionNumber: string; className?: string };
   session: { name: string };
-  term: { name: string };
+  term: { name: string; nextTermResumptionDate?: string | null };
   results: Array<{ subjectName: string; ca1?: number | null; ca2?: number | null; assignment?: number | null; exam?: number | null; total?: number | null; grade?: string; remark?: string }>;
   summary: { averageScore: number | null; positionLabel?: string; position?: number | null; subjectsCount: number; subjectsOffered?: number; totalScore: number; classAverage?: number | null; highestInClass?: number | null; lowestInClass?: number | null; rankedStudents?: number };
   attendance?: { total?: number; present?: number; absent?: number; late?: number; percentage?: number };
@@ -15,7 +15,6 @@ type TermReport = {
     affective?: Array<{ traitKey: string; traitName: string; rating: number }>;
     teacherComment?: string;
   } | null;
-  term?: { nextTermResumptionDate?: string | null };
 };
 
 type AnnualReport = {
@@ -56,8 +55,8 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
   .school { font-size: 11px; font-weight: bold; letter-spacing: 1px; }
   h1 { font-size: 19px; margin: 9px 0 5px; }
   .meta { color: #E0F2F8; font-size: 10px; margin-top: 4px; }
-  .summary { display: flex; gap: 8px; margin: 12px 0; }
-  .metric { flex: 1; border: 1px solid #D8E3EA; padding: 10px; }
+  .summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .metric { flex: 1 1 22%; min-width: 20%; border: 1px solid #D8E3EA; padding: 10px; }
   .metric strong { display: block; color: #0B6E99; font-size: 16px; margin-bottom: 3px; }
   h2 { font-size: 12px; margin: 14px 0 7px; color: #0B6E99; }
   table { width: 100%; border-collapse: collapse; }
