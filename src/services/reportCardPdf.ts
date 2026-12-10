@@ -2,13 +2,20 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 
 type TermReport = {
-  student: { firstName: string; lastName: string; admissionNumber: string; className?: string };
+  student: { firstName: string; middleName?: string; lastName: string; admissionNumber: string; className?: string };
   session: { name: string };
   term: { name: string };
   results: Array<{ subjectName: string; ca1?: number | null; ca2?: number | null; assignment?: number | null; exam?: number | null; total?: number | null; grade?: string; remark?: string }>;
-  summary: { averageScore: number | null; positionLabel?: string; position?: number | null; subjectsCount: number; totalScore: number };
-  attendance?: { present?: number; absent?: number; late?: number; percentage?: number };
+  summary: { averageScore: number | null; positionLabel?: string; position?: number | null; subjectsCount: number; subjectsOffered?: number; totalScore: number; classAverage?: number | null; highestInClass?: number | null; lowestInClass?: number | null; rankedStudents?: number };
+  attendance?: { total?: number; present?: number; absent?: number; late?: number; percentage?: number };
   comments?: { classTeacher?: string; principal?: string };
+  gradingScale?: Array<{ grade: string; minScore: number; maxScore: number; remark: string }>;
+  traitAssessment?: {
+    psychomotor?: Array<{ traitKey: string; traitName: string; rating: number }>;
+    affective?: Array<{ traitKey: string; traitName: string; rating: number }>;
+    teacherComment?: string;
+  } | null;
+  term?: { nextTermResumptionDate?: string | null };
 };
 
 type AnnualReport = {
@@ -66,7 +73,7 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
 <div class="header">
   <div class="school">EDUTRACK · STUDENT REPORT</div>
   <h1>${escapeHtml(title)}</h1>
-  <div class="meta">${escapeHtml(student.firstName)} ${escapeHtml(student.lastName)} · ${escapeHtml(student.admissionNumber)}</div>
+  <div class="meta">${escapeHtml([student.firstName, student.middleName, student.lastName].filter(Boolean).join(" "))} · ${escapeHtml(student.admissionNumber)}</div>
   <div class="meta">${escapeHtml(student.className)} · ${escapeHtml(sessionName)} · ${escapeHtml(termName)}</div>
 </div>
 ${body}
@@ -78,29 +85,38 @@ ${body}
 export async function shareTermReportCardPdf(report: TermReport) {
   const rows = report.results.map((item) => `
     <tr>
-      <td>${escapeHtml(item.subjectName)}</td>
+      <td>${escapeHtml(item.subjectName.trim().replace(/\\s+/g, " ").toLocaleUpperCase("en"))}</td>
       <td class="right">${escapeHtml(item.ca1 ?? "—")}</td>
       <td class="right">${escapeHtml(item.ca2 ?? "—")}</td>
       <td class="right">${escapeHtml(item.assignment ?? "—")}</td>
       <td class="right">${escapeHtml(item.exam ?? "—")}</td>
       <td class="right">${escapeHtml(item.total ?? "—")}</td>
       <td>${escapeHtml(item.grade || "—")}</td>
+      <td>${escapeHtml(item.remark || "—")}</td>
     </tr>`).join("");
 
   const body = `
     <div class="summary">
       <div class="metric"><strong>${escapeHtml(report.summary.averageScore ?? "—")}</strong>Average</div>
+      <div class="metric"><strong>${escapeHtml(report.summary.totalScore ?? "—")}</strong>Total score</div>
       <div class="metric"><strong>${escapeHtml(report.summary.positionLabel || report.summary.position || "—")}</strong>Class position</div>
-      <div class="metric"><strong>${escapeHtml(report.summary.subjectsCount)}</strong>Subjects</div>
+      <div class="metric"><strong>${escapeHtml(report.summary.subjectsCount)} / ${escapeHtml(report.summary.subjectsOffered ?? report.summary.subjectsCount)}</strong>Subjects scored / offered</div>
+      <div class="metric"><strong>${escapeHtml(report.summary.classAverage ?? "—")}</strong>Class average</div>
+      <div class="metric"><strong>${escapeHtml(report.summary.highestInClass ?? "—")}</strong>Highest</div>
+      <div class="metric"><strong>${escapeHtml(report.summary.lowestInClass ?? "—")}</strong>Lowest</div>
+      <div class="metric"><strong>${escapeHtml(report.summary.rankedStudents ?? "—")}</strong>Students ranked</div>
     </div>
     <h2>Subject performance</h2>
-    <table><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Assignment</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>
+    <table><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Assignment</th><th>Exam</th><th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table>
     <h2>Attendance</h2>
-    <div class="panel">Present: ${escapeHtml(report.attendance?.present ?? 0)} · Absent: ${escapeHtml(report.attendance?.absent ?? 0)} · Late: ${escapeHtml(report.attendance?.late ?? 0)} · Attendance: ${escapeHtml(report.attendance?.percentage ?? 0)}%</div>
+    <div class="panel">Total days: ${escapeHtml(report.attendance?.total ?? "—")} · Present: ${escapeHtml(report.attendance?.present ?? 0)} · Absent: ${escapeHtml(report.attendance?.absent ?? 0)} · Late: ${escapeHtml(report.attendance?.late ?? 0)} · Attendance: ${escapeHtml(report.attendance?.percentage ?? 0)}%</div>
     <h2>Class teacher comment</h2>
     <div class="panel">${escapeHtml(report.comments?.classTeacher || "No teacher comment available.")}</div>
     <h2>Principal comment</h2>
     <div class="panel">${escapeHtml(report.comments?.principal || "No principal comment available.")}</div>
+    ${report.gradingScale?.length ? `<h2>Grading scale</h2><table><thead><tr><th>Grade</th><th>Score range</th><th>Meaning</th></tr></thead><tbody>${[...report.gradingScale].sort((a,b)=>a.minScore-b.minScore).map((band)=>`<tr><td>${escapeHtml(band.grade)}</td><td>${escapeHtml(band.minScore)}–${escapeHtml(band.maxScore)}</td><td>${escapeHtml(band.remark)}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${report.traitAssessment ? `<h2>Psychomotor & affective development</h2><div class="panel">${[...(report.traitAssessment.psychomotor ?? []), ...(report.traitAssessment.affective ?? [])].map((trait)=>`${escapeHtml(trait.traitName)}: ${escapeHtml(trait.rating)}<br />`).join("")}${escapeHtml(report.traitAssessment.teacherComment || "")}</div>` : ""}
+    ${report.term?.nextTermResumptionDate ? `<h2>Next term begins</h2><div class="panel">${escapeHtml(new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(report.term.nextTermResumptionDate)))}</div>` : ""}
   `;
 
   const html = baseHtml("Term Report Card", report.student, report.session.name, report.term.name, body);
@@ -113,10 +129,11 @@ export async function shareCumulativeReportCardPdf(report: AnnualReport) {
   const headers = report.terms.map((term) => `<th>${escapeHtml(term.name)}</th>`).join("");
   const rows = report.subjects.map((subject) => `
     <tr>
-      <td>${escapeHtml(subject.subjectName)}</td>
+      <td>${escapeHtml(subject.subjectName.trim().replace(/\\s+/g, " ").toLocaleUpperCase("en"))}</td>
       ${report.terms.map((term) => `<td class="right">${escapeHtml(subject.terms[term._id]?.score ?? "—")}</td>`).join("")}
       <td class="right">${escapeHtml(subject.average ?? "—")}</td>
       <td>${escapeHtml(subject.cumulativeGrade || "—")}</td>
+      <td>${escapeHtml(subject.cumulativeRemark || "—")}</td>
     </tr>`).join("");
 
   const body = `
@@ -126,7 +143,7 @@ export async function shareCumulativeReportCardPdf(report: AnnualReport) {
       <div class="metric"><strong>${escapeHtml(report.summary.grade || "—")}</strong>Grade</div>
     </div>
     <h2>Annual subject performance</h2>
-    <table><thead><tr><th>Subject</th>${headers}<th>Average</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>
+    <table><thead><tr><th>Subject</th>${headers}<th>Average</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table>
     <h2>Attendance</h2>
     <div class="panel">Present: ${escapeHtml(report.attendance?.present ?? 0)} · Absent: ${escapeHtml(report.attendance?.absent ?? 0)} · Late: ${escapeHtml(report.attendance?.late ?? 0)} · Attendance: ${escapeHtml(report.attendance?.percentage ?? 0)}%</div>
   `;
