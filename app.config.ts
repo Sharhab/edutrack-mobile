@@ -7,13 +7,19 @@ const config: ExpoConfig = {
   version: "0.1.0",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
+  icon: "./assets/branding/ios-app-icon-1024.png",
   ios: {
     supportsTablet: true,
     bundleIdentifier: "cloud.edutrack.mobile",
+    icon: "./assets/branding/ios-app-icon-1024.png",
   },
   android: {
     package: "cloud.edutrack.mobile",
     permissions: [],
+    adaptiveIcon: {
+      foregroundImage: "./assets/branding/adaptive-icon-foreground.png",
+      backgroundColor: "#0B6E99",
+    },
   },
   plugins: [
     "expo-router",
