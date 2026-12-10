@@ -138,7 +138,7 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #172B3A; }
   body { font-size: 7px; }
-  .page { width: 196mm; height: 283mm; max-height: 283mm; overflow: hidden; }
+  .page { width: 100%; min-height: 0; height: auto; max-height: none; overflow: visible; page-break-after: avoid; break-after: avoid-page; }
   .header { min-height: 31mm; padding: 4mm 30mm 3mm 5mm; color: #fff; position: relative; text-align: center; border-radius: 2mm; }
   .brand-copy { width: 100%; }
   .school-name { font-size: 16px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; }
@@ -183,7 +183,7 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
 }
 
 async function printAndShare(html: string, title: string) {
-  const file = await Print.printToFileAsync({ html, width: 595, height: 842 });
+  const file = await Print.printToFileAsync({ html });
   if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing is not available on this device.");
   await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", dialogTitle: title });
 }
