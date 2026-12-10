@@ -85,6 +85,20 @@ type CumulativeReport = {
 
 type Props = { role: "student" | "parent" };
 
+type SchoolBranding = {
+  schoolName?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  principalName?: string;
+  motto?: string;
+  logoUrl?: string;
+  themeColor?: string;
+  brandColors?: { primary?: string };
+  principalSignature?: string;
+  schoolStamp?: string;
+};
+
 function score(value: number | null | undefined) {
   return value === null || value === undefined ? "—" : String(value);
 }
@@ -115,6 +129,7 @@ export function ReportCardScreen({ role }: Props) {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
   const [report, setReport] = useState<ReportCard | null>(null);
+  const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null);
   const [cumulativeReport, setCumulativeReport] = useState<CumulativeReport | null>(null);
   const [viewMode, setViewMode] = useState<"term" | "annual">("term");
   const [loading, setLoading] = useState(true);
@@ -136,6 +151,8 @@ export function ReportCardScreen({ role }: Props) {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
+      const branding = await apiRequest<SchoolBranding>("/settings/school-profile/branding", { token }).catch(() => null);
+      if (branding) setSchoolBranding(branding);
       if (role === "student") {
         const [context, profile] = await Promise.all([
           apiRequest<{
@@ -258,9 +275,9 @@ export function ReportCardScreen({ role }: Props) {
     setError("");
     try {
       if (viewMode === "annual" && cumulativeReport) {
-        await shareCumulativeReportCardPdf(cumulativeReport);
+        await shareCumulativeReportCardPdf(cumulativeReport, schoolBranding ?? undefined);
       } else if (viewMode === "term" && report) {
-        await shareTermReportCardPdf(report);
+        await shareTermReportCardPdf(report, schoolBranding ?? undefined);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to export report card.");
