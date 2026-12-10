@@ -82,10 +82,6 @@ function brandingHeader(
   branding?: SchoolBranding,
 ) {
   const color = safeColor(branding?.brandColors?.primary || branding?.themeColor);
-  const contact = [branding?.address, branding?.phone, branding?.email]
-    .filter((value) => Boolean(value?.trim()))
-    .map(escapeHtml)
-    .join(" · ");
   const studentName = [student.firstName, student.middleName, student.lastName]
     .filter(Boolean).join(" ");
   return `
