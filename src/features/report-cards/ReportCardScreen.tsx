@@ -459,7 +459,7 @@ export function ReportCardScreen({ role }: Props) {
                     )) : <Text style={styles.detail}>No assessment recorded.</Text>}
                   </View>
                 ))}
-                {!!report.traitAssessment.teacherComment?.trim() && <Text style={styles.detail}>Class teacher's trait comment: {report.traitAssessment.teacherComment}</Text>}
+                {!!report.traitAssessment.teacherComment?.trim() && <Text style={styles.detail}>Class teacher&apos;s trait comment: {report.traitAssessment.teacherComment}</Text>}
               </View>
             </>
           )}
