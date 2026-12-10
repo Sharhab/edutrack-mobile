@@ -6,7 +6,7 @@ type TermReport = {
   session: { name: string };
   term: { name: string; nextTermResumptionDate?: string | null };
   results: Array<{ subjectName: string; ca1?: number | null; ca2?: number | null; assignment?: number | null; exam?: number | null; total?: number | null; grade?: string; remark?: string }>;
-  summary: { averageScore: number | null; positionLabel?: string; position?: number | null; subjectsCount: number; subjectsOffered?: number; totalScore: number; classAverage?: number | null; highestInClass?: number | null; lowestInClass?: number | null; rankedStudents?: number };
+  summary: { averageScore: number | null; positionLabel?: string; position?: number | null; subjectsCount: number; subjectsOffered?: number; totalScore?: number | null; classAverage?: number | null; highestInClass?: number | null; lowestInClass?: number | null; rankedStudents?: number };
   attendance?: { total?: number; present?: number; absent?: number; late?: number; percentage?: number };
   comments?: { classTeacher?: string; principal?: string };
   gradingScale?: Array<{ grade: string; minScore: number; maxScore: number; remark: string }>;
@@ -18,7 +18,7 @@ type TermReport = {
 };
 
 type AnnualReport = {
-  student: { firstName: string; lastName: string; admissionNumber: string; className?: string };
+  student: { firstName: string; middleName?: string; lastName: string; admissionNumber: string; className?: string };
   session: { name: string };
   terms: Array<{ _id: string; name: string }>;
   subjects: Array<{
@@ -29,7 +29,7 @@ type AnnualReport = {
     terms: Record<string, { score: number | null }>;
   }>;
   summary: { averageScore: number | null; grade?: string; positionLabel?: string; position?: number | null; subjectsCount?: number };
-  attendance?: { present?: number; absent?: number; late?: number; percentage?: number };
+  attendance?: { total?: number; present?: number; absent?: number; late?: number; percentage?: number };
 };
 
 function escapeHtml(value: unknown): string {
@@ -144,7 +144,7 @@ export async function shareCumulativeReportCardPdf(report: AnnualReport) {
     <h2>Annual subject performance</h2>
     <table><thead><tr><th>Subject</th>${headers}<th>Average</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table>
     <h2>Attendance</h2>
-    <div class="panel">Present: ${escapeHtml(report.attendance?.present ?? 0)} · Absent: ${escapeHtml(report.attendance?.absent ?? 0)} · Late: ${escapeHtml(report.attendance?.late ?? 0)} · Attendance: ${escapeHtml(report.attendance?.percentage ?? 0)}%</div>
+    <div class="panel">Total days: ${escapeHtml(report.attendance?.total ?? "—")} · Present: ${escapeHtml(report.attendance?.present ?? 0)} · Absent: ${escapeHtml(report.attendance?.absent ?? 0)} · Late: ${escapeHtml(report.attendance?.late ?? 0)} · Attendance: ${escapeHtml(report.attendance?.percentage ?? 0)}%</div>
   `;
 
   const html = baseHtml("Cumulative Annual Report", report.student, report.session.name, "Full academic session", body);
