@@ -403,28 +403,32 @@ export function ReportCardScreen({ role }: Props) {
           </View>
 
           <Text style={styles.sectionTitle}>Subject performance</Text>
-          <View style={styles.tableHeader}>
-            <Text style={[styles.tableCell, styles.subjectCell]}>Subject</Text>
-            <Text style={styles.tableCell}>CA1</Text>
-            <Text style={styles.tableCell}>CA2</Text>
-            <Text style={styles.tableCell}>Assignment</Text>
-            <Text style={styles.tableCell}>Exam</Text>
-            <Text style={styles.tableCell}>Total</Text>
-            <Text style={styles.tableCell}>Grade</Text>
-            <Text style={styles.tableCell}>Remark</Text>
-          </View>
-          {report.results.map((item, index) => (
-            <View key={`${item.subjectCode || item.subjectName}-${index}`} style={styles.tableRow}>
-              <Text style={[styles.rowCell, styles.subjectCell]}>{formatSubjectName(item.subjectName)}</Text>
-              <Text style={styles.rowCell}>{score(item.ca1)}</Text>
-              <Text style={styles.rowCell}>{score(item.ca2)}</Text>
-              <Text style={styles.rowCell}>{score(item.assignment)}</Text>
-              <Text style={styles.rowCell}>{score(item.exam)}</Text>
-              <Text style={styles.rowCell}>{score(item.total)}</Text>
-              <Text style={styles.rowCell}>{item.grade || "—"}</Text>
-              <Text style={styles.rowCell}>{item.remark || "—"}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator>
+            <View>
+              <View style={styles.tableHeader}>
+                <Text style={[styles.tableCell, styles.subjectCell]}>Subject</Text>
+                <Text style={styles.tableCell}>CA1</Text>
+                <Text style={styles.tableCell}>CA2</Text>
+                <Text style={styles.tableCell}>Assignment</Text>
+                <Text style={styles.tableCell}>Exam</Text>
+                <Text style={styles.tableCell}>Total</Text>
+                <Text style={styles.tableCell}>Grade</Text>
+                <Text style={styles.tableCell}>Remark</Text>
+              </View>
+              {report.results.map((item, index) => (
+                <View key={`${item.subjectCode || item.subjectName}-${index}`} style={styles.tableRow}>
+                  <Text style={[styles.rowCell, styles.subjectCell]}>{formatSubjectName(item.subjectName)}</Text>
+                  <Text style={styles.rowCell}>{score(item.ca1)}</Text>
+                  <Text style={styles.rowCell}>{score(item.ca2)}</Text>
+                  <Text style={styles.rowCell}>{score(item.assignment)}</Text>
+                  <Text style={styles.rowCell}>{score(item.exam)}</Text>
+                  <Text style={styles.rowCell}>{score(item.total)}</Text>
+                  <Text style={styles.rowCell}>{item.grade || "—"}</Text>
+                  <Text style={styles.rowCell}>{item.remark || "—"}</Text>
+                </View>
+              ))}
             </View>
-          ))}
+          </ScrollView>
 
           {!!report.traitAssessment && (
             <>
@@ -517,8 +521,8 @@ const styles = StyleSheet.create({
   schoolName: { color: "#CBEAF6", fontSize: 11, fontWeight: "900", letterSpacing: 1 },
   studentName: { color: "#FFFFFF", fontSize: 19, fontWeight: "900", marginTop: 10 },
   studentMeta: { color: "#E0F2F8", fontSize: 11, marginTop: 5 },
-  summary: { flexDirection: "row", gap: 8, marginTop: 12 },
-  metric: { flex: 1, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 11 },
+  summary: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  metric: { width: "48%", flexGrow: 1, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 11, padding: 11 },
   metricValue: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   metricLabel: { color: "#64748B", fontSize: 9, fontWeight: "700", marginTop: 4 },
   sectionTitle: { color: "#142B3A", fontSize: 15, fontWeight: "900", marginTop: 23, marginBottom: 10 },
