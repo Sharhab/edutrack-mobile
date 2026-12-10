@@ -66,6 +66,7 @@ export function SchoolBillingScreen() {
   const [selectedPlan, setSelectedPlan] = useState<"starter" | "growth" | "premium">("starter");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "quarterly" | "yearly">("monthly");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [now, setNow] = useState<number | null>(null);
   const scope = { accountId: user?.id ?? "", schoolId: user?.schoolId };
 
   const load = useCallback(async (manual = false) => {
@@ -104,6 +105,7 @@ export function SchoolBillingScreen() {
   }, [user?.id, user?.schoolId]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setNow(Date.now()); }, []);
 
   const pricing = {
     monthly: { starter: 10000, growth: 25000, premium: 50000 },
@@ -118,7 +120,7 @@ export function SchoolBillingScreen() {
   const expiry = sub?.isTrial ? sub?.trialEndsAt : sub?.subscriptionExpiresAt;
   const activePaid = sub?.subscriptionStatus === "active" && sub?.isActive === true &&
     sub?.isTrial !== true && !!sub?.subscriptionExpiresAt &&
-    new Date(sub.subscriptionExpiresAt).getTime() > Date.now();
+    now !== null && new Date(sub.subscriptionExpiresAt).getTime() > now;
   const currentPlan = (sub?.plan || "starter").toLowerCase() as keyof typeof planRank;
   const downgrade = activePaid && planRank[selectedPlan] < (planRank[currentPlan] || 1);
   const upgrade = activePaid && planRank[selectedPlan] > (planRank[currentPlan] || 1);
