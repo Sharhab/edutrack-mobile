@@ -15,7 +15,11 @@ import * as Sharing from "expo-sharing";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
-type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string; level?: string | { name?: string } };
+type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string | { _id?: string }; level?: string | { name?: string } };
+
+function referenceId(value: string | { _id?: string } | null | undefined) {
+  return typeof value === "string" ? value : value?._id ?? "";
+}
 type FeePlan = {
   _id: string;
   title: string;
@@ -148,9 +152,8 @@ export function SchoolFinanceManagementScreen() {
       setPayments(paymentRows);
       setReceipts(receiptRows);
       const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
-      const currentTerm = termRows.find((item) => item.isCurrent && (!item.sessionId || item.sessionId === currentSession?._id))
-        ?? termRows.find((item) => !item.sessionId || item.sessionId === currentSession?._id)
-        ?? termRows[0];
+      const currentSessionTerms = termRows.filter((item) => !referenceId(item.sessionId) || referenceId(item.sessionId) === currentSession?._id);
+      const currentTerm = currentSessionTerms.find((item) => item.isCurrent) ?? currentSessionTerms[0];
       setClassId((current) => current || classRows[0]?._id || "");
       setSessionId((current) => current || currentSession?._id || "");
       setTermId((current) => current || currentTerm?._id || "");
@@ -593,9 +596,9 @@ export function SchoolFinanceManagementScreen() {
             <Text style={styles.label}>Class</Text>
             <View style={styles.choices}>{classes.map((item) => <Pressable key={item._id} onPress={() => setClassId(item._id)}><Text style={[styles.choice, classId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
             <Text style={styles.label}>Session</Text>
-            <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => setSessionId(item._id)}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => { setSessionId(item._id); setTermId(""); }}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
             <Text style={styles.label}>Term</Text>
-            <View style={styles.choices}>{terms.filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => <Pressable key={item._id} onPress={() => setTermId(item._id)}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <View style={styles.choices}>{terms.filter((item) => !referenceId(item.sessionId) || referenceId(item.sessionId) === sessionId).map((item) => <Pressable key={item._id} onPress={() => setTermId(item._id)}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
             <Text style={styles.label}>Payment policy</Text>
             <View style={styles.choices}>
               {(["full_only", "flexible_partial", "fixed_installment"] as const).map((item) => <Pressable key={item} onPress={() => setPolicy(item)}><Text style={[styles.choice, policy === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>)}
@@ -616,7 +619,7 @@ export function SchoolFinanceManagementScreen() {
             <Text style={styles.label}>Academic session</Text>
             <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => { setBulkSessionId(item._id); setBulkTermId(""); }}><Text style={[styles.choice, bulkSessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
             <Text style={styles.label}>Term</Text>
-            <View style={styles.choices}>{terms.filter((item) => !item.sessionId || item.sessionId === bulkSessionId).map((item) => <Pressable key={item._id} onPress={() => setBulkTermId(item._id)}><Text style={[styles.choice, bulkTermId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+            <View style={styles.choices}>{terms.filter((item) => !referenceId(item.sessionId) || referenceId(item.sessionId) === bulkSessionId).map((item) => <Pressable key={item._id} onPress={() => setBulkTermId(item._id)}><Text style={[styles.choice, bulkTermId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
             <Text style={styles.label}>Description (optional)</Text>
             <TextInput value={bulkDescription} onChangeText={setBulkDescription} style={styles.input} placeholder="What does this fee cover?" />
             <Text style={styles.label}>Select classes and set amounts ({bulkSelectedClasses.length} selected)</Text>
