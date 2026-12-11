@@ -4,7 +4,7 @@ import { RoleGuard } from "@/navigation/RoleGuard";
 export default function StudentLayout() {
   return (
     <RoleGuard role="student">
-      <Stack />
+      <Stack screenOptions={{ headerShown: false }} />
     </RoleGuard>
   );
 }
