@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -122,7 +123,7 @@ export function TeacherStaffAttendanceScreen() {
       await apiRequest(`/teacher-attendance/${action}`, {
         method: "POST",
         token,
-        body: { location, verificationMethod, devicePlatform: "mobile" },
+        body: { location, verificationMethod, devicePlatform: Platform.OS === "ios" ? "ios" : "android" },
       });
       setMessage(action === "clock-in" ? "Clock-in recorded successfully." : "Clock-out recorded successfully.");
       await load();
@@ -165,7 +166,7 @@ export function TeacherStaffAttendanceScreen() {
       <Pressable disabled={busy || loading || !hasClockedIn || hasClockedOut} onPress={() => void clock("clock-out")} style={[styles.clockOut, (busy || loading || !hasClockedIn || hasClockedOut) && styles.disabled]}>
         <Text style={styles.clockOutText}>{hasClockedOut ? "Clock-out recorded" : "Verify identity · Clock out"}</Text>
       </Pressable>
-      <Text style={styles.notice}>Your device verifies Face ID, Touch ID or fingerprint locally. EduTrack receives only the verification method, never biometric data. Shared devices must use individual staff accounts. GPS is checked against the school geofence online; attendance is not queued offline.</Text>
+      <Text style={styles.notice}>Your device verifies Face ID, Touch ID or fingerprint locally. EduTrack receives only the verification method, never biometric data. On shared phones, each staff member must sign in with their own EduTrack account and sign out before the next person uses the device. Face ID/fingerprint verifies the device user, not the staff account holder, so shared-device schools should also use individual account credentials and supervisor checks. GPS is checked against the school geofence online; attendance is not queued offline.</Text>
       <Pressable onPress={() => void load()} style={styles.refresh}><Text style={styles.refreshText}>Refresh attendance</Text></Pressable>
     </ScrollView>
   );
