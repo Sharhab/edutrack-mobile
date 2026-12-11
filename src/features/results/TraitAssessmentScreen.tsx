@@ -11,7 +11,7 @@ import {
 import { apiRequest } from "@/api/client";
 import { sessionStorage } from "@/services/session";
 
-type Option = { value: string; label: string; name?: string; isCurrent?: boolean; sessionId?: string };
+type Option = { value?: string; _id?: string; label?: string; name?: string; isCurrent?: boolean; sessionId?: string | { _id?: string } };
 type Trait = { key: string; name: string };
 type Rating = { traitKey: string; traitName: string; rating: number };
 type Assessment = {
@@ -60,6 +60,10 @@ function buildRatings(traits: Trait[], values: Record<string, number>): Rating[]
     rating: values[trait.key],
   }));
 }
+
+function optionValue(item: Option) { return String(item.value ?? item._id ?? ""); }
+function optionLabel(item: Option) { return item.label ?? item.name ?? "Unnamed option"; }
+function optionSessionId(item: Option) { return typeof item.sessionId === "string" ? item.sessionId : item.sessionId?._id ?? ""; }
 
 function studentName(row: StudentRow) {
   return [row.student.firstName, row.student.middleName, row.student.lastName].filter(Boolean).join(" ");
@@ -121,10 +125,10 @@ export function TraitAssessmentScreen() {
       const accessToken = await token();
       const rows = await apiRequest<Option[]>(`/terms?sessionId=${encodeURIComponent(sessionId)}`, { token: accessToken });
       if (requestId !== termRequest.current) return;
-      const scopedRows = rows.filter((item) => !item.sessionId || item.sessionId === sessionId);
+      const scopedRows = rows.filter((item) => !optionSessionId(item) || optionSessionId(item) === sessionId);
       setTerms(scopedRows);
       const current = scopedRows.find((item) => item.isCurrent) ?? scopedRows[0];
-      setTermId(current?.value ?? "");
+      setTermId(current ? optionValue(current) : "");
     } catch (cause) {
       if (requestId === termRequest.current) {
         setError(cause instanceof Error ? cause.message : "Unable to load terms for this session.");
@@ -234,15 +238,15 @@ export function TraitAssessmentScreen() {
       <View style={styles.filters}>
         <Text style={styles.label}>Class</Text>
         <View style={styles.chips}>
-          {classes.map((item) => <Pressable key={item.value} onPress={() => setClassId(item.value)} style={[styles.chip, classId === item.value && styles.chipActive]}><Text style={[styles.chipText, classId === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
+          {classes.map((item) => <Pressable key={optionValue(item)} onPress={() => setClassId(optionValue(item))} style={[styles.chip, classId === optionValue(item) && styles.chipActive]}><Text style={[styles.chipText, classId === optionValue(item) && styles.chipTextActive]}>{optionLabel(item)}</Text></Pressable>)}
         </View>
         <Text style={styles.label}>Academic session</Text>
         <View style={styles.chips}>
-          {sessions.map((item) => <Pressable key={item.value} onPress={() => { if (sessionId !== item.value) { setTermId(""); setTerms([]); setStudents([]); setDrafts({}); setSessionId(item.value); } }} style={[styles.chip, sessionId === item.value && styles.chipActive]}><Text style={[styles.chipText, sessionId === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
+          {sessions.map((item) => <Pressable key={optionValue(item)} onPress={() => { const value = optionValue(item); if (sessionId !== value) { setTermId(""); setTerms([]); setStudents([]); setDrafts({}); setSessionId(value); } }} style={[styles.chip, sessionId === optionValue(item) && styles.chipActive]}><Text style={[styles.chipText, sessionId === optionValue(item) && styles.chipTextActive]}>{optionLabel(item)}</Text></Pressable>)}
         </View>
         <Text style={styles.label}>Term</Text>
         <View style={styles.chips}>
-          {terms.map((item) => <Pressable key={item.value} onPress={() => setTermId(item.value)} style={[styles.chip, termId === item.value && styles.chipActive]}><Text style={[styles.chipText, termId === item.value && styles.chipTextActive]}>{item.name ?? item.label}</Text></Pressable>)}
+          {terms.map((item) => <Pressable key={optionValue(item)} onPress={() => setTermId(optionValue(item))} style={[styles.chip, termId === optionValue(item) && styles.chipActive]}><Text style={[styles.chipText, termId === optionValue(item) && styles.chipTextActive]}>{optionLabel(item)}</Text></Pressable>)}
         </View>
       </View>
 
