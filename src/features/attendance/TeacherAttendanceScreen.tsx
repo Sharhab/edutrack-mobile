@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as Network from "expo-network";
+import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import {
   ActivityIndicator,
   Alert,
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -37,6 +39,16 @@ function getLocalDate() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+function formatAttendanceDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function parseAttendanceDate(value: string) {
+  if (!isValidAttendanceDate(value)) return new Date();
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+
 type TeacherContext = {
   classes: ClassItem[];
   sessions: AcademicItem[];
@@ -52,6 +64,7 @@ export function TeacherAttendanceScreen() {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
   const [attendanceDate, setAttendanceDate] = useState(getLocalDate());
+  const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [existingRecords, setExistingRecords] = useState(false);
   const [attendanceLoaded, setAttendanceLoaded] = useState(false);
   const [students, setStudents] = useState<StudentItem[]>([]);
@@ -360,8 +373,37 @@ export function TeacherAttendanceScreen() {
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
-      <Text style={styles.label}>Attendance date (YYYY-MM-DD)</Text>
-      <TextInput value={attendanceDate} onChangeText={(value) => { setAttendanceDate(value); setAttendanceLoaded(false); }} placeholder="YYYY-MM-DD" autoCapitalize="none" style={styles.dateInput} />
+      <Text style={styles.label}>Attendance date</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Choose attendance date. Selected ${attendanceDate}`}
+        onPress={() => setDatePickerVisible((visible) => !visible)}
+        style={styles.datePickerButton}
+      >
+        <Text style={styles.datePickerIcon}>▦</Text>
+        <View style={styles.datePickerTextWrap}>
+          <Text style={styles.datePickerValue}>{parseAttendanceDate(attendanceDate).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text>
+          <Text style={styles.datePickerHint}>{attendanceDate} · Tap to choose a previous date</Text>
+        </View>
+        <Text style={styles.datePickerAction}>Choose</Text>
+      </Pressable>
+      {datePickerVisible && (
+        <DateTimePicker
+          value={parseAttendanceDate(attendanceDate)}
+          mode="date"
+          display={Platform.OS === "ios" ? "spinner" : "default"}
+          maximumDate={new Date()}
+          onChange={(event: DateTimePickerEvent, selectedDate?: Date) => {
+            if (Platform.OS !== "ios") setDatePickerVisible(false);
+            if (event.type === "dismissed" || !selectedDate) return;
+            setAttendanceDate(formatAttendanceDate(selectedDate));
+            setAttendanceLoaded(false);
+            setExistingRecords(false);
+            setMessage("");
+            setError("");
+          }}
+        />
+      )}
       {!!classId && <Pressable onPress={() => void loadStudents(classId)} style={styles.syncButton}><Text style={styles.syncText}>Reload register for selected date</Text></Pressable>}
       {!!classId && <Text style={styles.hint}>{existingRecords ? "Existing attendance records loaded for this date." : "No saved attendance records found for this date; all students start as present."}</Text>}
 
@@ -444,7 +486,12 @@ const styles = StyleSheet.create({
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 7 },
   label: { color: "#334155", fontSize: 13, fontWeight: "800", marginTop: 22, marginBottom: 9 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  dateInput: { backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 10, padding: 12, color: "#1E293B", fontSize: 13 },
+  datePickerButton: { backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 12, padding: 13, flexDirection: "row", alignItems: "center", gap: 11 },
+  datePickerIcon: { color: "#0B6E99", fontSize: 22, fontWeight: "900" },
+  datePickerTextWrap: { flex: 1 },
+  datePickerValue: { color: "#1E293B", fontSize: 14, fontWeight: "800" },
+  datePickerHint: { color: "#94A3B8", fontSize: 10, marginTop: 4 },
+  datePickerAction: { color: "#0B6E99", fontSize: 12, fontWeight: "900" },
   choice: { overflow: "hidden", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: "#475569", fontSize: 12, fontWeight: "700" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   rosterHeader: { marginTop: 26, marginBottom: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
