@@ -401,7 +401,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
         <View style={styles.headerActions}>
           <Pressable onPress={() => router.push("./notifications" as never)} style={styles.headerIconButton} accessibilityLabel="Alerts"><Text style={styles.headerIconText}>♢</Text></Pressable>
           <Pressable onPress={() => router.push("/account-security" as never)} style={styles.headerIconButton} accessibilityLabel="Security"><Text style={styles.headerIconText}>⌑</Text></Pressable>
-          <Pressable onPress={() => void signOut()} style={styles.headerSignOut}><Text style={styles.signOutText}>Sign out</Text></Pressable>
+          <Pressable onPress={() => void signOut()} style={styles.headerSignOut} accessibilityRole="button" accessibilityLabel="Sign out"><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
       </View>
       <View style={styles.actionBar}>
@@ -656,10 +656,10 @@ const styles = StyleSheet.create({
   identityText: { flex: 1, minWidth: 0 },
   schoolName: { color: "#102A43", fontSize: 16, fontWeight: "900", letterSpacing: -0.2, lineHeight: 20 },
   periodText: { color: "#64748B", fontSize: 10, fontWeight: "600", marginTop: 3 },
-  headerActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, marginLeft: "auto" },
+  headerActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8, marginLeft: "auto", flexShrink: 0 },
   headerIconButton: { width: 34, height: 34, borderRadius: 11, backgroundColor: "#EAF3F8", alignItems: "center", justifyContent: "center" },
   headerIconText: { color: "#0B6E99", fontSize: 19, fontWeight: "800" },
-  headerSignOut: { backgroundColor: "#F0F5F8", paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10 },
+  headerSignOut: { backgroundColor: "#F0F5F8", paddingHorizontal: 14, paddingVertical: 11, minWidth: 84, minHeight: 42, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   eyebrow: { color: "#64748B", fontSize: 11, fontWeight: "700", marginTop: 3, textTransform: "uppercase" },
   actionBar: { display: "none", flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, marginTop: 10, marginBottom: 4 },
   actionButton: { backgroundColor: "#E5F2F8", paddingHorizontal: 13, paddingVertical: 9, borderRadius: 10 },
