@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -80,6 +80,8 @@ export function TraitAssessmentScreen() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [expandedId, setExpandedId] = useState("");
+  const termRequest = useRef(0);
+  const studentRequest = useRef(0);
 
   const token = useCallback(async () => {
     const value = await sessionStorage.getToken();
@@ -111,22 +113,36 @@ export function TraitAssessmentScreen() {
   useEffect(() => { void loadOptions(); }, [loadOptions]);
 
   const loadTerms = useCallback(async () => {
+    const requestId = ++termRequest.current;
     if (!sessionId) { setTerms([]); setTermId(""); return; }
+    setTerms([]);
+    setTermId("");
     try {
       const accessToken = await token();
       const rows = await apiRequest<Option[]>(`/terms?sessionId=${encodeURIComponent(sessionId)}`, { token: accessToken });
-      setTerms(rows);
-      const current = rows.find((item) => item.isCurrent) ?? rows[0];
-      setTermId((previous) => rows.some((item) => item.value === previous) ? previous : current?.value ?? "");
+      if (requestId !== termRequest.current) return;
+      const scopedRows = rows.filter((item) => !item.sessionId || item.sessionId === sessionId);
+      setTerms(scopedRows);
+      const current = scopedRows.find((item) => item.isCurrent) ?? scopedRows[0];
+      setTermId(current?.value ?? "");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load terms for this session.");
+      if (requestId === termRequest.current) {
+        setError(cause instanceof Error ? cause.message : "Unable to load terms for this session.");
+      }
     }
   }, [sessionId, token]);
 
   useEffect(() => { void loadTerms(); }, [loadTerms]);
 
   const loadStudents = useCallback(async () => {
-    if (!classId || !sessionId || !termId) { setStudents([]); return; }
+    const requestId = ++studentRequest.current;
+    if (!classId || !sessionId || !termId) {
+      setStudents([]);
+      setDrafts({});
+      setExpandedId("");
+      setLoadingStudents(false);
+      return;
+    }
     setLoadingStudents(true);
     setError("");
     setMessage("");
@@ -136,6 +152,7 @@ export function TraitAssessmentScreen() {
         `/trait-assessments/class/${encodeURIComponent(classId)}?sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`,
         { token: accessToken },
       );
+      if (requestId !== studentRequest.current) return;
       setStudents(rows);
       setDrafts(Object.fromEntries(rows.map((row) => {
         const assessment = row.assessment;
@@ -147,10 +164,12 @@ export function TraitAssessmentScreen() {
       })));
       setExpandedId(rows[0]?.student._id ?? "");
     } catch (cause) {
+      if (requestId !== studentRequest.current) return;
       setError(cause instanceof Error ? cause.message : "Unable to load student assessments.");
       setStudents([]);
+      setDrafts({});
     } finally {
-      setLoadingStudents(false);
+      if (requestId === studentRequest.current) setLoadingStudents(false);
     }
   }, [classId, sessionId, termId, token]);
 
@@ -219,7 +238,7 @@ export function TraitAssessmentScreen() {
         </View>
         <Text style={styles.label}>Academic session</Text>
         <View style={styles.chips}>
-          {sessions.map((item) => <Pressable key={item.value} onPress={() => setSessionId(item.value)} style={[styles.chip, sessionId === item.value && styles.chipActive]}><Text style={[styles.chipText, sessionId === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
+          {sessions.map((item) => <Pressable key={item.value} onPress={() => { if (sessionId !== item.value) { setTermId(""); setTerms([]); setStudents([]); setDrafts({}); setSessionId(item.value); } }} style={[styles.chip, sessionId === item.value && styles.chipActive]}><Text style={[styles.chipText, sessionId === item.value && styles.chipTextActive]}>{item.label}</Text></Pressable>)}
         </View>
         <Text style={styles.label}>Term</Text>
         <View style={styles.chips}>
