@@ -13,7 +13,7 @@ import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
-type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
+type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string | { _id?: string } };
 type ClassItem = { _id: string; name: string; level?: string };
 type SubjectItem = { _id: string; name: string; code?: string; classIds?: string[] };
 type StudentItem = {
@@ -147,8 +147,8 @@ export function TeacherResultsEntryScreen() {
       const result = await apiRequest<ResultContext>("/results/teacher/results/context", { token });
       setContext(result);
       const session = result.session ?? result.sessions?.find((item) => item.isCurrent) ?? result.sessions?.[0];
-      const term = result.term ?? result.terms?.find((item) => !session || item.sessionId === session._id)
-        ?? result.terms?.find((item) => item.isCurrent) ?? result.terms?.[0];
+      const sessionTerms = result.terms?.filter((item) => !idOf(item.sessionId) || idOf(item.sessionId) === session?._id) ?? [];
+      const term = result.term && (!session || !idOf(result.term.sessionId) || idOf(result.term.sessionId) === session._id) ? result.term : sessionTerms.find((item) => item.isCurrent) ?? sessionTerms[0];
       const initialClass = result.classes?.[0]?._id ?? "";
       setClassId(initialClass);
       setSessionId(session?._id ?? "");
@@ -373,10 +373,10 @@ export function TeacherResultsEntryScreen() {
 
       <Text style={styles.label}>Academic session</Text>
       <View style={styles.choices}>{(context?.sessions ?? []).map((item) => (
-        <Pressable key={item._id} onPress={() => confirmSelectionChange(() => setSessionId(item._id))}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
+        <Pressable key={item._id} onPress={() => confirmSelectionChange(() => { setSessionId(item._id); const nextTerms = (context?.terms ?? []).filter((term) => !idOf(term.sessionId) || idOf(term.sessionId) === item._id); setTermId(nextTerms.find((term) => term.isCurrent)?._id ?? nextTerms[0]?._id ?? ""); })}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
       ))}</View>
       <Text style={styles.label}>Term</Text>
-      <View style={styles.choices}>{(context?.terms ?? []).filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => (
+      <View style={styles.choices}>{(context?.terms ?? []).filter((item) => !idOf(item.sessionId) || idOf(item.sessionId) === sessionId).map((item) => (
         <Pressable key={item._id} onPress={() => confirmSelectionChange(() => setTermId(item._id))}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
       ))}</View>
       <Text style={styles.label}>Class</Text>
