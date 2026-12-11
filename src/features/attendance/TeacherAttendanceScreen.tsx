@@ -88,13 +88,15 @@ export function TeacherAttendanceScreen() {
           ? apiRequest<OptionItem[]>(`/terms?sessionId=${encodeURIComponent(selectedSessionId)}`, { token })
           : Promise.resolve([] as OptionItem[]),
       ]);
-      const sessions: AcademicItem[] = sessionOptions.map((item) => ({
-        _id: item.value, name: item.label, isCurrent: item.isCurrent,
-      }));
-      const terms: AcademicItem[] = termOptions.map((item) => ({
-        _id: item.value, name: item.label, isCurrent: item.isCurrent,
-        sessionId: typeof item.sessionId === "string" ? item.sessionId : item.sessionId?._id,
-      }));
+      const sessions: AcademicItem[] = (Array.isArray(sessionOptions) ? sessionOptions : [])
+        .filter((item): item is OptionItem => Boolean(item && typeof item.value === "string" && item.value.trim() && typeof item.label === "string"))
+        .map((item) => ({ _id: item.value, name: item.label, isCurrent: item.isCurrent }));
+      const terms: AcademicItem[] = (Array.isArray(termOptions) ? termOptions : [])
+        .filter((item): item is OptionItem => Boolean(item && typeof item.value === "string" && item.value.trim() && typeof item.label === "string"))
+        .map((item) => ({
+          _id: item.value, name: item.label, isCurrent: item.isCurrent,
+          sessionId: typeof item.sessionId === "string" ? item.sessionId : item.sessionId?._id,
+        }));
       const result: TeacherContext = {
         classes: (overview.classes ?? []).map((item) => ({ _id: item.classId, name: item.name })),
         sessions, terms,
@@ -384,7 +386,8 @@ export function TeacherAttendanceScreen() {
 
       <Text style={styles.label}>Term</Text>
       <View style={styles.choices}>
-        {(context?.terms ?? []).filter((item) => !item.sessionId || !sessionId || String(item.sessionId) === sessionId).map((item) => (
+        {(context?.terms ?? []).filter((item): item is AcademicItem => Boolean(item && item._id && item.name))
+          .filter((item) => !item.sessionId || !sessionId || String(item.sessionId) === sessionId).map((item) => (
           <Pressable key={item._id} onPress={() => { setTermId(item._id); setClassId(""); setStudents([]); setAttendanceLoaded(false); setExistingRecords(false); }}>
             <Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text>
           </Pressable>
