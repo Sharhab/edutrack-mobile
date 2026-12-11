@@ -17,7 +17,7 @@ import { offlineRepository, type OutboxItem } from "@/database/offlineRepository
 import { syncPendingAttendanceOperations } from "@/services/offlineSync";
 
 type AcademicItem = { _id: string; name: string; isCurrent?: boolean; sessionId?: string };
-type OptionItem = { value: string; label: string; isCurrent?: boolean; sessionId?: string | { _id: string } };
+type OptionItem = { value: string; label: string; name?: string; isCurrent?: boolean; sessionId?: string | { _id: string } };
 type ClassItem = { _id: string; name: string };
 type StudentItem = {
   _id: string;
@@ -85,16 +85,18 @@ export function TeacherAttendanceScreen() {
           { token },
         ),
         selectedSessionId
-          ? apiRequest<OptionItem[]>(`/terms?sessionId=${encodeURIComponent(selectedSessionId)}`, { token })
+          ? apiRequest<OptionItem[]>(`/options/terms`, { token })
           : Promise.resolve([] as OptionItem[]),
       ]);
       const sessions: AcademicItem[] = (Array.isArray(sessionOptions) ? sessionOptions : [])
         .filter((item): item is OptionItem => Boolean(item && typeof item.value === "string" && item.value.trim() && typeof item.label === "string"))
         .map((item) => ({ _id: item.value, name: item.label, isCurrent: item.isCurrent }));
       const terms: AcademicItem[] = (Array.isArray(termOptions) ? termOptions : [])
-        .filter((item): item is OptionItem => Boolean(item && typeof item.value === "string" && item.value.trim() && typeof item.label === "string"))
+        .filter((item): item is OptionItem => Boolean(item && typeof item.value === "string" && item.value.trim() && typeof (item.name ?? item.label) === "string"))
         .map((item) => ({
-          _id: item.value, name: item.label, isCurrent: item.isCurrent,
+          _id: item.value,
+          name: item.name || item.label,
+          isCurrent: item.isCurrent,
           sessionId: typeof item.sessionId === "string" ? item.sessionId : item.sessionId?._id,
         }));
       const result: TeacherContext = {
