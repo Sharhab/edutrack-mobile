@@ -22,6 +22,7 @@ type Props = { role: UserRole; title: string };
 type SchoolBranding = { schoolName?: string; logoUrl?: string; motto?: string; currentSession?: string; currentTerm?: string; themeColor?: string; brandColors?: { primary?: string; secondary?: string; accent?: string; background?: string; surface?: string; text?: string } };
 type AcademicSession = { _id: string; name: string; isCurrent?: boolean };
 type AcademicTerm = { _id: string; name: string; isCurrent?: boolean; order?: number };
+type BillingReminder = { subscriptionStatus?: string; daysLeft?: number | null; trialEndsAt?: string | null; subscriptionExpiresAt?: string | null; studentPlan?: { studentCount: number; currentPlan: string; planLimit: number | null; requiredPlan: string | null; needsPlanUpgrade: boolean } };
 function responseList<T>(value: unknown): T[] {
   if (Array.isArray(value)) return value as T[];
   if (value && typeof value === "object") {
@@ -167,6 +168,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const [selectedSessionId, setSelectedSessionId] = useState("");
   const [selectedTermId, setSelectedTermId] = useState("");
   const [periodsLoading, setPeriodsLoading] = useState(false);
+  const [billingReminder, setBillingReminder] = useState<BillingReminder | null>(null);
 
   useEffect(() => {
     if (role !== "school_admin") return;
@@ -240,6 +242,26 @@ export function RoleDashboardScreen({ role, title }: Props) {
     return () => { cancelled = true; };
   }, [role]);
 
+  useEffect(() => {
+    if (role !== "school_admin") {
+      setBillingReminder(null);
+      return;
+    }
+    let cancelled = false;
+    async function loadBillingReminder() {
+      try {
+        const token = await sessionStorage.getToken();
+        if (!token) return;
+        const subscription = await apiRequest<BillingReminder>("/billing/current", { token });
+        if (!cancelled) setBillingReminder(subscription);
+      } catch {
+        // Billing reminder is supplementary; never block the school dashboard.
+      }
+    }
+    void loadBillingReminder();
+    return () => { cancelled = true; };
+  }, [role, user?.id, user?.schoolId]);
+
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
     if (role === "school_admin" && (!selectedSessionId || !selectedTermId)) return;
@@ -300,6 +322,33 @@ export function RoleDashboardScreen({ role, title }: Props) {
 
   // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
   const stats = data && role !== "student" ? statsFrom(data, role) : [];
+  const studentPlan = billingReminder?.studentPlan;
+  const showStudentPlanReminder = role === "school_admin" && studentPlan?.needsPlanUpgrade === true && Boolean(studentPlan.requiredPlan);
+  const planLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
+  const billingStatus = String(billingReminder?.subscriptionStatus || "").toLowerCase();
+  const billingDaysLeft = billingReminder?.daysLeft;
+  const billingExpired = ["expired", "blocked"].includes(billingStatus) ||
+    (billingDaysLeft !== null && billingDaysLeft !== undefined && billingDaysLeft <= 0);
+  const showBillingReminder = role === "school_admin" && (
+    billingExpired ||
+    (billingDaysLeft !== null && billingDaysLeft !== undefined && billingDaysLeft <= 7)
+  );
+  const billingExpiryDate = billingReminder?.subscriptionStatus === "trial"
+    ? billingReminder?.trialEndsAt
+    : billingReminder?.subscriptionExpiresAt;
+  const formattedBillingExpiry = billingExpiryDate && !Number.isNaN(new Date(billingExpiryDate).getTime())
+    ? new Date(billingExpiryDate).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })
+    : null;
+  const billingReminderHeading = billingExpired
+    ? billingStatus === "trial" ? "Your free trial has expired" : "Your subscription has expired"
+    : billingStatus === "trial"
+      ? billingDaysLeft === 1 ? "Your free trial ends tomorrow" : "Your free trial is ending soon"
+      : "Your subscription is ending soon";
+  const billingReminderMessage = billingExpired
+    ? "Your trial period has ended. Upgrade your school plan to restore or continue access to EduTrack features."
+    : billingStatus === "trial"
+      ? `Your free trial ends in ${billingDaysLeft} day${billingDaysLeft === 1 ? "" : "s"}. Upgrade now to prepare for uninterrupted access.`
+      : `Your subscription expires in ${billingDaysLeft} day${billingDaysLeft === 1 ? "" : "s"}. Renew now to prepare for uninterrupted access.`;
   const isSchoolAdmin = role === "school_admin";
   const brandColor = schoolBranding?.brandColors?.primary || schoolBranding?.themeColor || "#0B6E99";
   const items = data ? listFrom(data, role) : [];
@@ -424,6 +473,38 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
         )}
       </View>
+      {showStudentPlanReminder && studentPlan && (
+        <View style={styles.studentPlanReminder}>
+          <View style={styles.studentPlanReminderTop}>
+            <Text style={styles.studentPlanReminderIcon}>♙</Text>
+            <View style={styles.studentPlanReminderCopy}>
+              <Text style={styles.studentPlanReminderTitle}>{studentPlan.studentCount.toLocaleString("en-NG")} active students.</Text>
+              <Text style={styles.studentPlanReminderText}>
+                Your {planLabel(studentPlan.currentPlan)} plan{studentPlan.planLimit ? ` supports up to ${studentPlan.planLimit.toLocaleString("en-NG")}` : " has a lower student capacity"}. Upgrade to {planLabel(studentPlan.requiredPlan || "growth")} to match your enrolment.
+              </Text>
+            </View>
+          </View>
+          <Pressable onPress={() => router.push("./billing" as never)} style={styles.studentPlanReminderButton} accessibilityRole="button">
+            <Text style={styles.studentPlanReminderButtonText}>Review plan ›</Text>
+          </Pressable>
+        </View>
+      )}
+      {showBillingReminder && (
+        <View style={[styles.billingReminder, billingExpired && styles.billingReminderExpired]} accessibilityRole="summary">
+          <View style={styles.billingReminderTop}>
+            <Text style={[styles.billingReminderIcon, billingExpired && styles.billingReminderIconExpired]}>{billingExpired ? "!" : "⏳"}</Text>
+            <View style={styles.billingReminderCopy}>
+              <Text style={[styles.billingReminderTitle, billingExpired && styles.billingReminderTitleExpired]}>{billingReminderHeading}</Text>
+              <Text style={[styles.billingReminderText, billingExpired && styles.billingReminderTextExpired]}>{billingReminderMessage}</Text>
+              {formattedBillingExpiry && <Text style={[styles.billingReminderDate, billingExpired && styles.billingReminderTextExpired]}>{billingExpired ? "Trial ended" : "Expiry date"}: {formattedBillingExpiry}</Text>}
+              {!billingExpired && billingDaysLeft !== null && billingDaysLeft !== undefined && <Text style={styles.billingReminderDays}>{billingDaysLeft} day{billingDaysLeft === 1 ? "" : "s"} remaining</Text>}
+            </View>
+          </View>
+          <Pressable onPress={() => router.push("./billing" as never)} style={[styles.billingReminderButton, billingExpired && styles.billingReminderButtonExpired]} accessibilityRole="button">
+            <Text style={styles.billingReminderButtonText}>{billingExpired ? "Upgrade your plan" : "Upgrade subscription"}</Text>
+          </Pressable>
+        </View>
+      )}
       {role === "parent" && (
         <Pressable
           onPress={() => router.push("./payments" as never)}
@@ -667,6 +748,29 @@ const styles = StyleSheet.create({
   signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   signOutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
   hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 17 },
+  studentPlanReminder: { backgroundColor: "#FFFBEB", borderColor: "#FCD34D", borderWidth: 1, borderRadius: 15, padding: 13, marginTop: 13, gap: 10 },
+  studentPlanReminderTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  studentPlanReminderIcon: { color: "#92400E", backgroundColor: "#FEF3C7", width: 30, height: 30, borderRadius: 9, textAlign: "center", textAlignVertical: "center", fontSize: 18, fontWeight: "900", overflow: "hidden" },
+  studentPlanReminderCopy: { flex: 1, minWidth: 0 },
+  studentPlanReminderTitle: { color: "#78350F", fontSize: 12, fontWeight: "900" },
+  studentPlanReminderText: { color: "#78350F", fontSize: 11, lineHeight: 16, marginTop: 3 },
+  studentPlanReminderButton: { alignSelf: "flex-start", borderColor: "#D97706", borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 7 },
+  studentPlanReminderButtonText: { color: "#92400E", fontSize: 11, fontWeight: "900" },
+  billingReminder: { backgroundColor: "#FFFBEB", borderColor: "#FCD34D", borderWidth: 1, borderRadius: 15, padding: 13, marginTop: 13, gap: 11 },
+  billingReminderExpired: { backgroundColor: "#FEF2F2", borderColor: "#FCA5A5" },
+  billingReminderTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  billingReminderIcon: { color: "#92400E", backgroundColor: "#FEF3C7", width: 30, height: 30, borderRadius: 9, textAlign: "center", textAlignVertical: "center", fontSize: 18, fontWeight: "900", overflow: "hidden" },
+  billingReminderIconExpired: { color: "#991B1B", backgroundColor: "#FEE2E2" },
+  billingReminderCopy: { flex: 1, minWidth: 0 },
+  billingReminderTitle: { color: "#78350F", fontSize: 13, fontWeight: "900" },
+  billingReminderTitleExpired: { color: "#7F1D1D" },
+  billingReminderText: { color: "#78350F", fontSize: 11, lineHeight: 16, marginTop: 3 },
+  billingReminderTextExpired: { color: "#7F1D1D" },
+  billingReminderDate: { color: "#78350F", fontSize: 10, fontWeight: "800", marginTop: 5 },
+  billingReminderDays: { color: "#92400E", fontSize: 10, marginTop: 3 },
+  billingReminderButton: { alignSelf: "flex-start", backgroundColor: "#A16207", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8 },
+  billingReminderButtonExpired: { backgroundColor: "#B91C1C" },
+  billingReminderButtonText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
   parentPaymentCta: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#E4F4FB", borderWidth: 1, borderColor: "#8CCCE4", borderRadius: 16, padding: 16, marginTop: 14, minHeight: 88 },
   parentPaymentCopy: { flex: 1, minWidth: 0 },
   parentPaymentTitle: { color: "#075985", fontSize: 16, fontWeight: "900" },
