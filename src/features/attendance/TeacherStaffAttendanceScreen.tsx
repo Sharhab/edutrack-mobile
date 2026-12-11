@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import * as Location from "expo-location";
@@ -33,6 +34,10 @@ export function TeacherStaffAttendanceScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [pinConfigured, setPinConfigured] = useState(false);
+  const [staffPin, setStaffPin] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPin, setNewPin] = useState("");
 
   const load = useCallback(async () => {
     if (!user?.id) return;
@@ -41,6 +46,8 @@ export function TeacherStaffAttendanceScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
+      const pinStatus = await apiRequest<{ configured: boolean }>("/teacher-attendance/staff-pin/status", { token });
+      setPinConfigured(Boolean(pinStatus.configured));
       const result = await apiRequest<AttendanceRecord[] | { records?: AttendanceRecord[] }>(
         "/teacher-attendance/my-attendance?limit=10",
         { token },
@@ -56,6 +63,31 @@ export function TeacherStaffAttendanceScreen() {
   }, [user?.id]);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function setupPin() {
+    setError("");
+    setMessage("");
+    if (!/^\\d{6}$/.test(newPin)) {
+      setError("Choose a 6-digit attendance PIN.");
+      return;
+    }
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest("/teacher-attendance/staff-pin", {
+        method: "POST",
+        token,
+        body: { currentPassword, pin: newPin },
+      });
+      setPinConfigured(true);
+      setStaffPin(newPin);
+      setNewPin("");
+      setCurrentPassword("");
+      setMessage("Your staff attendance PIN is now configured.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to configure attendance PIN.");
+    }
+  }
 
   async function getLocation(): Promise<LocationPayload> {
     const enabled = await Location.hasServicesEnabledAsync();
@@ -118,14 +150,16 @@ export function TeacherStaffAttendanceScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
+      if (!/^\\d{6}$/.test(staffPin)) throw new Error("Enter your 6-digit staff attendance PIN.");
       const verificationMethod = await verifyDeviceIdentity(action);
       const location = await getLocation();
       await apiRequest(`/teacher-attendance/${action}`, {
         method: "POST",
         token,
-        body: { location, verificationMethod, devicePlatform: Platform.OS === "ios" ? "ios" : "android" },
+        body: { location, verificationMethod, devicePlatform: Platform.OS === "ios" ? "ios" : "android", staffPin },
       });
       setMessage(action === "clock-in" ? "Clock-in recorded successfully." : "Clock-out recorded successfully.");
+      setStaffPin("");
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to record attendance.");
@@ -160,10 +194,10 @@ export function TeacherStaffAttendanceScreen() {
         ) : <Text style={styles.emptyText}>No attendance record found for today.</Text>}
       </View>
 
-      <Pressable disabled={busy || loading || hasClockedIn} onPress={() => void clock("clock-in")} style={[styles.clockIn, (busy || loading || hasClockedIn) && styles.disabled]}>
+      <Pressable disabled={busy || loading || !pinConfigured || staffPin.length !== 6 || hasClockedIn} onPress={() => void clock("clock-in")} style={[styles.clockIn, (busy || loading || !pinConfigured || staffPin.length !== 6 || hasClockedIn) && styles.disabled]}>
         {busy && !hasClockedIn ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>{hasClockedIn ? "Clock-in recorded" : "Verify identity · Clock in"}</Text>}
       </Pressable>
-      <Pressable disabled={busy || loading || !hasClockedIn || hasClockedOut} onPress={() => void clock("clock-out")} style={[styles.clockOut, (busy || loading || !hasClockedIn || hasClockedOut) && styles.disabled]}>
+      <Pressable disabled={busy || loading || !pinConfigured || staffPin.length !== 6 || !hasClockedIn || hasClockedOut} onPress={() => void clock("clock-out")} style={[styles.clockOut, (busy || loading || !pinConfigured || staffPin.length !== 6 || !hasClockedIn || hasClockedOut) && styles.disabled]}>
         <Text style={styles.clockOutText}>{hasClockedOut ? "Clock-out recorded" : "Verify identity · Clock out"}</Text>
       </Pressable>
       <Text style={styles.notice}>Your device verifies Face ID, Touch ID or fingerprint locally. EduTrack receives only the verification method, never biometric data. On shared phones, each staff member must sign in with their own EduTrack account and sign out before the next person uses the device. Face ID/fingerprint verifies the device user, not the staff account holder, so shared-device schools should also use individual account credentials and supervisor checks. GPS is checked against the school geofence online; attendance is not queued offline.</Text>
@@ -185,6 +219,7 @@ const styles = StyleSheet.create({
   label: { color: "#64748B", fontSize: 12 },
   value: { color: "#1E293B", fontSize: 12, fontWeight: "800" },
   emptyText: { color: "#64748B", fontSize: 12, marginTop: 12 },
+  pinInput: { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 12, marginTop: 12, color: "#0F172A" },
   clockIn: { backgroundColor: "#0B6E99", borderRadius: 11, padding: 16, alignItems: "center", marginTop: 20 },
   buttonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "900" },
   clockOut: { borderWidth: 1, borderColor: "#0B6E99", borderRadius: 11, padding: 15, alignItems: "center", marginTop: 10 },
