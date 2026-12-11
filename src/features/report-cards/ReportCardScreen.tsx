@@ -19,6 +19,11 @@ function getSessionId(value: Item["sessionId"]): string {
   if (!value) return "";
   return typeof value === "object" ? String(value._id ?? "") : String(value);
 }
+
+function belongsToSession(term: Item, selectedSessionId: string): boolean {
+  const owner = getSessionId(term.sessionId);
+  return !owner || owner === selectedSessionId;
+}
 type Child = { _id: string; firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string };
 type SubjectResult = {
   subjectName: string;
@@ -169,8 +174,9 @@ export function ReportCardScreen({ role }: Props) {
         setSessions(sessionRows);
         setTerms(termRows);
         const currentSession = context.session ?? sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
-        const currentTerm = context.term ?? termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id && item.isCurrent)
-          ?? termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id) ?? termRows[0];
+        const sessionTerms = termRows.filter((item) => belongsToSession(item, currentSession?._id ?? ""));
+        const contextTerm = context.term && belongsToSession(context.term, currentSession?._id ?? "") ? context.term : undefined;
+        const currentTerm = contextTerm ?? sessionTerms.find((item) => item.isCurrent) ?? sessionTerms[0];
         setSessionId(currentSession?._id ?? "");
         setTermId(currentTerm?._id ?? "");
         setStudentId(profile.id);
@@ -185,8 +191,8 @@ export function ReportCardScreen({ role }: Props) {
         setTerms(termRows);
         setStudentId((current) => current || childRows[0]?._id || "");
         const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
-        const currentTerm = termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id && item.isCurrent)
-          ?? termRows.find((item) => getSessionId(item.sessionId) === currentSession?._id) ?? termRows[0];
+        const sessionTerms = termRows.filter((item) => belongsToSession(item, currentSession?._id ?? ""));
+        const currentTerm = sessionTerms.find((item) => item.isCurrent) ?? sessionTerms[0];
         setSessionId(currentSession?._id ?? "");
         setTermId(currentTerm?._id ?? "");
       }
@@ -327,8 +333,8 @@ export function ReportCardScreen({ role }: Props) {
         {sessions.map((item) => (
           <Pressable key={item._id} onPress={() => {
             setSessionId(item._id);
-            const nextTerm = terms.find((term) => getSessionId(term.sessionId) === item._id && term.isCurrent)
-              ?? terms.find((term) => getSessionId(term.sessionId) === item._id);
+            const sessionTerms = terms.filter((term) => belongsToSession(term, item._id));
+            const nextTerm = sessionTerms.find((term) => term.isCurrent) ?? sessionTerms[0];
             setTermId(nextTerm?._id ?? "");
           }}>
             <Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text>
@@ -339,7 +345,7 @@ export function ReportCardScreen({ role }: Props) {
         <>
           <Text style={styles.label}>Term</Text>
           <View style={styles.choices}>
-            {terms.filter((item) => !getSessionId(item.sessionId) || getSessionId(item.sessionId) === sessionId).map((item) => (
+            {terms.filter((item) => belongsToSession(item, sessionId)).map((item) => (
               <Pressable key={item._id} onPress={() => setTermId(item._id)}>
                 <Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text>
               </Pressable>
