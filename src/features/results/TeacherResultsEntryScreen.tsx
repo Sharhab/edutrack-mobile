@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,6 +23,8 @@ type StudentItem = {
   lastName: string;
   fullName?: string;
   admissionNumber?: string;
+  gender?: string;
+  attendanceStatus?: string;
 };
 type SchemeComponent = { key: string; label: string; maxScore: number; enabled?: boolean; order?: number };
 type ResultScheme = { name: string; totalMax: number; components: SchemeComponent[] };
@@ -47,6 +50,32 @@ type ResultRow = {
   scores: Record<string, string>;
   status: string;
 };
+type Trait = { key: string; name: string };
+type TraitRating = { traitKey: string; traitName: string; rating: number };
+type TraitAssessment = { psychomotor?: TraitRating[]; affective?: TraitRating[]; teacherComment?: string };
+type TraitDraft = { psychomotor: Record<string, number>; affective: Record<string, number>; comment: string };
+
+const PSYCHOMOTOR: Trait[] = [
+  { key: "handwriting", name: "Handwriting" },
+  { key: "creativity", name: "Drawing and creativity" },
+  { key: "coordination", name: "Hand-eye coordination" },
+  { key: "practicalSkills", name: "Practical skills" },
+  { key: "sports", name: "Sports and physical activities" },
+];
+const AFFECTIVE: Trait[] = [
+  { key: "punctuality", name: "Punctuality" },
+  { key: "honesty", name: "Honesty" },
+  { key: "cooperation", name: "Cooperation" },
+  { key: "respect", name: "Respect for others" },
+  { key: "responsibility", name: "Responsibility" },
+  { key: "selfControl", name: "Self-control" },
+  { key: "initiative", name: "Initiative" },
+];
+const RATING_LABELS: Record<number, string> = { 5: "Excellent", 4: "Very good", 3: "Good", 2: "Fair", 1: "Needs improvement" };
+function mapTraitRatings(items?: TraitRating[]) { return Object.fromEntries((items ?? []).map((item) => [item.traitKey, item.rating])); }
+function buildTraitRatings(traits: Trait[], values: Record<string, number>): TraitRating[] {
+  return traits.filter((trait) => values[trait.key] != null).map((trait) => ({ traitKey: trait.key, traitName: trait.name, rating: values[trait.key] }));
+}
 
 function idOf(value: string | { _id?: string } | undefined) {
   return typeof value === "string" ? value : value?._id ?? "";
@@ -78,6 +107,11 @@ export function TeacherResultsEntryScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [traitDrafts, setTraitDrafts] = useState<Record<string, TraitDraft>>({});
+  const [traitSavingId, setTraitSavingId] = useState("");
+  const [traitError, setTraitError] = useState("");
+  const [traitMessage, setTraitMessage] = useState("");
+  const [expandedTraitId, setExpandedTraitId] = useState("");
   const classRequestId = useRef(0);
 
   useEffect(() => {
@@ -151,7 +185,7 @@ export function TeacherResultsEntryScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const [roster, schemeResult, existing] = await Promise.all([
+      const [roster, schemeResult, existing, traitRows] = await Promise.all([
         apiRequest<{ students: StudentItem[] }>(
           `/teacher/classes/${encodeURIComponent(classId)}/students?sessionId=${encodeURIComponent(sessionId)}`, { token }
         ),
@@ -160,6 +194,9 @@ export function TeacherResultsEntryScreen() {
         ),
         apiRequest<ExistingResult[]>(
           `/results?classId=${encodeURIComponent(classId)}&subjectId=${encodeURIComponent(subjectId)}&sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`, { token }
+        ),
+        apiRequest<Array<{ student: StudentItem; assessment: TraitAssessment | null }>>(
+          `/trait-assessments/class/${encodeURIComponent(classId)}?sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`, { token }
         ),
       ]);
       if (requestId !== classRequestId.current) return;
@@ -184,6 +221,12 @@ export function TeacherResultsEntryScreen() {
         };
       });
       setScheme(schemeResult.scheme);
+      setTraitDrafts(Object.fromEntries((traitRows ?? []).map((item) => [item.student._id, {
+        psychomotor: mapTraitRatings(item.assessment?.psychomotor),
+        affective: mapTraitRatings(item.assessment?.affective),
+        comment: item.assessment?.teacherComment ?? "",
+      }])));
+      setExpandedTraitId("");
       setRows(mapped);
       setSavedSnapshot(scoreSnapshot(mapped));
       if (!schemeResult.scheme) setError("No assessment scheme is configured for this class. Ask your school administrator to configure one.");
@@ -260,12 +303,55 @@ export function TeacherResultsEntryScreen() {
         body: { classId, subjectId, sessionId, termId, results },
       });
       setSavedSnapshot(scoreSnapshot(rows));
+      setSavedSnapshot(scoreSnapshot(rows));
       setMessage(`Successfully saved ${results.length} student result(s) as draft.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save class results.");
     } finally {
       setSaving(false);
     }
+  }
+
+  function confirmSelectionChange(next: () => void) {
+    if (!changed) { next(); return; }
+    Alert.alert("Discard unsaved scores?", "You have unsaved score changes. Continue and discard them?", [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Discard changes", style: "destructive", onPress: next },
+    ]);
+  }
+
+  async function saveTraitAssessment(student: StudentItem) {
+    const draft = traitDrafts[student._id];
+    if (!draft) return;
+    const psychomotor = buildTraitRatings(PSYCHOMOTOR, draft.psychomotor);
+    const affective = buildTraitRatings(AFFECTIVE, draft.affective);
+    if (psychomotor.length !== PSYCHOMOTOR.length || affective.length !== AFFECTIVE.length) {
+      setTraitError(`Complete all ${PSYCHOMOTOR.length + AFFECTIVE.length} trait ratings for ${studentName(student)}.`);
+      setExpandedTraitId(student._id);
+      return;
+    }
+    setTraitSavingId(student._id); setTraitError(""); setTraitMessage("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      await apiRequest(`/trait-assessments/student/${encodeURIComponent(student._id)}`, {
+        method: "PUT", token,
+        body: { classId, sessionId, termId, psychomotor, affective, teacherComment: draft.comment },
+      });
+      setTraitMessage(`Trait assessment saved for ${studentName(student)}.`);
+    } catch (cause) {
+      setTraitError(cause instanceof Error ? cause.message : "Unable to save trait assessment.");
+    } finally { setTraitSavingId(""); }
+  }
+
+  function updateTraitRating(studentId: string, group: "psychomotor" | "affective", key: string, rating: number) {
+    setTraitDrafts((current) => ({
+      ...current,
+      [studentId]: {
+        ...(current[studentId] ?? { psychomotor: {}, affective: {}, comment: "" }),
+        [group]: { ...(current[studentId]?.[group] ?? {}), [key]: rating },
+      },
+    }));
   }
 
   if (loading) return <View style={styles.center}><ActivityIndicator color="#0B6E99" size="large" /><Text style={styles.muted}>Loading academic context…</Text></View>;
@@ -278,21 +364,29 @@ export function TeacherResultsEntryScreen() {
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       {!!message && <Text accessibilityRole="status" style={styles.success}>{message}</Text>}
 
+      <View style={styles.schemeCard}>
+        <Text style={styles.schemeTitle}>{scheme?.name || "Assessment structure"}</Text>
+        <View style={styles.schemeRow}>
+          {components.map((component) => <View key={component.key} style={styles.schemeItem}><Text style={styles.schemeLabel}>{component.label}</Text><Text style={styles.schemeValue}>{component.maxScore}</Text></View>)}
+          <View style={styles.schemeItem}><Text style={styles.schemeLabel}>TOTAL</Text><Text style={styles.schemeValue}>{components.reduce((sum, item) => sum + item.maxScore, 0)}</Text></View>
+        </View>
+      </View>
+
       <Text style={styles.label}>Academic session</Text>
       <View style={styles.choices}>{(context?.sessions ?? []).map((item) => (
-        <Pressable key={item._id} onPress={() => setSessionId(item._id)}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
+        <Pressable key={item._id} onPress={() => confirmSelectionChange(() => setSessionId(item._id))}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
       ))}</View>
       <Text style={styles.label}>Term</Text>
       <View style={styles.choices}>{(context?.terms ?? []).filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => (
-        <Pressable key={item._id} onPress={() => setTermId(item._id)}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
+        <Pressable key={item._id} onPress={() => confirmSelectionChange(() => setTermId(item._id))}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
       ))}</View>
       <Text style={styles.label}>Class</Text>
       <View style={styles.choices}>{(context?.classes ?? []).map((item) => (
-        <Pressable key={item._id} onPress={() => setClassId(item._id)}><Text style={[styles.choice, classId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
+        <Pressable key={item._id} onPress={() => confirmSelectionChange(() => setClassId(item._id))}><Text style={[styles.choice, classId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
       ))}</View>
       <Text style={styles.label}>Subject</Text>
       <View style={styles.choices}>{subjects.map((item) => (
-        <Pressable key={item._id} onPress={() => setSubjectId(item._id)}><Text style={[styles.choice, subjectId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
+        <Pressable key={item._id} onPress={() => confirmSelectionChange(() => setSubjectId(item._id))}><Text style={[styles.choice, subjectId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>
       ))}</View>
 
       <Text style={styles.label}>Find student</Text>
@@ -309,7 +403,7 @@ export function TeacherResultsEntryScreen() {
           <View style={styles.studentHeader}>
             <View style={{ flex: 1 }}>
               <Text style={styles.studentName}>{studentName(row.student)}</Text>
-              <Text style={styles.studentMeta}>{row.student.admissionNumber || "No admission number"}</Text>
+              <Text style={styles.studentMeta}>{row.student.admissionNumber || "No admission number"} · {row.student.gender || "Gender not set"} · {row.student.attendanceStatus || "Attendance unavailable"}</Text>
             </View>
             <Text style={styles.status}>{row.status}</Text>
           </View>
@@ -329,9 +423,41 @@ export function TeacherResultsEntryScreen() {
               />
             </View>
           ))}
+          <View style={styles.previewRow}>
+            <Text style={styles.previewTotal}>Entered total: {components.reduce((sum, component) => sum + (row.scores[component.key]?.trim() ? Number(row.scores[component.key]) || 0 : 0), 0)} / {components.reduce((sum, item) => sum + item.maxScore, 0)}</Text>
+            <Text style={styles.previewNote}>Grade and remark are calculated by the server when results are generated.</Text>
+          </View>
+          <Pressable onPress={() => setExpandedTraitId(expandedTraitId === row.student._id ? "" : row.student._id)} style={styles.traitToggle}>
+            <Text style={styles.traitToggleText}>{expandedTraitId === row.student._id ? "Hide" : "Enter"} psychomotor & affective traits</Text>
+          </Pressable>
+          {expandedTraitId === row.student._id && (() => {
+            const draft = traitDrafts[row.student._id] ?? { psychomotor: {}, affective: {}, comment: "" };
+            return <View style={styles.traitPanel}>
+              {traitError ? <Text style={styles.error}>{traitError}</Text> : null}
+              <Text style={styles.traitHeading}>Psychomotor skills</Text>
+              {PSYCHOMOTOR.map((trait) => <View key={trait.key} style={styles.traitLine}>
+                <Text style={styles.traitName}>{trait.name}</Text>
+                <View style={styles.ratingChoices}>{[5,4,3,2,1].map((rating) => <Pressable key={rating} onPress={() => updateTraitRating(row.student._id, "psychomotor", trait.key, rating)} style={[styles.ratingChip, draft.psychomotor[trait.key] === rating && styles.ratingChipActive]}><Text style={[styles.ratingText, draft.psychomotor[trait.key] === rating && styles.ratingTextActive]}>{rating}</Text></Pressable>)}</View>
+                {!!draft.psychomotor[trait.key] && <Text style={styles.ratingCaption}>{RATING_LABELS[draft.psychomotor[trait.key]]}</Text>}
+              </View>)}
+              <Text style={styles.traitHeading}>Affective behaviour</Text>
+              {AFFECTIVE.map((trait) => <View key={trait.key} style={styles.traitLine}>
+                <Text style={styles.traitName}>{trait.name}</Text>
+                <View style={styles.ratingChoices}>{[5,4,3,2,1].map((rating) => <Pressable key={rating} onPress={() => updateTraitRating(row.student._id, "affective", trait.key, rating)} style={[styles.ratingChip, draft.affective[trait.key] === rating && styles.ratingChipActive]}><Text style={[styles.ratingText, draft.affective[trait.key] === rating && styles.ratingTextActive]}>{rating}</Text></Pressable>)}</View>
+                {!!draft.affective[trait.key] && <Text style={styles.ratingCaption}>{RATING_LABELS[draft.affective[trait.key]]}</Text>}
+              </View>)}
+              <Text style={styles.label}>Teacher comment (optional)</Text>
+              <TextInput value={draft.comment} onChangeText={(comment) => setTraitDrafts((current) => ({ ...current, [row.student._id]: { ...draft, comment } }))} multiline maxLength={1000} placeholder="Add a short development comment" style={styles.commentInput} />
+              <Pressable disabled={traitSavingId === row.student._id} onPress={() => void saveTraitAssessment(row.student)} style={[styles.traitSave, traitSavingId === row.student._id && styles.disabled]}>
+                {traitSavingId === row.student._id ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>Save trait assessment</Text>}
+              </Pressable>
+            </View>;
+          })()}
         </View>
       ))}
 
+      <Pressable onPress={() => confirmSelectionChange(() => void loadClassData())} disabled={saving || loadingClass} style={[styles.reload, (saving || loadingClass) && styles.disabled]}><Text style={styles.reloadText}>Reload / discard unsaved scores</Text></Pressable>
+      {!!traitMessage && <Text style={styles.success}>{traitMessage}</Text>}
       <Pressable disabled={saving || loadingClass || !scheme || locked || !changed} onPress={() => void saveDraft()} style={[styles.submit, (saving || loadingClass || !scheme || locked || !changed) && styles.disabled]}>
         {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>Save all changed results</Text>}
       </Pressable>
@@ -362,6 +488,31 @@ const styles = StyleSheet.create({
   componentLabel: { color: "#334155", fontSize: 12, fontWeight: "800" },
   componentMax: { color: "#94A3B8", fontSize: 10, marginTop: 3 },
   scoreInput: { width: 78, borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 9, color: "#1E293B", textAlign: "center", fontWeight: "800" },
+  schemeCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 13, padding: 13, marginTop: 18 },
+  schemeTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900", marginBottom: 10 },
+  schemeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  schemeItem: { minWidth: 65, flexGrow: 1, backgroundColor: "#F3F7FB", borderRadius: 8, padding: 9 },
+  schemeLabel: { color: "#64748B", fontSize: 9, fontWeight: "800" },
+  schemeValue: { color: "#0B6E99", fontSize: 17, fontWeight: "900", marginTop: 3 },
+  previewRow: { borderTopWidth: 1, borderTopColor: "#EDF2F6", marginTop: 12, paddingTop: 10 },
+  previewTotal: { color: "#0B6E99", fontSize: 12, fontWeight: "900" },
+  previewNote: { color: "#64748B", fontSize: 10, marginTop: 3 },
+  traitToggle: { marginTop: 13, backgroundColor: "#E6F4FA", borderRadius: 9, padding: 11, alignItems: "center" },
+  traitToggleText: { color: "#075985", fontSize: 11, fontWeight: "900" },
+  traitPanel: { marginTop: 10, padding: 10, backgroundColor: "#F8FAFC", borderRadius: 10 },
+  traitHeading: { color: "#0B6E99", fontSize: 12, fontWeight: "900", marginTop: 12, marginBottom: 5 },
+  traitLine: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#E8EEF3" },
+  traitName: { color: "#334155", fontSize: 11, fontWeight: "700", marginBottom: 7 },
+  ratingChoices: { flexDirection: "row", gap: 7 },
+  ratingChip: { width: 34, height: 34, borderRadius: 8, borderWidth: 1, borderColor: "#CBD5E1", backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  ratingChipActive: { backgroundColor: "#0B6E99", borderColor: "#0B6E99" },
+  ratingText: { color: "#475569", fontSize: 12, fontWeight: "900" },
+  ratingTextActive: { color: "#FFFFFF" },
+  ratingCaption: { color: "#64748B", fontSize: 9, marginTop: 4 },
+  commentInput: { minHeight: 72, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 10, color: "#1E293B", textAlignVertical: "top" },
+  traitSave: { backgroundColor: "#0B6E99", borderRadius: 9, padding: 13, alignItems: "center", marginTop: 12 },
+  reload: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, padding: 13, alignItems: "center", marginTop: 12 },
+  reloadText: { color: "#475569", fontSize: 11, fontWeight: "800" },
   submit: { backgroundColor: "#0B6E99", borderRadius: 11, padding: 16, alignItems: "center", marginTop: 20 },
   submitText: { color: "#FFFFFF", fontSize: 13, fontWeight: "900" },
   disabled: { opacity: 0.5 },
