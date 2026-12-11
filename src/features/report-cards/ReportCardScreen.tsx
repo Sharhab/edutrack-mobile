@@ -201,7 +201,7 @@ export function ReportCardScreen({ role }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [role, user?.id, user?.studentId]);
+  }, [role, user?.id]);
 
   const loadReport = useCallback(async () => {
     if (!studentId || !sessionId || (viewMode === "term" && !termId) || !user?.id) return;
