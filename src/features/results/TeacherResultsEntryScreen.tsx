@@ -197,7 +197,7 @@ export function TeacherResultsEntryScreen() {
         ),
         apiRequest<Array<{ student: StudentItem; assessment: TraitAssessment | null }>>(
           `/trait-assessments/class/${encodeURIComponent(classId)}?sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`, { token }
-        ),
+        ).catch(() => []),
       ]);
       if (requestId !== classRequestId.current) return;
       const resultByStudent = new Map<string, ExistingResult>();
@@ -302,7 +302,6 @@ export function TeacherResultsEntryScreen() {
         token,
         body: { classId, subjectId, sessionId, termId, results },
       });
-      setSavedSnapshot(scoreSnapshot(rows));
       setSavedSnapshot(scoreSnapshot(rows));
       setMessage(`Successfully saved ${results.length} student result(s) as draft.`);
     } catch (cause) {
