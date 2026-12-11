@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { apiRequest } from "@/api/client";
@@ -32,6 +31,22 @@ function isValidAttendanceDate(value: string) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function toDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function parseDateKey(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function getCalendarDays(month: Date) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const offset = (first.getDay() + 6) % 7;
+  const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  return [...Array(offset).fill(null), ...Array.from({ length: count }, (_, index) => index + 1)];
+}
+
 function getLocalDate() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -52,6 +67,7 @@ export function TeacherAttendanceScreen() {
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
   const [attendanceDate, setAttendanceDate] = useState(getLocalDate());
+  const [calendarMonth, setCalendarMonth] = useState(() => { const today = new Date(); return new Date(today.getFullYear(), today.getMonth(), 1); });
   const [existingRecords, setExistingRecords] = useState(false);
   const [attendanceLoaded, setAttendanceLoaded] = useState(false);
   const [students, setStudents] = useState<StudentItem[]>([]);
@@ -145,7 +161,7 @@ export function TeacherAttendanceScreen() {
 
   useEffect(() => { void loadContext(); }, [loadContext]);
 
-  const loadStudents = useCallback(async (selectedClassId: string) => {
+  const loadStudents = useCallback(async (selectedClassId: string, selectedDate = attendanceDate) => {
     if (!selectedClassId || !sessionId || !user?.id) return;
     const requestId = ++rosterRequestId.current;
     setClassId(selectedClassId);
@@ -164,7 +180,7 @@ export function TeacherAttendanceScreen() {
           { token },
         ),
         apiRequest<{ records: Array<{ studentId: string; status: AttendanceStatus }> }>(
-          `/attendance?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}&sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`,
+          `/attendance?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(selectedDate)}&sessionId=${encodeURIComponent(sessionId)}&termId=${encodeURIComponent(termId)}`,
           { token },
         ),
       ]);
@@ -342,7 +358,9 @@ export function TeacherAttendanceScreen() {
         setMessage(`Attendance draft ${operationId} is safely stored on this device. ${summary.failed} failed and ${summary.conflicts} need review.`);
       } else if (summary.synced > 0) {
         setOffline(false);
+        setExistingRecords(true);
         setMessage("Attendance submitted and confirmed by the school server.");
+        await loadStudents(classId, attendanceDate);
       } else {
         setMessage(`Attendance draft ${operationId} is saved and awaiting synchronization.`);
       }
@@ -377,10 +395,56 @@ export function TeacherAttendanceScreen() {
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
-      <Text style={styles.label}>Attendance date (YYYY-MM-DD)</Text>
-      <TextInput value={attendanceDate} onChangeText={(value) => { setAttendanceDate(value); setAttendanceLoaded(false); }} placeholder="YYYY-MM-DD" autoCapitalize="none" style={styles.dateInput} />
-      {!!classId && <Pressable onPress={() => void loadStudents(classId)} style={styles.syncButton}><Text style={styles.syncText}>Reload register for selected date</Text></Pressable>}
-      {!!classId && <Text style={styles.hint}>{existingRecords ? "Existing attendance records loaded for this date." : "No saved attendance records found for this date; all students start as present."}</Text>}
+      <Text style={styles.label}>Attendance date</Text>
+      <View style={styles.calendar}>
+        <View style={styles.calendarHeader}>
+          <Pressable accessibilityLabel="Previous month" onPress={() => setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))} style={styles.calendarNav}>
+            <Text style={styles.calendarNavText}>‹</Text>
+          </Pressable>
+          <Text style={styles.calendarTitle}>{calendarMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
+          <Pressable accessibilityLabel="Next month" onPress={() => setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))} style={styles.calendarNav}>
+            <Text style={styles.calendarNavText}>›</Text>
+          </Pressable>
+        </View>
+        <View style={styles.calendarGrid}>
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+            <Text key={day} style={styles.calendarWeekday}>{day}</Text>
+          ))}
+          {getCalendarDays(calendarMonth).map((day, index) => {
+            const key = day ? toDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day)) : `blank-${index}`;
+            const selected = Boolean(day && key === attendanceDate);
+            const today = Boolean(day && key === getLocalDate());
+            return (
+              <Pressable key={key} disabled={!day} onPress={() => {
+                const nextDate = key;
+                setAttendanceDate(nextDate);
+                setAttendanceLoaded(false);
+                setExistingRecords(false);
+                setMessage("");
+                setError("");
+                if (classId) void loadStudents(classId, nextDate);
+              }} style={[styles.calendarDay, selected && styles.calendarDaySelected, today && !selected && styles.calendarDayToday]}>
+                <Text style={[styles.calendarDayText, selected && styles.calendarDayTextSelected]}>{day ?? ""}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.selectedDateRow}>
+          <Text style={styles.selectedDateText}>Selected: {parseDateKey(attendanceDate).toLocaleDateString()}</Text>
+          <Pressable onPress={() => {
+            const today = getLocalDate();
+            setCalendarMonth(new Date());
+            setAttendanceDate(today);
+            setAttendanceLoaded(false);
+            setExistingRecords(false);
+            if (classId) void loadStudents(classId, today);
+          }}>
+            <Text style={styles.todayLink}>Today</Text>
+          </Pressable>
+        </View>
+      </View>
+      {!!classId && <Pressable onPress={() => void loadStudents(classId)} style={styles.syncButton}><Text style={styles.syncText}>Load / reload selected date</Text></Pressable>}
+      {!!classId && <Text style={styles.hint}>{existingRecords ? "Existing attendance found. Edit statuses and choose Update Attendance." : "No saved attendance found for this date. Mark the register and save it."}</Text>}
 
       <Text style={styles.label}>Academic session</Text>
       <View style={styles.choices}>
@@ -443,7 +507,7 @@ export function TeacherAttendanceScreen() {
             );
           })}
           <Pressable disabled={saving || !attendanceLoaded} onPress={() => void submitRegister()} style={[styles.submit, (saving || !attendanceLoaded) && styles.submitDisabled]}>
-            {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>{offline ? "Submit or save offline draft" : "Submit attendance"}</Text>}
+            {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.submitText}>{existingRecords ? "Update Attendance" : offline ? "Save attendance draft" : "Submit attendance"}</Text>}
           </Pressable>
           {offline && <Text style={styles.hint}>If the connection is unavailable, the register is kept in the secure local outbox and synchronized with an idempotency key when connectivity returns.</Text>}
         </>
@@ -461,7 +525,21 @@ const styles = StyleSheet.create({
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 7 },
   label: { color: "#334155", fontSize: 13, fontWeight: "800", marginTop: 22, marginBottom: 9 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  dateInput: { backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 10, padding: 12, color: "#1E293B", fontSize: 13 },
+  calendar: { backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 14, padding: 12 },
+  calendarHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  calendarNav: { width: 38, height: 38, borderRadius: 10, backgroundColor: "#E0F2FE", alignItems: "center", justifyContent: "center" },
+  calendarNavText: { color: "#075985", fontSize: 26, lineHeight: 30, fontWeight: "800" },
+  calendarTitle: { color: "#1E293B", fontSize: 14, fontWeight: "900" },
+  calendarGrid: { flexDirection: "row", flexWrap: "wrap" },
+  calendarWeekday: { width: "14.2857%", textAlign: "center", color: "#64748B", fontSize: 10, fontWeight: "800", paddingVertical: 8 },
+  calendarDay: { width: "14.2857%", aspectRatio: 1, alignItems: "center", justifyContent: "center", borderRadius: 9 },
+  calendarDaySelected: { backgroundColor: "#0B6E99" },
+  calendarDayToday: { borderWidth: 1, borderColor: "#0B6E99" },
+  calendarDayText: { color: "#334155", fontSize: 12, fontWeight: "700" },
+  calendarDayTextSelected: { color: "#FFFFFF" },
+  selectedDateRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8 },
+  selectedDateText: { color: "#475569", fontSize: 11, fontWeight: "700" },
+  todayLink: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
   choice: { overflow: "hidden", backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: "#475569", fontSize: 12, fontWeight: "700" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
   rosterHeader: { marginTop: 26, marginBottom: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
