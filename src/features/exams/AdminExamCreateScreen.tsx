@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -9,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { apiRequest } from "@/api/client";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
@@ -28,6 +30,96 @@ const newQuestion = (): Question => ({
   correctOptionIndex: 0,
   marks: "1",
 });
+
+
+function formatDateTime(value: string) {
+  if (!value) return "Select date and time";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Select date and time"
+    : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
+function DateTimeField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (nextValue: string) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  const [pickerMode, setPickerMode] = useState<"date" | "time">("date");
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const parsed = value ? new Date(value) : new Date();
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  });
+
+  useEffect(() => {
+    if (!visible) {
+      const parsed = value ? new Date(value) : new Date();
+      if (!Number.isNaN(parsed.getTime())) setSelectedDate(parsed);
+    }
+  }, [value, visible]);
+
+  const openPicker = () => {
+    const parsed = value ? new Date(value) : new Date();
+    setSelectedDate(Number.isNaN(parsed.getTime()) ? new Date() : parsed);
+    setPickerMode("date");
+    setVisible(true);
+  };
+
+  const handleChange = (event: DateTimePickerEvent, nextDate?: Date) => {
+    if (event.type === "dismissed" || !nextDate) {
+      setVisible(false);
+      setPickerMode("date");
+      return;
+    }
+
+    if (Platform.OS === "android" && pickerMode === "date") {
+      setSelectedDate(nextDate);
+      setPickerMode("time");
+      return;
+    }
+
+    setSelectedDate(nextDate);
+    onChange(nextDate.toISOString());
+    if (Platform.OS === "android") {
+      setVisible(false);
+      setPickerMode("date");
+    }
+  };
+
+  return (
+    <View>
+      <Text style={styles.label}>{label}</Text>
+      <Pressable onPress={openPicker} accessibilityRole="button" style={styles.dateTimeButton}>
+        <Text style={styles.dateTimeValue}>{formatDateTime(value)}</Text>
+        <Text style={styles.dateTimeAction}>Choose</Text>
+      </Pressable>
+      {visible && (
+        <View style={styles.dateTimePickerWrap}>
+          <DateTimePicker
+            value={selectedDate}
+            mode={Platform.OS === "ios" ? "datetime" : pickerMode}
+            display={Platform.OS === "ios" ? "spinner" : "default"}
+            onChange={handleChange}
+            minuteInterval={1}
+          />
+          {Platform.OS === "ios" && (
+            <Pressable onPress={() => setVisible(false)} style={styles.dateTimeDone}>
+              <Text style={styles.dateTimeDoneText}>Done</Text>
+            </Pressable>
+          )}
+          {Platform.OS === "android" && pickerMode === "time" && (
+            <Text style={styles.dateTimeHint}>Choose the time to finish setting this date.</Text>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
 
 export function AdminExamCreateScreen() {
   const { user } = useAuth();
@@ -272,10 +364,8 @@ export function AdminExamCreateScreen() {
         {loadingScheme ? <ActivityIndicator color="#0B6E99" /> : <View style={styles.choices}>{components.map((item) => <Pressable key={item.key} onPress={() => setAssessmentKey(item.key)}><Text style={[styles.choice, assessmentKey === item.key && styles.choiceActive]}>{item.label} · {item.maxScore}</Text></Pressable>)}</View>}
         <Text style={styles.label}>Duration (minutes)</Text>
         <TextInput value={durationMinutes} onChangeText={setDurationMinutes} keyboardType="number-pad" style={styles.input} />
-        <Text style={styles.label}>Start date and time (ISO 8601 with timezone)</Text>
-        <TextInput value={startsAt} onChangeText={setStartsAt} style={styles.input} placeholder="2026-12-04T09:00:00+01:00" autoCapitalize="none" />
-        <Text style={styles.label}>End date and time (ISO 8601 with timezone)</Text>
-        <TextInput value={endsAt} onChangeText={setEndsAt} style={styles.input} placeholder="2026-12-04T10:00:00+01:00" autoCapitalize="none" />
+        <DateTimeField label="Starts at" value={startsAt} onChange={setStartsAt} />
+        <DateTimeField label="Ends at" value={endsAt} onChange={setEndsAt} />
         <View style={styles.switchRow}><Text style={styles.switchLabel}>Shuffle questions</Text><Switch value={shuffleQuestions} onValueChange={setShuffleQuestions} /></View>
         <View style={styles.switchRow}><Text style={styles.switchLabel}>Shuffle options</Text><Switch value={shuffleOptions} onValueChange={setShuffleOptions} /></View>
       </View>
@@ -321,6 +411,13 @@ const styles = StyleSheet.create({
   sectionTitle: { color: "#1E293B", fontSize: 15, fontWeight: "900", marginTop: 20, marginBottom: 7 },
   label: { color: "#475569", fontSize: 11, fontWeight: "800", marginTop: 13, marginBottom: 6 },
   input: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 11, color: "#1E293B", fontSize: 12 },
+  dateTimeButton: { borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 9, padding: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#FFFFFF" },
+  dateTimeValue: { color: "#1E293B", fontSize: 12, fontWeight: "700" },
+  dateTimeAction: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
+  dateTimePickerWrap: { marginTop: 8, padding: 10, borderRadius: 10, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#E2EAF0" },
+  dateTimeDone: { alignSelf: "flex-end", paddingHorizontal: 14, paddingVertical: 8 },
+  dateTimeDoneText: { color: "#0B6E99", fontWeight: "900" },
+  dateTimeHint: { color: "#64748B", fontSize: 11, marginTop: 6 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   choice: { color: "#475569", backgroundColor: "#F1F5F9", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7, fontSize: 10, fontWeight: "800" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA" },
