@@ -67,7 +67,7 @@ export function TeacherStaffAttendanceScreen() {
   async function setupPin() {
     setError("");
     setMessage("");
-    if (!/^\\d{6}$/.test(newPin)) {
+    if (!/^\d{6}$/.test(newPin)) {
       setError("Choose a 6-digit attendance PIN.");
       return;
     }
@@ -150,7 +150,7 @@ export function TeacherStaffAttendanceScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      if (!/^\\d{6}$/.test(staffPin)) throw new Error("Enter your 6-digit staff attendance PIN.");
+      if (!/^\d{6}$/.test(staffPin)) throw new Error("Enter your 6-digit staff attendance PIN.");
       const verificationMethod = await verifyDeviceIdentity(action);
       const location = await getLocation();
       await apiRequest(`/teacher-attendance/${action}`, {
@@ -178,6 +178,23 @@ export function TeacherStaffAttendanceScreen() {
       <Text style={styles.subtitle}>Verify with Face ID, Touch ID or Android fingerprint, then confirm your school GPS location. On shared devices, each staff member must sign in with their own EduTrack account.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
+
+      {!pinConfigured ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Set up your attendance PIN</Text>
+          <Text style={styles.subtitle}>Confirm your EduTrack password and create a private 6-digit PIN for shared-device attendance.</Text>
+          <TextInput value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current EduTrack password" secureTextEntry autoCapitalize="none" style={styles.pinInput} />
+          <TextInput value={newPin} onChangeText={(value) => setNewPin(value.replace(/\D/g, "").slice(0, 6))} placeholder="New 6-digit PIN" keyboardType="number-pad" secureTextEntry maxLength={6} style={styles.pinInput} />
+          <Pressable disabled={busy || currentPassword.length === 0 || newPin.length !== 6} onPress={() => void setupPin()} style={[styles.clockIn, (busy || currentPassword.length === 0 || newPin.length !== 6) && styles.disabled]}>
+            <Text style={styles.buttonText}>Save attendance PIN</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Staff attendance PIN</Text>
+          <TextInput value={staffPin} onChangeText={(value) => setStaffPin(value.replace(/\D/g, "").slice(0, 6))} placeholder="Enter your 6-digit PIN" keyboardType="number-pad" secureTextEntry maxLength={6} style={styles.pinInput} />
+        </View>
+      )}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Today&apos;s attendance</Text>
