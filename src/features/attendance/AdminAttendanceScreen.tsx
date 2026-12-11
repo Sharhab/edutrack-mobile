@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -58,7 +58,7 @@ export function AdminAttendanceScreen() {
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
 
-  const partition = { accountId: user?.id ?? "", schoolId: user?.schoolId };
+  const partition = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
 
   const load = useCallback(async (manual = false, nextClassId = classId, nextDate = date) => {
     if (!user?.id) return;
@@ -115,7 +115,7 @@ export function AdminAttendanceScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id, user?.schoolId, classId, date]);
+  }, [user?.id, partition, classId, date]);
 
   useEffect(() => { void load(); }, [load]);
 

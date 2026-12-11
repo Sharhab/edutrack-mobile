@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -36,7 +36,7 @@ type ActiveExam = {
 
 export function StudentExamsScreen() {
   const { user } = useAuth();
-  const accountPartition = { accountId: user?.id ?? "", schoolId: user?.schoolId };
+  const accountPartition = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
   const [exams, setExams] = useState<ExamSummary[]>([]);
   const [active, setActive] = useState<ActiveExam | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -93,7 +93,7 @@ export function StudentExamsScreen() {
     void persistPromise.catch(() => {
       setError("Your answers could not be saved on this device. Keep the app open and connected.");
     });
-  }, [active?.attemptId, answers, user?.id, user?.schoolId]);
+  }, [accountPartition, active, answers, user?.id]);
 
   // Debounce saves after every answer change.
   useEffect(() => {
@@ -127,7 +127,7 @@ export function StudentExamsScreen() {
     return () => {
       if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     };
-  }, [active?.attemptId, answers]);
+  }, [active, answers]);
 
   async function startExam(examId: string) {
     setError("");
