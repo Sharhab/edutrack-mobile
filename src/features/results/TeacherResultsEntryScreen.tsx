@@ -201,7 +201,7 @@ export function TeacherResultsEntryScreen() {
       setError("Published or locked results cannot be edited. Contact your school administrator.");
       return;
     }
-    if (rawValue && !/^\\d*(\\.\\d*)?$/.test(rawValue)) return;
+    if (rawValue && !/^\d*(\.\d*)?$/.test(rawValue)) return;
     if (rawValue && (!Number.isFinite(Number(rawValue)) || Number(rawValue) < 0 || Number(rawValue) > component.maxScore)) {
       setError(`${component.label} must be between 0 and ${component.maxScore}.`);
       return;
