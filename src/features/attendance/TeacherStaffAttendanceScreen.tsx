@@ -100,7 +100,7 @@ export function TeacherStaffAttendanceScreen() {
       if (result.error === "user_cancel" || result.error === "system_cancel" || result.error === "app_cancel") {
         throw new Error("Identity verification was cancelled. Attendance was not recorded.");
       }
-      if (result.error === "lockout" || result.error === "lockout_permanent") {
+      if (result.error === "lockout") {
         throw new Error("Device authentication is temporarily locked. Unlock your phone and try again.");
       }
       throw new Error("Device identity verification failed. Attendance was not recorded.");
