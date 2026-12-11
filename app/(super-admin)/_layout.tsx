@@ -4,7 +4,7 @@ import { RoleGuard } from "@/navigation/RoleGuard";
 export default function SuperAdminLayout() {
   return (
     <RoleGuard role="super_admin">
-      <Stack />
+      <Stack screenOptions={{ headerShown: false }} />
     </RoleGuard>
   );
 }

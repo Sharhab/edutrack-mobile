@@ -12,7 +12,6 @@ export function RoleGuard({ role, children }: { role: UserRole; children: ReactN
   }
 
   if (!user) return <Redirect href="/(auth)/sign-in" />;
-  if (user.mustChangePassword) return <Redirect href="/(auth)/force-password-change" />;
   if (user.role !== role) return <Redirect href="/" />;
 
   return <>{children}</>;

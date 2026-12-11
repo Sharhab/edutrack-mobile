@@ -90,10 +90,10 @@ export function ResultsScreen({ role }: Props) {
         return;
       }
 
-      const rows = await apiRequest<ResultItem[]>(
-        `/parent/children/${encodeURIComponent(selectedStudentId)}/results`,
-        { token },
-      );
+      const resultsPath = role === "student"
+        ? `/results/student/${encodeURIComponent(selectedStudentId)}`
+        : `/parent/children/${encodeURIComponent(selectedStudentId)}/results`;
+      const rows = await apiRequest<ResultItem[]>(resultsPath, { token });
       if (requestId !== requestGeneration.current) return;
       setResults(rows);
       setOffline(false);

@@ -4,7 +4,7 @@ import { RoleGuard } from "@/navigation/RoleGuard";
 export default function ParentLayout() {
   return (
     <RoleGuard role="parent">
-      <Stack />
+      <Stack screenOptions={{ headerShown: false }} />
     </RoleGuard>
   );
 }
