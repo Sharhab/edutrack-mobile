@@ -424,6 +424,20 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
         )}
       </View>
+      {role === "parent" && (
+        <Pressable
+          onPress={() => router.push("./payments" as never)}
+          style={styles.parentPaymentCta}
+          accessibilityRole="button"
+          accessibilityLabel="Pay school fees and invoices"
+        >
+          <View style={styles.parentPaymentCopy}>
+            <Text style={styles.parentPaymentTitle}>Pay school fees</Text>
+            <Text style={styles.parentPaymentDescription}>Select your child, review outstanding invoices and complete payment securely.</Text>
+          </View>
+          <Text style={styles.parentPaymentArrow}>Pay now ›</Text>
+        </Pressable>
+      )}
 
       {isSchoolAdmin && (
         <View style={styles.periodPanel}>
@@ -653,6 +667,11 @@ const styles = StyleSheet.create({
   signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   signOutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
   hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 17 },
+  parentPaymentCta: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#E4F4FB", borderWidth: 1, borderColor: "#8CCCE4", borderRadius: 16, padding: 16, marginTop: 14, minHeight: 88 },
+  parentPaymentCopy: { flex: 1, minWidth: 0 },
+  parentPaymentTitle: { color: "#075985", fontSize: 16, fontWeight: "900" },
+  parentPaymentDescription: { color: "#36546A", fontSize: 11, lineHeight: 16, marginTop: 5 },
+  parentPaymentArrow: { color: "#FFFFFF", backgroundColor: "#0B6E99", borderRadius: 10, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 10, fontSize: 12, fontWeight: "900" },
   greeting: { color: "#CBEAF6", fontSize: 13, fontWeight: "700" },
   title: { color: "#FFFFFF", fontSize: 25, fontWeight: "900", marginTop: 7 },
   description: { color: "#E0F2F8", fontSize: 13, lineHeight: 20, marginTop: 8 },
