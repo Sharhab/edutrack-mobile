@@ -14,6 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
 type LocationPayload = { latitude: number; longitude: number; accuracyMetres?: number };
+type VerificationMethod = "face" | "fingerprint" | "device_passcode";
 type AttendanceRecord = {
   _id: string;
   date: string;
@@ -79,39 +80,34 @@ export function TeacherStaffAttendanceScreen() {
     };
   }
 
-  async function verifyFingerprint(action: "clock-in" | "clock-out") {
+  async function verifyDeviceIdentity(action: "clock-in" | "clock-out"): Promise<VerificationMethod> {
     const hasHardware = await LocalAuthentication.hasHardwareAsync();
-    if (!hasHardware) {
-      throw new Error("This device does not support fingerprint authentication. Use a phone with a fingerprint sensor.");
-    }
-
     const enrolled = await LocalAuthentication.isEnrolledAsync();
-    if (!enrolled) {
-      throw new Error("No fingerprint is enrolled on this device. Register a fingerprint in your phone settings first.");
+    if (!hasHardware || !enrolled) {
+      throw new Error("Set up Face ID, Touch ID or a fingerprint in this device's settings before using biometric attendance. On a shared phone, sign in with your own staff account first.");
     }
 
     const available = await LocalAuthentication.supportedAuthenticationTypesAsync();
-    if (!available.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
-      throw new Error("Fingerprint authentication is not available on this device. EduTrack requires a fingerprint, not face recognition or a device passcode.");
-    }
-
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: action === "clock-in" ? "Verify your fingerprint to clock in" : "Verify your fingerprint to clock out",
+      promptMessage: action === "clock-in" ? "Verify your identity to clock in" : "Verify your identity to clock out",
       cancelLabel: "Cancel",
-      disableDeviceFallback: true,
+      disableDeviceFallback: false,
       biometricsSecurityLevel: "strong",
     });
 
     if (!result.success) {
       if (result.error === "user_cancel" || result.error === "system_cancel" || result.error === "app_cancel") {
-        throw new Error("Fingerprint verification was cancelled. Attendance was not recorded.");
+        throw new Error("Identity verification was cancelled. Attendance was not recorded.");
       }
-      const authError = String(result.error);
-      if (authError === "lockout" || authError === "lockout_permanent") {
-        throw new Error("Fingerprint authentication is temporarily locked. Unlock it in your phone settings and try again.");
+      if (result.error === "lockout" || result.error === "lockout_permanent") {
+        throw new Error("Device authentication is temporarily locked. Unlock your phone and try again.");
       }
-      throw new Error("Fingerprint verification failed. Attendance was not recorded.");
+      throw new Error("Device identity verification failed. Attendance was not recorded.");
     }
+
+    if (available.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) return "face";
+    if (available.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) return "fingerprint";
+    return "device_passcode";
   }
 
   async function clock(action: "clock-in" | "clock-out") {
@@ -121,12 +117,12 @@ export function TeacherStaffAttendanceScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      await verifyFingerprint(action);
+      const verificationMethod = await verifyDeviceIdentity(action);
       const location = await getLocation();
       await apiRequest(`/teacher-attendance/${action}`, {
         method: "POST",
         token,
-        body: { location },
+        body: { location, verificationMethod, devicePlatform: "mobile" },
       });
       setMessage(action === "clock-in" ? "Clock-in recorded successfully." : "Clock-out recorded successfully.");
       await load();
@@ -144,7 +140,7 @@ export function TeacherStaffAttendanceScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.brand}>EduTrack</Text>
       <Text style={styles.title}>Staff attendance</Text>
-      <Text style={styles.subtitle}>Fingerprint- and GPS-verified school clock-in and clock-out. This feature requires an active internet connection and an enrolled fingerprint.</Text>
+      <Text style={styles.subtitle}>Verify with Face ID, Touch ID or Android fingerprint, then confirm your school GPS location. On shared devices, each staff member must sign in with their own EduTrack account.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
 
@@ -164,12 +160,12 @@ export function TeacherStaffAttendanceScreen() {
       </View>
 
       <Pressable disabled={busy || loading || hasClockedIn} onPress={() => void clock("clock-in")} style={[styles.clockIn, (busy || loading || hasClockedIn) && styles.disabled]}>
-        {busy && !hasClockedIn ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>{hasClockedIn ? "Clock-in recorded" : "Verify fingerprint · Clock in"}</Text>}
+        {busy && !hasClockedIn ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>{hasClockedIn ? "Clock-in recorded" : "Verify identity · Clock in"}</Text>}
       </Pressable>
       <Pressable disabled={busy || loading || !hasClockedIn || hasClockedOut} onPress={() => void clock("clock-out")} style={[styles.clockOut, (busy || loading || !hasClockedIn || hasClockedOut) && styles.disabled]}>
-        <Text style={styles.clockOutText}>{hasClockedOut ? "Clock-out recorded" : "Verify fingerprint · Clock out"}</Text>
+        <Text style={styles.clockOutText}>{hasClockedOut ? "Clock-out recorded" : "Verify identity · Clock out"}</Text>
       </Pressable>
-      <Text style={styles.notice}>Your fingerprint is checked securely by your phone and is never sent to or stored by EduTrack. Your GPS coordinates are sent to the server to validate the school geofence. GPS attendance is never saved to the offline queue.</Text>
+      <Text style={styles.notice}>Your device verifies Face ID, Touch ID or fingerprint locally. EduTrack receives only the verification method, never biometric data. Shared devices must use individual staff accounts. GPS is checked against the school geofence online; attendance is not queued offline.</Text>
       <Pressable onPress={() => void load()} style={styles.refresh}><Text style={styles.refreshText}>Refresh attendance</Text></Pressable>
     </ScrollView>
   );
