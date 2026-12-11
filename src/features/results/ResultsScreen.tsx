@@ -132,7 +132,7 @@ export function ResultsScreen({ role }: Props) {
     const key = [result.sessionName || result.session || "Academic session", result.termName || result.term || "Term"].join(" · ");
     (groups[key] ??= []).push(result);
     return groups;
-  }, {}), [results]);
+  }, {}), [publishedResults]);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
