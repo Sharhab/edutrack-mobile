@@ -4,7 +4,7 @@ import { RoleGuard } from "@/navigation/RoleGuard";
 export default function TeacherLayout() {
   return (
     <RoleGuard role="teacher">
-      <Stack />
+      <Stack screenOptions={{ headerShown: false }} />
     </RoleGuard>
   );
 }
