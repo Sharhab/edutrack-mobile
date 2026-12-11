@@ -14,7 +14,11 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 
-type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string; classIds?: string[] };
+type Item = { _id: string; name: string; isCurrent?: boolean; sessionId?: string | { _id?: string }; classIds?: string[] };
+
+function referenceId(value: string | { _id?: string } | null | undefined) {
+  return typeof value === "string" ? value : value?._id ?? "";
+}
 type SchemeComponent = { key: string; label: string; maxScore: number; enabled: boolean };
 type Question = { text: string; options: string[]; correctOptionIndex: number; marks: string };
 
@@ -105,9 +109,8 @@ export function AdminExamCreateScreen() {
         setClassId(classRows[0]?._id ?? "");
         const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
         setSessionId(currentSession?._id ?? "");
-        const currentTerm = termRows.find((item) => item.isCurrent && (!item.sessionId || item.sessionId === currentSession?._id))
-          ?? termRows.find((item) => !item.sessionId || item.sessionId === currentSession?._id)
-          ?? termRows[0];
+        const currentSessionTerms = termRows.filter((item) => !referenceId(item.sessionId) || referenceId(item.sessionId) === currentSession?._id);
+        const currentTerm = currentSessionTerms.find((item) => item.isCurrent) ?? currentSessionTerms[0];
         setTermId(currentTerm?._id ?? "");
       }
     } catch (caught) {
@@ -262,9 +265,9 @@ export function AdminExamCreateScreen() {
         <Text style={styles.label}>Subject</Text>
         <View style={styles.choices}>{availableSubjects.map((item) => <Pressable key={item._id} onPress={() => setSubjectId(item._id)}><Text style={[styles.choice, subjectId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
         <Text style={styles.label}>Session</Text>
-        <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => setSessionId(item._id)}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+        <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => { if (sessionId === item._id) return; setSessionId(item._id); const nextTerms = terms.filter((term) => !referenceId(term.sessionId) || referenceId(term.sessionId) === item._id); setTermId(nextTerms.find((term) => term.isCurrent)?._id ?? nextTerms[0]?._id ?? ""); }}><Text style={[styles.choice, sessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
         <Text style={styles.label}>Term</Text>
-        <View style={styles.choices}>{terms.filter((item) => !item.sessionId || item.sessionId === sessionId).map((item) => <Pressable key={item._id} onPress={() => setTermId(item._id)}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+        <View style={styles.choices}>{terms.filter((item) => !referenceId(item.sessionId) || referenceId(item.sessionId) === sessionId).map((item) => <Pressable key={item._id} onPress={() => setTermId(item._id)}><Text style={[styles.choice, termId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
         <Text style={styles.label}>Assessment component</Text>
         {loadingScheme ? <ActivityIndicator color="#0B6E99" /> : <View style={styles.choices}>{components.map((item) => <Pressable key={item.key} onPress={() => setAssessmentKey(item.key)}><Text style={[styles.choice, assessmentKey === item.key && styles.choiceActive]}>{item.label} · {item.maxScore}</Text></Pressable>)}</View>}
         <Text style={styles.label}>Duration (minutes)</Text>
