@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Linking from "expo-linking";
 import { apiRequest } from "@/api/client";
@@ -67,7 +67,7 @@ export function SchoolBillingScreen() {
   const [billingCycle, setBillingCycle] = useState<"monthly" | "quarterly" | "yearly">("monthly");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [now, setNow] = useState<number | null>(null);
-  const scope = { accountId: user?.id ?? "", schoolId: user?.schoolId };
+  const scope = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
 
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
@@ -102,7 +102,7 @@ export function SchoolBillingScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id, user?.schoolId]);
+  }, [user?.id, scope]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setNow(Date.now()); }, []);
