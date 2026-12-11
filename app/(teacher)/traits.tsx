@@ -1,2 +1,4 @@
-import { TraitAssessmentScreen } from "@/features/traits/TraitAssessmentScreen";
-export default function TeacherTraitAssessmentRoute() { return <TraitAssessmentScreen />; }
+import { TraitAssessmentScreen } from "@/features/results/TraitAssessmentScreen";
+export default function TeacherTraitAssessmentRoute() {
+  return <TraitAssessmentScreen />;
+}
