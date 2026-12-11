@@ -22,7 +22,7 @@ type Props = { role: UserRole; title: string };
 type SchoolBranding = { schoolName?: string; logoUrl?: string; motto?: string; currentSession?: string; currentTerm?: string; themeColor?: string; brandColors?: { primary?: string; secondary?: string; accent?: string; background?: string; surface?: string; text?: string } };
 type AcademicSession = { _id: string; name: string; isCurrent?: boolean };
 type AcademicTerm = { _id: string; name: string; isCurrent?: boolean; order?: number };
-type BillingReminder = { subscriptionStatus?: string; daysLeft?: number | null; trialEndsAt?: string | null; subscriptionExpiresAt?: string | null };
+type BillingReminder = { subscriptionStatus?: string; daysLeft?: number | null; trialEndsAt?: string | null; subscriptionExpiresAt?: string | null; studentPlan?: { studentCount: number; currentPlan: string; planLimit: number | null; requiredPlan: string | null; needsPlanUpgrade: boolean } };
 function responseList<T>(value: unknown): T[] {
   if (Array.isArray(value)) return value as T[];
   if (value && typeof value === "object") {
@@ -322,6 +322,9 @@ export function RoleDashboardScreen({ role, title }: Props) {
 
   // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
   const stats = data && role !== "student" ? statsFrom(data, role) : [];
+  const studentPlan = billingReminder?.studentPlan;
+  const showStudentPlanReminder = role === "school_admin" && studentPlan?.needsPlanUpgrade === true && Boolean(studentPlan.requiredPlan);
+  const planLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
   const billingStatus = String(billingReminder?.subscriptionStatus || "").toLowerCase();
   const billingDaysLeft = billingReminder?.daysLeft;
   const billingExpired = ["expired", "blocked"].includes(billingStatus) ||
@@ -470,6 +473,22 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
         )}
       </View>
+      {showStudentPlanReminder && studentPlan && (
+        <View style={styles.studentPlanReminder}>
+          <View style={styles.studentPlanReminderTop}>
+            <Text style={styles.studentPlanReminderIcon}>♙</Text>
+            <View style={styles.studentPlanReminderCopy}>
+              <Text style={styles.studentPlanReminderTitle}>{studentPlan.studentCount.toLocaleString("en-NG")} active students.</Text>
+              <Text style={styles.studentPlanReminderText}>
+                Your {planLabel(studentPlan.currentPlan)} plan{studentPlan.planLimit ? ` supports up to ${studentPlan.planLimit.toLocaleString("en-NG")}` : " has a lower student capacity"}. Upgrade to {planLabel(studentPlan.requiredPlan || "growth")} to match your enrolment.
+              </Text>
+            </View>
+          </View>
+          <Pressable onPress={() => router.push("./billing" as never)} style={styles.studentPlanReminderButton} accessibilityRole="button">
+            <Text style={styles.studentPlanReminderButtonText}>Review plan ›</Text>
+          </Pressable>
+        </View>
+      )}
       {showBillingReminder && (
         <View style={[styles.billingReminder, billingExpired && styles.billingReminderExpired]} accessibilityRole="summary">
           <View style={styles.billingReminderTop}>
@@ -729,6 +748,14 @@ const styles = StyleSheet.create({
   signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   signOutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
   hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 17 },
+  studentPlanReminder: { backgroundColor: "#FFFBEB", borderColor: "#FCD34D", borderWidth: 1, borderRadius: 15, padding: 13, marginTop: 13, gap: 10 },
+  studentPlanReminderTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  studentPlanReminderIcon: { color: "#92400E", backgroundColor: "#FEF3C7", width: 30, height: 30, borderRadius: 9, textAlign: "center", textAlignVertical: "center", fontSize: 18, fontWeight: "900", overflow: "hidden" },
+  studentPlanReminderCopy: { flex: 1, minWidth: 0 },
+  studentPlanReminderTitle: { color: "#78350F", fontSize: 12, fontWeight: "900" },
+  studentPlanReminderText: { color: "#78350F", fontSize: 11, lineHeight: 16, marginTop: 3 },
+  studentPlanReminderButton: { alignSelf: "flex-start", borderColor: "#D97706", borderWidth: 1, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 7 },
+  studentPlanReminderButtonText: { color: "#92400E", fontSize: 11, fontWeight: "900" },
   billingReminder: { backgroundColor: "#FFFBEB", borderColor: "#FCD34D", borderWidth: 1, borderRadius: 15, padding: 13, marginTop: 13, gap: 11 },
   billingReminderExpired: { backgroundColor: "#FEF2F2", borderColor: "#FCA5A5" },
   billingReminderTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
