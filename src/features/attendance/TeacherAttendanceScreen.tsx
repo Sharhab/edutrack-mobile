@@ -312,6 +312,10 @@ export function TeacherAttendanceScreen() {
       setError("Enter a valid attendance date in YYYY-MM-DD format.");
       return;
     }
+    if (attendanceDate > getLocalDate()) {
+      setError("Future attendance dates are not allowed. Choose today or an earlier date.");
+      return;
+    }
     if (!attendanceLoaded) {
       setError("Reload attendance while online before submitting. Existing statuses have not been verified.");
       return;
@@ -402,7 +406,12 @@ export function TeacherAttendanceScreen() {
             <Text style={styles.calendarNavText}>‹</Text>
           </Pressable>
           <Text style={styles.calendarTitle}>{calendarMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
-          <Pressable accessibilityLabel="Next month" onPress={() => setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))} style={styles.calendarNav}>
+          <Pressable
+            accessibilityLabel="Next month"
+            disabled={calendarMonth >= new Date(new Date().getFullYear(), new Date().getMonth(), 1)}
+            onPress={() => setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}
+            style={[styles.calendarNav, calendarMonth >= new Date(new Date().getFullYear(), new Date().getMonth(), 1) && styles.calendarNavDisabled]}
+          >
             <Text style={styles.calendarNavText}>›</Text>
           </Pressable>
         </View>
@@ -415,7 +424,7 @@ export function TeacherAttendanceScreen() {
             const selected = Boolean(day && key === attendanceDate);
             const today = Boolean(day && key === getLocalDate());
             return (
-              <Pressable key={key} disabled={!day} onPress={() => {
+              <Pressable key={key} disabled={!day || key > getLocalDate()} onPress={() => {
                 const nextDate = key;
                 setAttendanceDate(nextDate);
                 setAttendanceLoaded(false);
@@ -528,6 +537,7 @@ const styles = StyleSheet.create({
   calendar: { backgroundColor: "#FFFFFF", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 14, padding: 12 },
   calendarHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   calendarNav: { width: 38, height: 38, borderRadius: 10, backgroundColor: "#E0F2FE", alignItems: "center", justifyContent: "center" },
+  calendarNavDisabled: { opacity: 0.35 },
   calendarNavText: { color: "#075985", fontSize: 26, lineHeight: 30, fontWeight: "800" },
   calendarTitle: { color: "#1E293B", fontSize: 14, fontWeight: "900" },
   calendarGrid: { flexDirection: "row", flexWrap: "wrap" },
