@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +22,10 @@ type ExamSummary = {
   startsAt: string;
   endsAt: string;
   availability: "upcoming" | "available" | "in_progress" | "submitted";
+  sessionId?: string | null;
+  sessionName?: string;
+  termId?: string | null;
+  termName?: string;
   attemptId?: string | null;
   score?: number | null;
   totalMarks?: number | null;
@@ -32,12 +38,17 @@ type ActiveExam = {
   exam: { _id: string; title: string; instructions?: string; durationMinutes: number; questions: ExamQuestion[] };
   answers: Record<string, number>;
   updatedAt?: string;
+  sessionName?: string;
+  termName?: string;
 };
+type SchoolBranding = { schoolName?: string; logoUrl?: string; themeColor?: string; brandColors?: { primary?: string; secondary?: string; background?: string; surface?: string; text?: string; accent?: string } };
 
 export function StudentExamsScreen() {
   const { user } = useAuth();
   const accountPartition = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
   const [exams, setExams] = useState<ExamSummary[]>([]);
+  const [branding, setBranding] = useState<SchoolBranding>({});
+  const [now, setNow] = useState(0);
   const [active, setActive] = useState<ActiveExam | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -50,6 +61,22 @@ export function StudentExamsScreen() {
   const autosaveQueue = useRef<Promise<void>>(Promise.resolve());
   const localDraftQueue = useRef<Promise<void>>(Promise.resolve());
   const submitting = useRef(false);
+
+  const primaryColor = branding.brandColors?.primary || branding.themeColor || "#0B6E99";
+  const backgroundColor = branding.brandColors?.background || "#F3F7FB";
+  const surfaceColor = branding.brandColors?.surface || "#FFFFFF";
+  const textColor = branding.brandColors?.text || "#142B3A";
+
+  const loadBranding = useCallback(async () => {
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) return;
+      const result = await apiRequest<{ branding: SchoolBranding }>("/settings/school-profile/branding", { token });
+      setBranding(result.branding || {});
+    } catch {
+      // Keep accessible fallback styling if branding cannot be loaded.
+    }
+  }, []);
 
   const loadExams = useCallback(async () => {
     if (!user?.id) return;
@@ -67,7 +94,19 @@ export function StudentExamsScreen() {
     }
   }, [user?.id]);
 
-  useEffect(() => { void loadExams(); }, [loadExams]);
+  useEffect(() => { void loadExams(); void loadBranding(); }, [loadExams, loadBranding]);
+
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+
+  const remainingMs = active ? Math.max(0, Date.parse(active.deadline) - now) : 0;
+  const remainingMinutes = Math.floor(remainingMs / 60000);
+  const remainingSeconds = Math.floor((remainingMs % 60000) / 1000);
+  const countdown = String(remainingMinutes).padStart(2, "0") + ":" + String(remainingSeconds).padStart(2, "0");
 
   // Persist the active attempt locally before relying on network autosave.
   // The account/school partition prevents another signed-in user from reading this draft.
@@ -160,7 +199,8 @@ export function StudentExamsScreen() {
         localDraft.value.deadline === result.deadline
           ? { ...serverAnswers, ...localDraft.value.answers }
           : serverAnswers;
-      setActive(result);
+      const selectedExam = exams.find((exam) => exam._id === examId);
+      setActive({ ...result, sessionName: selectedExam?.sessionName, termName: selectedExam?.termName });
       lastLoadedAnswers.current = JSON.stringify(restoredAnswers);
       setAnswers(restoredAnswers);
       setAutoSaveStatus("saved");
@@ -249,12 +289,37 @@ export function StudentExamsScreen() {
     }
   }
 
+  useEffect(() => {
+    if (active && remainingMs <= 0 && !submitting.current && !saving) {
+      void submitExam();
+    }
+  }, [active, remainingMs, saving]);
+
+  function confirmSubmit() {
+    if (!active || saving || submitting.current) return;
+    const unanswered = active.exam.questions.filter((question) => answers[question._id] === undefined).length;
+    Alert.alert(
+      "Submit examination?",
+      unanswered > 0
+        ? "You have " + unanswered + " unanswered question(s). They will receive no marks. You cannot change answers after submission."
+        : "Are you sure you want to submit? You cannot change your answers afterward.",
+      [
+        { text: "Continue exam", style: "cancel" },
+        { text: "Submit", style: "destructive", onPress: () => void submitExam() },
+      ],
+    );
+  }
+
   if (active) {
     return (
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.brand}>EduTrack CBT</Text>
-        <Text style={styles.title}>{active.exam.title}</Text>
+      <ScrollView style={[styles.screen, { backgroundColor }]} contentContainerStyle={styles.content}>
+        <View style={styles.brandHeader}>
+          {branding.logoUrl ? <Image source={{ uri: branding.logoUrl }} style={styles.logo} resizeMode="contain" /> : null}
+          <View style={{ flex: 1 }}><Text style={[styles.brand, { color: primaryColor }]}>{branding.schoolName || "School CBT"}</Text><Text style={styles.subtitle}>{active.sessionName || "Academic session"}{active.termName ? " · " + active.termName : ""}</Text></View>
+        </View>
+        <Text style={[styles.title, { color: textColor }]}>{active.exam.title}</Text>
         <Text style={styles.subtitle}>Deadline: {new Date(active.deadline).toLocaleString()}</Text>
+        <Text style={[styles.timer, { color: remainingMs < 5 * 60000 ? "#B91C1C" : primaryColor }]}>Time remaining: {countdown}</Text>
         <Text style={styles.autoSave}>
           {autoSaveStatus === "saving" ? "Saving your answers…" : autoSaveStatus === "saved" ? "Answers saved" : autoSaveStatus === "failed" ? "Save failed · check your connection and tap Save answers" : "Answers will save automatically"}
         </Text>
@@ -262,7 +327,7 @@ export function StudentExamsScreen() {
         {!!error && <Text style={styles.error}>{error}</Text>}
         {!!message && <Text style={styles.success}>{message}</Text>}
         {active.exam.questions.map((question, index) => (
-          <View key={question._id} style={styles.questionCard}>
+          <View key={question._id} style={[styles.questionCard, { backgroundColor: surfaceColor }]}>
             <Text style={styles.questionNumber}>Question {index + 1} · {question.marks} mark(s)</Text>
             <Text style={styles.questionText}>{question.text}</Text>
             {question.options.map((option, optionIndex) => {
@@ -285,7 +350,7 @@ export function StudentExamsScreen() {
         <Pressable disabled={saving} onPress={() => void saveAnswers()} style={[styles.secondaryButton, saving && styles.disabled]}>
           <Text style={styles.secondaryText}>{saving ? "Saving…" : "Save answers"}</Text>
         </Pressable>
-        <Pressable disabled={saving} onPress={() => void submitExam()} style={[styles.submitButton, saving && styles.disabled]}>
+        <Pressable disabled={saving} onPress={confirmSubmit} style={[styles.submitButton, saving && styles.disabled, { backgroundColor: primaryColor }]}>
           <Text style={styles.submitText}>Submit examination</Text>
         </Pressable>
         <Pressable disabled={saving} onPress={() => setActive(null)} style={styles.backButton}>
@@ -297,21 +362,25 @@ export function StudentExamsScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.brand}>EduTrack</Text>
-      <Text style={styles.title}>My CBT exams</Text>
+      <View style={styles.brandHeader}>
+        {branding.logoUrl ? <Image source={{ uri: branding.logoUrl }} style={styles.logo} resizeMode="contain" /> : null}
+        <View style={{ flex: 1 }}><Text style={[styles.brand, { color: primaryColor }]}>{branding.schoolName || "My School"}</Text><Text style={styles.subtitle}>Student examination portal</Text></View>
+      </View>
+      <Text style={[styles.title, { color: textColor }]}>My CBT exams</Text>
       <Text style={styles.subtitle}>Published examinations assigned to your class.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : exams.length ? exams.map((exam) => (
-        <View key={exam._id} style={styles.examCard}>
+        <View key={exam._id} style={[styles.examCard, { backgroundColor: surfaceColor }]}>
           <Text style={styles.examTitle}>{exam.title}</Text>
           <Text style={styles.examMeta}>{exam.durationMinutes} minutes · Opens {new Date(exam.startsAt).toLocaleString()}</Text>
+          <Text style={styles.examMeta}>{[exam.sessionName, exam.termName].filter(Boolean).join(" · ") || "Academic period not specified"}</Text>
           <View style={styles.examBottom}>
             <Text style={styles.availability}>{exam.availability.replace("_", " ")}</Text>
             {exam.availability === "submitted" ? (
               <Text style={styles.result}>{exam.score ?? "—"} / {exam.totalMarks ?? "—"}</Text>
             ) : exam.availability === "available" || exam.availability === "in_progress" ? (
-              <Pressable disabled={saving} onPress={() => void startExam(exam._id)} style={styles.startButton}>
+              <Pressable disabled={saving} onPress={() => void startExam(exam._id)} style={[styles.startButton, { backgroundColor: primaryColor }]}>
                 <Text style={styles.startText}>{exam.availability === "in_progress" ? "Resume" : "Start exam"}</Text>
               </Pressable>
             ) : <Text style={styles.locked}>Not open yet</Text>}
@@ -325,6 +394,9 @@ export function StudentExamsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
+  brandHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 },
+  logo: { width: 52, height: 52 },
+  timer: { fontSize: 18, fontWeight: "900", marginTop: 12 },
   content: { padding: 20, paddingTop: 54, paddingBottom: 45 },
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   title: { color: "#142B3A", fontSize: 26, fontWeight: "900", marginTop: 22 },
