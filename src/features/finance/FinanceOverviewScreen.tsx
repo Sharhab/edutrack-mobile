@@ -87,9 +87,14 @@ export function FinanceOverviewScreen({ role }: Props) {
 
   useEffect(() => { void load(); }, [load]);
 
+  // The web dashboard returns school-admin finance figures inside stats.
+  // Parent dashboards may return currentTermFinance or stats.
   const finance = role === "parent"
     ? (data?.currentTermFinance ?? data?.stats ?? {})
-    : (data?.finance ?? {});
+    : (data?.finance ?? data?.stats ?? {});
+  const invoiceSummary = role === "school_admin"
+    ? (data?.invoices ?? finance)
+    : {};
   const children = data?.children ?? [];
   const fees = data?.studentFees ?? [];
 
@@ -144,9 +149,9 @@ export function FinanceOverviewScreen({ role }: Props) {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Invoice summary</Text>
               <View style={styles.card}>
-                <View style={styles.row}><Text style={styles.rowLabel}>Total invoices</Text><Text style={styles.amount}>{String(data?.invoices?.invoicesTotal ?? 0)}</Text></View>
-                <View style={styles.row}><Text style={styles.rowLabel}>Paid invoices</Text><Text style={styles.amount}>{String(data?.invoices?.invoicesPaid ?? 0)}</Text></View>
-                <View style={styles.row}><Text style={styles.rowLabel}>Pending invoices</Text><Text style={styles.amount}>{String(data?.invoices?.invoicesPending ?? 0)}</Text></View>
+                <View style={styles.row}><Text style={styles.rowLabel}>Total invoices</Text><Text style={styles.amount}>{String(invoiceSummary.invoicesTotal ?? 0)}</Text></View>
+                <View style={styles.row}><Text style={styles.rowLabel}>Paid invoices</Text><Text style={styles.amount}>{String(invoiceSummary.invoicesPaid ?? 0)}</Text></View>
+                <View style={styles.row}><Text style={styles.rowLabel}>Pending invoices</Text><Text style={styles.amount}>{String(invoiceSummary.invoicesPending ?? 0)}</Text></View>
               </View>
             </View>
           )}
