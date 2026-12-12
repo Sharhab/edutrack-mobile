@@ -163,7 +163,7 @@ export function ResultsScreen({ role }: Props) {
       )}
       {offline && <Text style={styles.offline}>Offline · saved results may be out of date</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
-      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : results.length ? (
+      {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 35 }} /> : publishedResults.length ? (
         Object.entries(grouped).map(([period, rows]) => (
           <View key={period} style={styles.period}>
             <Text style={styles.periodTitle}>{period}</Text>
