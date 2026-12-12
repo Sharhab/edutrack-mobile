@@ -105,6 +105,12 @@ export function SchoolFinanceManagementScreen() {
   const [studentSearch, setStudentSearch] = useState("");
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [selectedFee, setSelectedFee] = useState<StudentFee | null>(null);
+  const [paymentClassId, setPaymentClassId] = useState("");
+  const [paymentStudentId, setPaymentStudentId] = useState("");
+  const [paymentStudents, setPaymentStudents] = useState<AssignableStudent[]>([]);
+  const [paymentStudentFees, setPaymentStudentFees] = useState<StudentFee[]>([]);
+  const [loadingPaymentStudents, setLoadingPaymentStudents] = useState(false);
+  const [loadingPaymentFees, setLoadingPaymentFees] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "bank_transfer" | "pos">("cash");
   const [loading, setLoading] = useState(true);
@@ -410,6 +416,57 @@ export function SchoolFinanceManagementScreen() {
     }
   }
 
+  async function loadPaymentStudents(nextClassId: string) {
+    setPaymentClassId(nextClassId);
+    setPaymentStudentId("");
+    setPaymentStudents([]);
+    setPaymentStudentFees([]);
+    setSelectedFee(null);
+    setPaymentAmount("");
+    if (!nextClassId) return;
+    setLoadingPaymentStudents(true);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const rows = await apiRequest<AssignableStudent[]>(
+        `/students?classIds=${encodeURIComponent(nextClassId)}`, { token },
+      );
+      setPaymentStudents(rows);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load students for this class.");
+    } finally {
+      setLoadingPaymentStudents(false);
+    }
+  }
+
+  async function loadPaymentStudentFees(nextStudentId: string) {
+    setPaymentStudentId(nextStudentId);
+    setPaymentStudentFees([]);
+    setSelectedFee(null);
+    setPaymentAmount("");
+    if (!nextStudentId) return;
+    setLoadingPaymentFees(true);
+    setError("");
+    try {
+      const token = await sessionStorage.getToken();
+      if (!token) throw new Error("Please sign in again.");
+      const rows = await apiRequest<StudentFee[]>(
+        `/finance/fees/student-fees?studentId=${encodeURIComponent(nextStudentId)}`, { token },
+      );
+      setPaymentStudentFees(rows.filter((fee) =>
+        String(fee.status || "").toLowerCase() !== "paid" &&
+        Number(fee.balance ?? fee.amountExpected ?? 0) > 0 &&
+        referenceId(fee.sessionId) === sessionId &&
+        referenceId(fee.termId) === termId
+      ));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load outstanding student fees.");
+    } finally {
+      setLoadingPaymentFees(false);
+    }
+  }
+
   async function recordPayment() {
     if (!selectedFee) return;
     const numericAmount = Number(paymentAmount);
@@ -432,6 +489,7 @@ export function SchoolFinanceManagementScreen() {
       setSelectedFee(null);
       setPaymentAmount("");
       setMessage("Manual payment recorded.");
+      if (paymentStudentId) await loadPaymentStudentFees(paymentStudentId);
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to record payment.");
@@ -762,30 +820,38 @@ export function SchoolFinanceManagementScreen() {
 
       {tab === "payments" && (
         <View style={styles.section}>
-          {selectedFee && (
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Record manual payment</Text>
-              <Text style={styles.cardTitle}>{studentName(selectedFee.studentId)}</Text>
-              <Text style={styles.meta}>Outstanding: {money(selectedFee.balance)}</Text>
-              <Text style={styles.label}>Payment amount</Text>
-              <TextInput value={paymentAmount} onChangeText={setPaymentAmount} keyboardType="decimal-pad" style={styles.input} />
-              <Text style={styles.label}>Method</Text>
-              <View style={styles.choices}>{(["cash", "bank_transfer", "pos"] as const).map((item) => <Pressable key={item} onPress={() => setPaymentMethod(item)}><Text style={[styles.choice, paymentMethod === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>)}</View>
-              <Pressable disabled={saving} onPress={() => void recordPayment()} style={[styles.primaryButton, saving && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Recording…" : "Record payment"}</Text></Pressable>
-              <Pressable onPress={() => setSelectedFee(null)} style={styles.cancel}><Text style={styles.cancelText}>Cancel</Text></Pressable>
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Record manual payment</Text>
+            <Text style={styles.meta}>Follow the same steps as the web portal: select class, student, outstanding fee, amount and payment method.</Text>
+            <Text style={styles.label}>Class</Text>
+            <View style={styles.choices}>
+              {classes.map((item) => <Pressable key={item._id} disabled={saving || loadingPaymentStudents} onPress={() => void loadPaymentStudents(item._id)}><Text style={[styles.choice, paymentClassId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}
             </View>
-          )}
-          <Text style={styles.sectionTitle}>Student fee balances</Text>
-          {studentFees.map((fee) => (
-            <View key={fee._id} style={styles.card}>
-              <Text style={styles.cardTitle}>{studentName(fee.studentId)}</Text>
-              <Text style={styles.meta}>{fee.title || "School fee"}</Text>
-              <View style={styles.row}><Text style={styles.meta}>Balance</Text><Text style={styles.amount}>{money(fee.balance ?? fee.amountExpected)}</Text></View>
-              <Pressable onPress={() => { setSelectedFee(fee); setPaymentAmount(String(fee.balance ?? fee.amountExpected ?? "")); }} style={styles.secondaryButton}>
-                <Text style={styles.secondaryText}>{selectedFee?._id === fee._id ? "Selected for payment" : "Select for payment"}</Text>
-              </Pressable>
-            </View>
-          ))}
+            <Text style={styles.label}>Student</Text>
+            {loadingPaymentStudents ? <ActivityIndicator color="#0B6E99" /> : paymentStudents.length ? (
+              <View style={styles.choices}>{paymentStudents.map((student) => <Pressable key={student._id} disabled={saving || loadingPaymentFees} onPress={() => void loadPaymentStudentFees(student._id)}><Text style={[styles.choice, paymentStudentId === student._id && styles.choiceActive]}>{[student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ")} · {student.admissionNumber || "No admission number"}</Text></Pressable>)}</View>
+            ) : <Text style={styles.meta}>{paymentClassId ? "No students found in this class." : "Select a class first."}</Text>}
+            <Text style={styles.label}>Outstanding fee · {sessions.find((item) => item._id === sessionId)?.name || "Session not selected"} · {terms.find((item) => item._id === termId)?.name || "Term not selected"}</Text>
+            {loadingPaymentFees ? <ActivityIndicator color="#0B6E99" /> : paymentStudentId ? (
+              paymentStudentFees.length ? paymentStudentFees.map((fee) => <Pressable key={fee._id} disabled={saving} onPress={() => { setSelectedFee(fee); setPaymentAmount(String(fee.balance ?? fee.amountExpected ?? "")); }} style={[styles.planRow, selectedFee?._id === fee._id && styles.selectedRow]}>
+                <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{fee.title || "School fee"}</Text><Text style={styles.meta}>Paid: {money(fee.amountPaid)} · Balance: {money(fee.balance ?? fee.amountExpected)}</Text></View>
+                <Text style={styles.secondaryText}>{selectedFee?._id === fee._id ? "Selected" : "Select"}</Text>
+              </Pressable>) : <Text style={styles.meta}>No outstanding fees for this student in the selected academic term.</Text>
+            ) : <Text style={styles.meta}>Select a student to load their outstanding fees.</Text> : null}
+            {selectedFee && (
+              <>
+                <Text style={styles.label}>Outstanding balance</Text>
+                <Text style={styles.amount}>{money(selectedFee.balance ?? selectedFee.amountExpected)}</Text>
+                <Text style={styles.label}>Payment amount</Text>
+                <TextInput value={paymentAmount} onChangeText={setPaymentAmount} keyboardType="decimal-pad" style={styles.input} placeholder="Enter amount" />
+                <Text style={styles.meta}>Amount cannot exceed the outstanding balance of {money(selectedFee.balance ?? selectedFee.amountExpected)}.</Text>
+                <Text style={styles.label}>Payment method</Text>
+                <View style={styles.choices}>{(["cash", "bank_transfer", "pos"] as const).map((item) => <Pressable key={item} onPress={() => setPaymentMethod(item)}><Text style={[styles.choice, paymentMethod === item && styles.choiceActive]}>{item.replace("_", " ")}</Text></Pressable>)}</View>
+                <Pressable disabled={saving || !paymentAmount} onPress={() => void recordPayment()} style={[styles.primaryButton, (saving || !paymentAmount) && styles.disabled]}><Text style={styles.primaryText}>{saving ? "Recording…" : "Record payment"}</Text></Pressable>
+                <Pressable disabled={saving} onPress={() => { setSelectedFee(null); setPaymentAmount(""); }} style={styles.cancel}><Text style={styles.cancelText}>Cancel selected fee</Text></Pressable>
+              </>
+            )}
+          </View>
           <Text style={styles.sectionTitle}>Payment summary</Text>
           <View style={styles.summaryGrid}>
             <View style={styles.summaryCard}><Text style={styles.summaryLabel}>Payment records</Text><Text style={styles.summaryValue}>{paymentTotals.records}</Text></View>
@@ -795,11 +861,7 @@ export function SchoolFinanceManagementScreen() {
           <Text style={styles.sectionTitle}>Payment history ({filteredPayments.length})</Text>
           <TextInput value={paymentSearch} onChangeText={setPaymentSearch} style={styles.input} placeholder="Search student, method or status" />
           <View style={styles.choices}>
-            {["all", ...Array.from(new Set(payments.map((item) => String(item.status || "unknown").toLowerCase())))].map((item) => (
-              <Pressable key={item} onPress={() => setPaymentStatusFilter(item)}>
-                <Text style={[styles.choice, paymentStatusFilter === item && styles.choiceActive]}>{item.replace("_", " ").toUpperCase()}</Text>
-              </Pressable>
-            ))}
+            {["all", ...Array.from(new Set(payments.map((item) => String(item.status || "unknown").toLowerCase())))].map((item) => <Pressable key={item} onPress={() => setPaymentStatusFilter(item)}><Text style={[styles.choice, paymentStatusFilter === item && styles.choiceActive]}>{item.replace("_", " ").toUpperCase()}</Text></Pressable>)}
           </View>
           {filteredPayments.map((payment) => (
             <View key={payment._id} style={styles.card}>
@@ -807,26 +869,12 @@ export function SchoolFinanceManagementScreen() {
               <View style={styles.row}><Text style={styles.meta}>Amount</Text><Text style={styles.amount}>{money(payment.amount)}</Text></View>
               <Text style={styles.meta}>{payment.method || "Payment"} · {payment.status || "unknown"}</Text>
               {!!payment.createdAt && <Text style={styles.meta}>{new Date(payment.createdAt).toLocaleString()}</Text>}
-              <Pressable onPress={() => setExpandedPaymentId((current) => current === payment._id ? "" : payment._id)} style={[styles.secondaryButton, { marginTop: 10 }]}>
-                <Text style={styles.secondaryText}>{expandedPaymentId === payment._id ? "Hide payment details" : "View payment details"}</Text>
-              </Pressable>
-              {expandedPaymentId === payment._id && <View style={{ marginTop: 8 }}>
-                <Text style={styles.meta}>Student: {payment.studentName || (typeof payment.studentId === "object" ? [payment.studentId.firstName, payment.studentId.middleName, payment.studentId.lastName].filter(Boolean).join(" ") : "Student")}</Text>
-                {typeof payment.studentId === "object" && <Text style={styles.meta}>Admission number: {payment.studentId.admissionNumber || "—"}</Text>}
-                {typeof payment.studentId === "object" && typeof payment.studentId.classId === "object" && <Text style={styles.meta}>Class: {payment.studentId.classId.name || "—"}</Text>}
-                <Text style={styles.meta}>Fee: {typeof payment.studentFeeId === "object" ? payment.studentFeeId.title || "School fees" : "School fees"}</Text>
-                {typeof payment.studentFeeId === "object" && <><Text style={styles.meta}>Session / term: {payment.studentFeeId.session || "—"} / {payment.studentFeeId.term || "—"}</Text><Text style={styles.meta}>Fee total: {money(payment.studentFeeId.totalAmount)} · Paid: {money(payment.studentFeeId.amountPaid)} · Balance: {money(payment.studentFeeId.balance)}</Text></>}
-                <Text style={styles.meta}>Reference: {payment.reference || "—"}</Text>
-                {!!payment.paidAt && <Text style={styles.meta}>Paid at: {new Date(payment.paidAt).toLocaleString()}</Text>}
-              </View>}
-              {String(payment.status || "").toLowerCase() === "success" && (
-                <Pressable disabled={saving} onPress={() => cancelPayment(payment)} style={[styles.cancelPaymentButton, saving && styles.disabled]}>
-                  <Text style={styles.cancelPaymentText}>Cancel recorded payment</Text>
-                </Pressable>
-              )}
+              <Pressable onPress={() => setExpandedPaymentId((current) => current === payment._id ? "" : payment._id)} style={[styles.secondaryButton, { marginTop: 10 }]}><Text style={styles.secondaryText}>{expandedPaymentId === payment._id ? "Hide payment details" : "View payment details"}</Text></Pressable>
+              {expandedPaymentId === payment._id && <View style={{ marginTop: 8 }}><Text style={styles.meta}>Student: {payment.studentName || "Student"}</Text><Text style={styles.meta}>Reference: {payment.reference || "—"}</Text></View>}
+              {payment.status === "success" && <Pressable disabled={saving} onPress={() => void cancelPayment(payment)} style={[styles.cancel, saving && styles.disabled]}><Text style={styles.cancelText}>Cancel payment</Text></Pressable>}
             </View>
           ))}
-          {!filteredPayments.length && <Text style={styles.meta}>No payments match your search or selected status.</Text>}
+          {!filteredPayments.length && <Text style={styles.meta}>No payment records match this filter.</Text>}
         </View>
       )}
 
