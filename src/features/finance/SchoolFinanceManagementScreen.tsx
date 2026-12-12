@@ -548,7 +548,10 @@ export function SchoolFinanceManagementScreen() {
   const periodMatches = (item: { sessionId?: string | { _id?: string }; termId?: string | { _id?: string } }) => {
     const itemSession = referenceId(item.sessionId);
     const itemTerm = referenceId(item.termId);
-    return (!filterSessionId || itemSession === filterSessionId) && (!filterTermId || itemTerm === filterTermId);
+    // Never mix records from another session/term or silently show all periods.
+    return Boolean(filterSessionId && filterTermId) &&
+      itemSession === filterSessionId &&
+      itemTerm === filterTermId;
   };
   const periodPlans = plans.filter(periodMatches);
   const periodStudentFees = studentFees.filter(periodMatches);
@@ -557,7 +560,20 @@ export function SchoolFinanceManagementScreen() {
     sessionId: payment.sessionId ?? (typeof payment.studentFeeId === "object" ? (payment.studentFeeId as { sessionId?: string | { _id?: string } }).sessionId : undefined),
     termId: payment.termId ?? (typeof payment.studentFeeId === "object" ? (payment.studentFeeId as { termId?: string | { _id?: string } }).termId : undefined),
   }));
-  const periodReceipts = receipts.filter(periodMatches);
+  const periodPaymentIds = new Set(periodPayments.map((payment) => payment._id));
+  const selectedSessionName = sessions.find((item) => item._id === filterSessionId)?.name || "";
+  const selectedTermName = terms.find((item) => item._id === filterTermId)?.name || "";
+  const periodReceipts = receipts.filter((receipt) => {
+    if (receipt.paymentId && periodPaymentIds.has(receipt.paymentId)) return true;
+    const receiptSession = String(receipt.session || "").trim().toLowerCase();
+    const receiptTerm = String(receipt.term || "").trim().toLowerCase();
+    return Boolean(
+      filterSessionId && filterTermId &&
+      selectedSessionName && selectedTermName &&
+      receiptSession === selectedSessionName.toLowerCase() &&
+      receiptTerm === selectedTermName.toLowerCase()
+    );
+  });
   const filteredInvoices = periodInvoices.filter((invoice) => {
     const status = String(invoice.status || "unpaid").toLowerCase();
     const matchesStatus = invoiceFilter === "all" || status === invoiceFilter;
@@ -682,6 +698,7 @@ export function SchoolFinanceManagementScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.cardTitle}>{plan.title}</Text>
                   <Text style={styles.meta}>{money(plan.totalAmount ?? plan.amount)} · {String(plan.paymentPolicy?.mode || "full only").replace(/_/g, " ")}</Text>
+                  <Text style={styles.meta}>{typeof plan.sessionId === "object" ? plan.sessionId?.name : ""} · {typeof plan.termId === "object" ? plan.termId?.name : ""}</Text>
                 </View>
                 <Pressable onPress={() => {
                   setEditingPlanId(plan._id);
@@ -830,7 +847,7 @@ export function SchoolFinanceManagementScreen() {
           <Text style={styles.sectionTitle}>Payment history ({filteredPayments.length})</Text>
           <TextInput value={paymentSearch} onChangeText={setPaymentSearch} style={styles.input} placeholder="Search student, method or status" />
           <View style={styles.choices}>
-            {["all", ...Array.from(new Set(payments.map((item) => String(item.status || "unknown").toLowerCase())))].map((item) => (
+            {["all", ...Array.from(new Set(periodPayments.map((item) => String(item.status || "unknown").toLowerCase())))].map((item) => (
               <Pressable key={item} onPress={() => setPaymentStatusFilter(item)}>
                 <Text style={[styles.choice, paymentStatusFilter === item && styles.choiceActive]}>{item.replace("_", " ").toUpperCase()}</Text>
               </Pressable>
