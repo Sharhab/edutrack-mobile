@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -23,7 +23,7 @@ type ReviewData = {
   }>;
 };
 
-export function ExamAttemptReviewScreen() {
+function formatDate(value?: string | null) {\n  if (!value) return "—";\n  const date = new Date(value);\n  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();\n}\n\nexport function ExamAttemptReviewScreen() {
   const { id, attemptId } = useLocalSearchParams<{ id: string; attemptId: string }>();
   const { user } = useAuth();
   const [data, setData] = useState<ReviewData | null>(null);
@@ -54,7 +54,7 @@ export function ExamAttemptReviewScreen() {
   useEffect(() => { void load(); }, [load]);
 
 
-  async function adjustScore() {
+  function confirmAdjustScore() {\n    Alert.alert(\n      "Save score adjustment?",\n      "This changes the submitted CBT score and records the reason in the audit history. Published or locked linked results cannot be adjusted.",\n      [\n        { text: "Cancel", style: "cancel" },\n        { text: "Confirm adjustment", style: "destructive", onPress: () => { void adjustScore(); } },\n      ],\n    );\n  }\n\n  async function adjustScore() {
     if (!data) return;
     const score = Number(scoreDraft);
     if (!Number.isFinite(score) || score < 0 || score > data.attempt.totalMarks) {
@@ -104,7 +104,7 @@ export function ExamAttemptReviewScreen() {
           <View style={styles.summary}>
             <Text style={styles.summaryText}>Correct: {data.summary.correctCount}</Text>
             <Text style={styles.summaryText}>Wrong: {data.summary.wrongCount}</Text>
-            <Text style={styles.summaryText}>Unanswered: {data.summary.unansweredCount}</Text>
+            <Text style={styles.summaryText}>Unanswered: {data.summary.unansweredCount}</Text>\n            <Text style={styles.summaryText}>Questions: {data.summary.totalQuestions}</Text>
           </View>
 
           <View style={styles.adjustmentCard}>
@@ -114,7 +114,7 @@ export function ExamAttemptReviewScreen() {
             <TextInput value={scoreDraft} onChangeText={setScoreDraft} style={styles.input} keyboardType="decimal-pad" />
             <Text style={styles.label}>Reason for adjustment (10–1000 characters)</Text>
             <TextInput value={adjustmentReason} onChangeText={setAdjustmentReason} style={[styles.input, styles.reasonInput]} multiline placeholder="Explain the verified marking discrepancy…" />
-            <Pressable disabled={savingAdjustment} onPress={() => void adjustScore()} style={[styles.adjustButton, savingAdjustment && styles.disabled]}>
+            <Pressable disabled={savingAdjustment} onPress={confirmAdjustScore} style={[styles.adjustButton, savingAdjustment && styles.disabled]}>
               {savingAdjustment ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.adjustButtonText}>Save audited score adjustment</Text>}
             </Pressable>
             {!!data.attempt.scoreAdjustments?.length && (
@@ -133,7 +133,7 @@ export function ExamAttemptReviewScreen() {
           {data.questions.map((question) => (
             <View key={question.questionId} style={styles.card}>
               <Text style={styles.questionTitle}>Question {question.questionNumber} · {question.marksAwarded}/{question.marks} marks</Text>
-              <Text style={styles.questionText}>{question.questionText}</Text>
+              <Text style={styles.questionText}>{question.questionText}</Text>\n              <Text style={question.selectedAnswer === null ? styles.unanswered : question.isCorrect ? styles.correctLabel : styles.incorrectLabel}>{question.selectedAnswer === null ? "Unanswered" : question.isCorrect ? "Correct answer selected" : "Incorrect answer selected"}</Text>
               {question.options.map((option) => (
                 <View key={option.index} style={[styles.option, option.isCorrect && styles.correct, option.isSelected && !option.isCorrect && styles.incorrect]}>
                   <Text style={styles.optionText}>{String.fromCharCode(65 + option.index)}. {option.text}</Text>
@@ -158,12 +158,12 @@ const styles = StyleSheet.create({
   header: { backgroundColor: "#0B6E99", borderRadius: 13, padding: 15, marginTop: 18 },
   exam: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
   student: { color: "#E0F2F8", fontSize: 11, marginTop: 7 },
-  score: { color: "#FFFFFF", fontSize: 19, fontWeight: "900", marginTop: 9 },
+  score: { color: "#FFFFFF", fontSize: 19, fontWeight: "900", marginTop: 9 },\n  context: { color: "#D7EEF6", fontSize: 10, marginTop: 6 },
   summary: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   summaryText: { color: "#475569", backgroundColor: "#FFFFFF", borderRadius: 8, padding: 9, fontSize: 10, fontWeight: "800" },
   card: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 12, padding: 14, marginTop: 11 },
   questionTitle: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
-  questionText: { color: "#1E293B", fontSize: 13, lineHeight: 19, marginTop: 9 },
+  questionText: { color: "#1E293B", fontSize: 13, lineHeight: 19, marginTop: 9 },\n  correctLabel: { color: "#166534", fontSize: 10, fontWeight: "900", marginTop: 8 },\n  incorrectLabel: { color: "#B91C1C", fontSize: 10, fontWeight: "900", marginTop: 8 },\n  unanswered: { color: "#92400E", fontSize: 10, fontWeight: "900", marginTop: 8 },\n  answerSummary: { flexDirection: "row", gap: 8, marginTop: 12 },\n  answerBox: { flex: 1, backgroundColor: "#F8FAFC", borderRadius: 8, padding: 9 },\n  answerLabel: { color: "#64748B", fontSize: 9, fontWeight: "800" },\n  answerValue: { color: "#1E293B", fontSize: 10, fontWeight: "700", marginTop: 5 },
   option: { borderWidth: 1, borderColor: "#E2E8F0", borderRadius: 8, padding: 10, marginTop: 7 },
   correct: { backgroundColor: "#DCFCE7", borderColor: "#86EFAC" },
   incorrect: { backgroundColor: "#FEE2E2", borderColor: "#FCA5A5" },
