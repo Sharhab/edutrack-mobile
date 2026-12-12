@@ -66,6 +66,7 @@ export function StudentExamsScreen() {
   const saveWorkerRef = useRef<Promise<boolean> | null>(null);
   const localDraftQueue = useRef<Promise<void>>(Promise.resolve());
   const submitting = useRef(false);
+  const submissionPreparing = useRef(false);
 
   const primaryColor = branding.brandColors?.primary || branding.themeColor || "#0B6E99";
   const backgroundColor = branding.brandColors?.background || "#F3F7FB";
@@ -326,8 +327,8 @@ export function StudentExamsScreen() {
   }
 
   async function submitExam() {
-    if (!active) return;
-    submitting.current = true;
+    if (!active || submitting.current || submissionPreparing.current) return;
+    submissionPreparing.current = true;
     if (autoSaveTimer.current) {
       clearTimeout(autoSaveTimer.current);
       autoSaveTimer.current = null;
@@ -355,6 +356,7 @@ export function StudentExamsScreen() {
         const saved = await persistAnswers(answersRef.current);
         if (!saved) throw new Error("Some answers are not saved. Check your connection and retry submission.");
       }
+      submitting.current = true;
       const result = await apiRequest<{ score: number; totalMarks: number }>(
         `/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/submit`,
         { method: "POST", token },
@@ -375,6 +377,7 @@ export function StudentExamsScreen() {
       setError(caught instanceof Error ? caught.message : "Exam submission failed. Reconnect and try again.");
     } finally {
       submitting.current = false;
+      submissionPreparing.current = false;
       setSaving(false);
     }
   }
