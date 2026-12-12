@@ -61,6 +61,12 @@ export function StudentClassesScreen() {
     return () => { cancelled = true; };
   }, []));
 
+  const rawLogoUrl = branding?.logoUrl?.trim() || "";
+  const logoUrl = rawLogoUrl && !/^https?:\/\//i.test(rawLogoUrl)
+    ? API_BASE_URL.replace(/\/api\/?$/, "") + "/" + rawLogoUrl.replace(/^\/+/, "")
+    : rawLogoUrl;
+  const brandColor = branding?.brandColors?.primary || branding?.themeColor || "#0B6E99";
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}>
