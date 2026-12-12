@@ -445,8 +445,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
     >
       <View style={[styles.topBar, ["school_admin", "teacher", "parent"].includes(role) && styles.schoolAdminTopBar]}>
         <View style={styles.identity}>
-          {schoolBranding?.logoUrl ? (
-            <Image source={{ uri: schoolBranding.logoUrl }} style={styles.schoolLogo} resizeMode="contain" />
+          {schoolLogoUrl && !logoLoadFailed ? (
+            <Image source={{ uri: schoolLogoUrl }} style={styles.schoolLogo} resizeMode="contain" onError={() => setLogoLoadFailed(true)} />
           ) : (
             <View style={[styles.logoFallback, { backgroundColor: `${brandColor}18` }]}><Text style={[styles.logoFallbackText, { color: brandColor }]}>{(schoolBranding?.schoolName || "S").slice(0, 1).toUpperCase()}</Text></View>
           )}
