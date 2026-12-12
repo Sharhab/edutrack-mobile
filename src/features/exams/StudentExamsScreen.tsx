@@ -48,7 +48,7 @@ export function StudentExamsScreen() {
   const accountPartition = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
   const [exams, setExams] = useState<ExamSummary[]>([]);
   const [branding, setBranding] = useState<SchoolBranding>({});
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(0);
   const [active, setActive] = useState<ActiveExam | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -98,6 +98,7 @@ export function StudentExamsScreen() {
 
   useEffect(() => {
     if (!active) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [active]);
