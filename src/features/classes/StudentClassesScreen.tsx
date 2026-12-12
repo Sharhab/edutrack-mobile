@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { apiRequest } from "@/api/client";
+import { API_BASE_URL } from "@/api/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
+import { useFocusEffect } from "expo-router";
+
+type SchoolBranding = { schoolName?: string; logoUrl?: string; themeColor?: string; brandColors?: { primary?: string } };
 
 type StudentClassData = {
   class: { id: string; name: string; level?: string; code?: string } | null;
@@ -15,6 +19,8 @@ export function StudentClassesScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [branding, setBranding] = useState<SchoolBranding | null>(null);
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false);
 
   const load = useCallback(async (manual = false) => {
     if (!user?.id) return;
@@ -35,10 +41,33 @@ export function StudentClassesScreen() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useFocusEffect(useCallback(() => {
+    let cancelled = false;
+    async function loadBranding() {
+      try {
+        const token = await sessionStorage.getToken();
+        if (!token) return;
+        const response = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token });
+        const resolved = "branding" in response ? response.branding : response;
+        if (!cancelled) {
+          setBranding(resolved ?? null);
+          setLogoLoadFailed(false);
+        }
+      } catch {
+        // Keep class and subject information available if branding cannot load.
+      }
+    }
+    void loadBranding();
+    return () => { cancelled = true; };
+  }, []));
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}>
-      <Text style={styles.brand}>EduTrack</Text>
+      <View style={styles.brandHeader}>
+        {logoUrl && !logoLoadFailed ? <Image source={{ uri: logoUrl }} style={styles.brandLogo} resizeMode="contain" onError={() => setLogoLoadFailed(true)} /> : <View style={[styles.brandLogoFallback, { backgroundColor: brandColor + "18" }]}><Text style={[styles.brandInitial, { color: brandColor }]}>{(branding?.schoolName || "S").trim().charAt(0).toUpperCase()}</Text></View>}
+        <Text style={styles.brand}>{branding?.schoolName || "School workspace"}</Text>
+      </View>
       <Text style={styles.title}>My class and subjects</Text>
       <Text style={styles.subtitle}>Your current class placement and the subjects assigned to your class.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
@@ -75,6 +104,10 @@ export function StudentClassesScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
   content: { padding: 20, paddingTop: 54, paddingBottom: 40 },
+  brandHeader: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, marginBottom: 8 },
+  brandLogo: { width: 58, height: 58, borderRadius: 14, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE6EE" },
+  brandLogoFallback: { width: 58, height: 58, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  brandInitial: { fontSize: 24, fontWeight: "900" },
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
