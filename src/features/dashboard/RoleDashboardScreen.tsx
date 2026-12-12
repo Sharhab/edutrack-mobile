@@ -164,6 +164,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const [offline, setOffline] = useState(isOfflineSession);
   const [error, setError] = useState("");
   const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null);
+  const [studentAcademicPeriod, setStudentAcademicPeriod] = useState<{ session?: { name?: string } | null; term?: { name?: string } | null } | null>(null);
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [terms, setTerms] = useState<AcademicTerm[]>([]);
@@ -243,7 +244,19 @@ export function RoleDashboardScreen({ role, title }: Props) {
         // Keep the dashboard usable if school branding is temporarily unavailable.
       }
     }
+    async function loadStudentAcademicPeriod() {
+      if (role !== "student") return;
+      try {
+        const token = await sessionStorage.getToken();
+        if (!token) return;
+        const response = await apiRequest<{ session?: { name?: string } | null; term?: { name?: string } | null }>("/student-portal/academic-context", { token });
+        if (!cancelled) setStudentAcademicPeriod(response);
+      } catch {
+        // Keep the last resolved period visible if the request is temporarily unavailable.
+      }
+    }
     void loadBranding();
+    void loadStudentAcademicPeriod();
     return () => { cancelled = true; };
   }, [role]));
 
@@ -360,6 +373,12 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const schoolLogoUrl = rawLogoUrl && !/^https?:\/\//i.test(rawLogoUrl)
     ? `${API_BASE_URL.replace(/\/api\/?$/, "")}/${rawLogoUrl.replace(/^\/+/, "")}`
     : rawLogoUrl;
+  const displayedSession = role === "student"
+    ? studentAcademicPeriod?.session?.name || schoolBranding?.currentSession
+    : schoolBranding?.currentSession;
+  const displayedTerm = role === "student"
+    ? studentAcademicPeriod?.term?.name || schoolBranding?.currentTerm
+    : schoolBranding?.currentTerm;
   const items = data ? listFrom(data, role) : [];
   const dashboardStats = data?.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
@@ -443,7 +462,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
     >
-      <View style={[styles.topBar, ["school_admin", "teacher", "parent"].includes(role) && styles.schoolAdminTopBar]}>
+      <View style={[styles.topBar, ["school_admin", "teacher", "parent", "student"].includes(role) && styles.schoolAdminTopBar]}>
         <View style={styles.identity}>
           {schoolLogoUrl && !logoLoadFailed ? (
             <Image source={{ uri: schoolLogoUrl }} style={styles.schoolLogo} resizeMode="contain" onError={() => setLogoLoadFailed(true)} />
@@ -453,8 +472,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <View style={styles.identityText}>
             <Text numberOfLines={2} style={styles.schoolName}>{schoolBranding?.schoolName || "School workspace"}</Text>
             <Text style={styles.eyebrow}>{humanize(role)}</Text>
-            {!!(schoolBranding?.currentSession || schoolBranding?.currentTerm) && (
-              <Text numberOfLines={1} style={styles.periodText}>{[schoolBranding?.currentSession, schoolBranding?.currentTerm].filter(Boolean).join(" · ")}</Text>
+            {!!(displayedSession || displayedTerm) && (
+              <Text numberOfLines={1} style={styles.periodText}>{[displayedSession, displayedTerm].filter(Boolean).join(" · ")}</Text>
             )}
           </View>
         </View>
