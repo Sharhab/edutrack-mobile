@@ -107,7 +107,8 @@ export function StudentExamsScreen() {
   const remainingMs = active ? Math.max(0, Date.parse(active.deadline) - now) : 0;
   const remainingMinutes = Math.floor(remainingMs / 60000);
   const remainingSeconds = Math.floor((remainingMs % 60000) / 1000);
-  const countdown = String(remainingMinutes).padStart(2, "0") + ":" + String(remainingSeconds).padStart(2, "0");
+  const remainingHours = Math.floor(remainingMs / 3600000);
+  const countdown = [remainingHours, Math.floor((remainingMs % 3600000) / 60000), Math.floor((remainingMs % 60000) / 1000)].map((part) => String(part).padStart(2, "0")).join(":");
   const questionCount = active?.exam.questions.length ?? 0;
   const answeredCount = active ? active.exam.questions.filter((question) => answers[question._id] !== undefined).length : 0;
   const currentQuestion = active?.exam.questions[currentQuestionIndex];
@@ -188,20 +189,20 @@ export function StudentExamsScreen() {
         examId: string;
         deadline: string;
       }>(accountPartition, "cbt-answer-draft", result.attemptId, { allowStale: true }).catch(() => null);
-      const serverAnswers = result.answers ?? {};
-      const localDraftTime = localDraft ? Date.parse(localDraft.fetchedAt) : Number.NaN;
-      const serverAnswersTime = result.updatedAt ? Date.parse(result.updatedAt) : Number.NaN;
-      // The server is authoritative unless the device has a demonstrably newer
-      // local snapshot. Missing/invalid timestamps must never promote stale local data.
-      const localDraftIsNewer =
-        Number.isFinite(localDraftTime) &&
-        Number.isFinite(serverAnswersTime) &&
-        localDraftTime > serverAnswersTime;
+      const questionById = new Map(result.exam.questions.map((question) => [question._id, question]));
+      const validAnswers = (value: Record<string, number>) => Object.fromEntries(
+        Object.entries(value || {}).filter(([questionId, optionIndex]) => {
+          const question = questionById.get(questionId);
+          return !!question && Number.isInteger(optionIndex) && optionIndex >= 0 && optionIndex < question.options.length;
+        }),
+      );
+      const serverAnswers = validAnswers(result.answers ?? {});
+      const localAnswers = validAnswers(localDraft?.value.answers ?? {});
+      // Match web recovery: local backup can fill missing answers, but server
+      // values always win for any question already saved by the backend.
       const restoredAnswers =
-        localDraftIsNewer &&
-        localDraft?.value.examId === result.exam._id &&
-        localDraft.value.deadline === result.deadline
-          ? { ...serverAnswers, ...localDraft.value.answers }
+        localDraft?.value.examId === result.exam._id && localDraft.value.deadline === result.deadline
+          ? { ...localAnswers, ...serverAnswers }
           : serverAnswers;
       const selectedExam = exams.find((exam) => exam._id === examId);
       setActive({ ...result, sessionName: selectedExam?.sessionName, termName: selectedExam?.termName });
@@ -259,7 +260,8 @@ export function StudentExamsScreen() {
       await autosaveQueue.current;
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      // Persist the latest selections locally and remotely before final submission.
+      // Preserve a local recovery copy. Before the deadline, the latest
+      // snapshot must be confirmed saved by the server before submission.
       await localDraftQueue.current;
       await offlineRepository.putCache(
         accountPartition,
@@ -268,11 +270,14 @@ export function StudentExamsScreen() {
         { answers, examId: active.exam._id, deadline: active.deadline },
         null,
       );
-      await apiRequest(`/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/answers`, {
-        method: "PATCH",
-        body: { answers },
-        token,
-      });
+      const deadlinePassed = Date.now() >= Date.parse(active.deadline);
+      if (!deadlinePassed) {
+        await apiRequest(`/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/answers`, {
+          method: "PATCH",
+          body: { answers },
+          token,
+        });
+      }
       const result = await apiRequest<{ score: number; totalMarks: number }>(
         `/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/submit`,
         { method: "POST", token },
