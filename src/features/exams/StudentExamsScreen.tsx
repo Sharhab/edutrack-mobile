@@ -13,6 +13,7 @@ import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
+import { useFocusEffect } from "expo-router";
 import * as Network from "expo-network";
 
 type ExamSummary = {
@@ -100,7 +101,10 @@ export function StudentExamsScreen() {
     }
   }, [user?.id]);
 
-  useEffect(() => { void loadExams(); void loadBranding(); }, [loadExams, loadBranding]);
+  useFocusEffect(useCallback(() => {
+    void loadExams();
+    void loadBranding();
+  }, [loadExams, loadBranding]));
 
   useEffect(() => {
     if (!active) return;
