@@ -373,6 +373,12 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const schoolLogoUrl = rawLogoUrl && !/^https?:\/\//i.test(rawLogoUrl)
     ? `${API_BASE_URL.replace(/\/api\/?$/, "")}/${rawLogoUrl.replace(/^\/+/, "")}`
     : rawLogoUrl;
+  const displayedSession = role === "student"
+    ? studentAcademicPeriod?.session?.name || schoolBranding?.currentSession
+    : schoolBranding?.currentSession;
+  const displayedTerm = role === "student"
+    ? studentAcademicPeriod?.term?.name || schoolBranding?.currentTerm
+    : schoolBranding?.currentTerm;
   const items = data ? listFrom(data, role) : [];
   const dashboardStats = data?.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
