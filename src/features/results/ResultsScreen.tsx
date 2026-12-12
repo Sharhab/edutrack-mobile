@@ -136,12 +136,13 @@ export function ResultsScreen({ role }: Props) {
       try {
         const token = await sessionStorage.getToken();
         if (!token) return;
-        const [brand, period] = await Promise.all([
-          apiRequest<SchoolBranding>("/settings/school-profile/branding", { token }),
+        const [brandResponse, period] = await Promise.all([
+          apiRequest<{ branding?: SchoolBranding }>("/settings/school-profile/branding", { token }),
           apiRequest<AcademicContext>("/student-portal/academic-context", { token }),
         ]);
         if (!cancelled) {
-          setBranding(brand);
+          const resolvedBrand: SchoolBranding | null = brandResponse.branding ?? null;
+          setBranding(resolvedBrand);
           setAcademicContext(period);
           setLogoLoadFailed(false);
         }
