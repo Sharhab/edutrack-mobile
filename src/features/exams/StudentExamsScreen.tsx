@@ -51,6 +51,7 @@ export function StudentExamsScreen() {
   const [now, setNow] = useState(0);
   const [active, setActive] = useState<ActiveExam | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -107,6 +108,9 @@ export function StudentExamsScreen() {
   const remainingMinutes = Math.floor(remainingMs / 60000);
   const remainingSeconds = Math.floor((remainingMs % 60000) / 1000);
   const countdown = String(remainingMinutes).padStart(2, "0") + ":" + String(remainingSeconds).padStart(2, "0");
+  const questionCount = active?.exam.questions.length ?? 0;
+  const answeredCount = active ? active.exam.questions.filter((question) => answers[question._id] !== undefined).length : 0;
+  const currentQuestion = active?.exam.questions[currentQuestionIndex];
 
   // Persist the active attempt locally before relying on network autosave.
   // The account/school partition prevents another signed-in user from reading this draft.
@@ -201,6 +205,7 @@ export function StudentExamsScreen() {
           : serverAnswers;
       const selectedExam = exams.find((exam) => exam._id === examId);
       setActive({ ...result, sessionName: selectedExam?.sessionName, termName: selectedExam?.termName });
+      setCurrentQuestionIndex(0);
       lastLoadedAnswers.current = JSON.stringify(restoredAnswers);
       setAnswers(restoredAnswers);
       setAutoSaveStatus("saved");
@@ -326,16 +331,52 @@ export function StudentExamsScreen() {
         {!!active.exam.instructions && <Text style={styles.instructions}>{active.exam.instructions}</Text>}
         {!!error && <Text style={styles.error}>{error}</Text>}
         {!!message && <Text style={styles.success}>{message}</Text>}
-        {active.exam.questions.map((question, index) => (
-          <View key={question._id} style={[styles.questionCard, { backgroundColor: surfaceColor }]}>
-            <Text style={styles.questionNumber}>Question {index + 1} · {question.marks} mark(s)</Text>
-            <Text style={styles.questionText}>{question.text}</Text>
-            {question.options.map((option, optionIndex) => {
-              const selected = answers[question._id] === optionIndex;
+        <View style={[styles.progressCard, { backgroundColor: surfaceColor }]}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressLabel}>Question progress</Text>
+            <Text style={styles.progressCount}>{answeredCount} of {questionCount} answered</Text>
+          </View>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: (questionCount ? (answeredCount / questionCount) * 100 : 0) + "%", backgroundColor: primaryColor }]} />
+          </View>
+          <View style={styles.questionPicker}>
+            {active.exam.questions.map((question, index) => {
+              const isAnswered = answers[question._id] !== undefined;
+              const isCurrent = index === currentQuestionIndex;
               return (
                 <Pressable
-                  key={`${question._id}-${optionIndex}`}
-                  onPress={() => { if (!submitting.current) setAnswers((current) => ({ ...current, [question._id]: optionIndex })); }}
+                  key={question._id}
+                  accessibilityRole="button"
+                  accessibilityLabel={"Question " + (index + 1) + (isAnswered ? ", answered" : ", unanswered")}
+                  onPress={() => setCurrentQuestionIndex(index)}
+                  style={[
+                    styles.questionPickerItem,
+                    isAnswered && styles.questionPickerAnswered,
+                    isCurrent && { borderColor: primaryColor, backgroundColor: primaryColor },
+                  ]}
+                >
+                  <Text style={[
+                    styles.questionPickerText,
+                    isAnswered && styles.questionPickerAnsweredText,
+                    isCurrent && styles.questionPickerCurrentText,
+                  ]}>{index + 1}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        {currentQuestion ? (
+          <View style={[styles.questionCard, { backgroundColor: surfaceColor }]}>
+            <Text style={styles.questionNumber}>Question {currentQuestionIndex + 1} of {questionCount} · {currentQuestion.marks} mark(s)</Text>
+            <Text style={styles.questionText}>{currentQuestion.text}</Text>
+            {currentQuestion.options.map((option, optionIndex) => {
+              const selected = answers[currentQuestion._id] === optionIndex;
+              return (
+                <Pressable
+                  key={currentQuestion._id + "-" + optionIndex}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => { if (!submitting.current) setAnswers((current) => ({ ...current, [currentQuestion._id]: optionIndex })); }}
                   style={[styles.option, selected && styles.optionSelected]}
                 >
                   <Text style={[styles.optionLabel, selected && styles.optionLabelSelected]}>
@@ -345,7 +386,23 @@ export function StudentExamsScreen() {
               );
             })}
           </View>
-        ))}
+        ) : null}
+        <View style={styles.questionNavigation}>
+          <Pressable
+            disabled={currentQuestionIndex === 0}
+            onPress={() => setCurrentQuestionIndex((index) => Math.max(0, index - 1))}
+            style={[styles.navButton, currentQuestionIndex === 0 && styles.navButtonDisabled]}
+          >
+            <Text style={styles.navButtonText}>Previous</Text>
+          </Pressable>
+          <Pressable
+            disabled={currentQuestionIndex >= questionCount - 1}
+            onPress={() => setCurrentQuestionIndex((index) => Math.min(questionCount - 1, index + 1))}
+            style={[styles.navButton, styles.navButtonPrimary, { backgroundColor: primaryColor }, currentQuestionIndex >= questionCount - 1 && styles.navButtonDisabled]}
+          >
+            <Text style={styles.navButtonPrimaryText}>Next question</Text>
+          </Pressable>
+        </View>
         <Text style={styles.warning}>Your answer selections are saved on this device and will be restored if you reopen the attempt. You must reconnect to save answers to the school server and submit the examination.</Text>
         <Pressable disabled={saving} onPress={() => void saveAnswers()} style={[styles.secondaryButton, saving && styles.disabled]}>
           <Text style={styles.secondaryText}>{saving ? "Saving…" : "Save answers"}</Text>
@@ -415,6 +472,24 @@ const styles = StyleSheet.create({
   refreshText: { color: "#0B6E99", fontWeight: "800" },
   instructions: { color: "#475569", backgroundColor: "#FFFFFF", borderRadius: 12, padding: 14, marginTop: 14, lineHeight: 20 },
   questionCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 14, padding: 16, marginTop: 14 },
+  progressCard: { borderRadius: 14, borderWidth: 1, borderColor: "#E2EAF0", padding: 14, marginTop: 16 },
+  progressHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  progressLabel: { color: "#334155", fontSize: 12, fontWeight: "900" },
+  progressCount: { color: "#64748B", fontSize: 11, fontWeight: "700" },
+  progressTrack: { height: 7, backgroundColor: "#E2EAF0", borderRadius: 8, overflow: "hidden", marginTop: 10 },
+  progressFill: { height: 7, borderRadius: 8 },
+  questionPicker: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 13 },
+  questionPickerItem: { width: 36, height: 36, borderRadius: 9, borderWidth: 1, borderColor: "#CBD5E1", alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
+  questionPickerAnswered: { backgroundColor: "#DCFCE7", borderColor: "#86EFAC" },
+  questionPickerText: { color: "#475569", fontSize: 12, fontWeight: "800" },
+  questionPickerAnsweredText: { color: "#166534" },
+  questionPickerCurrentText: { color: "#FFFFFF" },
+  questionNavigation: { flexDirection: "row", gap: 10, marginTop: 12 },
+  navButton: { flex: 1, borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, padding: 13, alignItems: "center" },
+  navButtonPrimary: { borderColor: "transparent" },
+  navButtonDisabled: { opacity: 0.35 },
+  navButtonText: { color: "#334155", fontWeight: "800", fontSize: 12 },
+  navButtonPrimaryText: { color: "#FFFFFF", fontWeight: "900", fontSize: 12 },
   questionNumber: { color: "#0B6E99", fontSize: 11, fontWeight: "900" },
   questionText: { color: "#1E293B", fontSize: 15, lineHeight: 23, fontWeight: "700", marginTop: 10, marginBottom: 8 },
   option: { borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 10, padding: 12, marginTop: 8 },
