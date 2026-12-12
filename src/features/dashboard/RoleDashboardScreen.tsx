@@ -357,8 +357,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const isSchoolAdmin = role === "school_admin";
   const brandColor = schoolBranding?.brandColors?.primary || schoolBranding?.themeColor || "#0B6E99";
   const rawLogoUrl = schoolBranding?.logoUrl?.trim() || "";
-  const schoolLogoUrl = rawLogoUrl && !/^https?:\\/\\//i.test(rawLogoUrl)
-    ? `${API_BASE_URL.replace(/\\/api\\/?$/, "")}/${rawLogoUrl.replace(/^\\/+/, "")}`
+  const schoolLogoUrl = rawLogoUrl && !/^https?:\/\//i.test(rawLogoUrl)
+    ? `${API_BASE_URL.replace(/\/api\/?$/, "")}/${rawLogoUrl.replace(/^\/+/, "")}`
     : rawLogoUrl;
   const items = data ? listFrom(data, role) : [];
   const dashboardStats = data?.stats && typeof data.stats === "object"
