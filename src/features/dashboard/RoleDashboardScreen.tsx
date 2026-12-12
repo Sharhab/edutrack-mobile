@@ -164,7 +164,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const [offline, setOffline] = useState(isOfflineSession);
   const [error, setError] = useState("");
   const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null);
-  const [studentAcademicPeriod, setStudentAcademicPeriod] = useState<{ session?: { name?: string } | null; term?: { name?: string } | null } | null>(null);
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [terms, setTerms] = useState<AcademicTerm[]>([]);
@@ -244,19 +243,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
         // Keep the dashboard usable if school branding is temporarily unavailable.
       }
     }
-    async function loadStudentAcademicPeriod() {
-      if (role !== "student") return;
-      try {
-        const token = await sessionStorage.getToken();
-        if (!token) return;
-        const response = await apiRequest<{ session?: { name?: string } | null; term?: { name?: string } | null }>("/student-portal/academic-context", { token });
-        if (!cancelled) setStudentAcademicPeriod(response);
-      } catch {
-        // Keep the last resolved period visible if the request is temporarily unavailable.
-      }
-    }
     void loadBranding();
-    void loadStudentAcademicPeriod();
     return () => { cancelled = true; };
   }, [role]));
 
@@ -373,12 +360,10 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const schoolLogoUrl = rawLogoUrl && !/^https?:\/\//i.test(rawLogoUrl)
     ? `${API_BASE_URL.replace(/\/api\/?$/, "")}/${rawLogoUrl.replace(/^\/+/, "")}`
     : rawLogoUrl;
-  const displayedSession = role === "student"
-    ? studentAcademicPeriod?.session?.name || schoolBranding?.currentSession
-    : schoolBranding?.currentSession;
-  const displayedTerm = role === "student"
-    ? studentAcademicPeriod?.term?.name || schoolBranding?.currentTerm
-    : schoolBranding?.currentTerm;
+  // Keep the dashboard header consistent across teacher, parent and student roles.
+  // Student pages that need the full session/term records still use academic-context.
+  const displayedSession = schoolBranding?.currentSession;
+  const displayedTerm = schoolBranding?.currentTerm;
   const items = data ? listFrom(data, role) : [];
   const dashboardStats = data?.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
