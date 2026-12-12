@@ -156,8 +156,8 @@ export function ResultsScreen({ role }: Props) {
 
   const selectedChild = children.find((child) => child._id === studentId);
   const rawLogoUrl = branding?.logoUrl?.trim() || "";
-  const logoUrl = rawLogoUrl && !/^https?:\\/\\//i.test(rawLogoUrl)
-    ? `${API_BASE_URL.replace(/\\/api\\/?$/, "")}/${rawLogoUrl.replace(/^\\/+/, "")}`
+  const logoUrl = rawLogoUrl && !/^https?:\/\//i.test(rawLogoUrl)
+    ? `${API_BASE_URL.replace(/\/api\/?$/, "")}/${rawLogoUrl.replace(/^\/+/, "")}`
     : rawLogoUrl;
   const brandColor = branding?.brandColors?.primary || branding?.themeColor || "#0B6E99";
   const currentPeriod = [academicContext?.session?.name, academicContext?.term?.name].filter(Boolean).join(" · ");
