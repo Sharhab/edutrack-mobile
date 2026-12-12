@@ -128,7 +128,7 @@ export function ResultsScreen({ role }: Props) {
   }, [load]));
 
   const selectedChild = children.find((child) => child._id === studentId);
-  const publishedResults = useMemo(() => role === "parent" ? results : results.filter((result) => result.published === true || result.status === "published"), [role, results]);
+  const publishedResults = useMemo(() => results.filter((result) => result.published === true || result.status === "published" || result.status === "locked"), [results]);
   const grouped = useMemo(() => publishedResults.reduce<Record<string, ResultItem[]>>((groups, result) => {
     const key = [result.sessionName || result.session || "Academic session", result.termName || result.term || "Term"].join(" · ");
     (groups[key] ??= []).push(result);

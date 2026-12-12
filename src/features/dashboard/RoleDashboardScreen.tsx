@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Image,
@@ -14,6 +14,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { apiRequest } from "@/api/client";
+import { API_BASE_URL } from "@/api/config";
 import { fetchRoleDashboard, type DashboardPayload } from "@/services/dashboard";
 import { offlineRepository } from "@/database/offlineRepository";
 import type { UserRole } from "@/types/roles";
@@ -163,6 +164,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const [offline, setOffline] = useState(isOfflineSession);
   const [error, setError] = useState("");
   const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null);
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [terms, setTerms] = useState<AcademicTerm[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState("");
@@ -225,7 +227,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
     return () => { cancelled = true; };
   }, [role, selectedSessionId, sessions]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!["school_admin", "teacher", "parent", "student"].includes(role)) return;
     let cancelled = false;
     async function loadBranding() {
@@ -233,14 +235,17 @@ export function RoleDashboardScreen({ role, title }: Props) {
         const token = await sessionStorage.getToken();
         if (!token) return;
         const response = await apiRequest<{ branding?: SchoolBranding }>("/settings/school-profile/branding", { token });
-        if (!cancelled) setSchoolBranding(response.branding || null);
+        if (!cancelled) {
+          setSchoolBranding(response.branding || null);
+          setLogoLoadFailed(false);
+        }
       } catch {
         // Keep the dashboard usable if school branding is temporarily unavailable.
       }
     }
     void loadBranding();
     return () => { cancelled = true; };
-  }, [role]);
+  }, [role]));
 
   useEffect(() => {
     if (role !== "school_admin") {
@@ -351,6 +356,10 @@ export function RoleDashboardScreen({ role, title }: Props) {
       : `Your subscription expires in ${billingDaysLeft} day${billingDaysLeft === 1 ? "" : "s"}. Renew now to prepare for uninterrupted access.`;
   const isSchoolAdmin = role === "school_admin";
   const brandColor = schoolBranding?.brandColors?.primary || schoolBranding?.themeColor || "#0B6E99";
+  const rawLogoUrl = schoolBranding?.logoUrl?.trim() || "";
+  const schoolLogoUrl = rawLogoUrl && !/^https?:\/\//i.test(rawLogoUrl)
+    ? `${API_BASE_URL.replace(/\/api\/?$/, "")}/${rawLogoUrl.replace(/^\/+/, "")}`
+    : rawLogoUrl;
   const items = data ? listFrom(data, role) : [];
   const dashboardStats = data?.stats && typeof data.stats === "object"
     ? data.stats as Record<string, unknown>
@@ -436,8 +445,8 @@ export function RoleDashboardScreen({ role, title }: Props) {
     >
       <View style={[styles.topBar, ["school_admin", "teacher", "parent"].includes(role) && styles.schoolAdminTopBar]}>
         <View style={styles.identity}>
-          {schoolBranding?.logoUrl ? (
-            <Image source={{ uri: schoolBranding.logoUrl }} style={styles.schoolLogo} resizeMode="contain" />
+          {schoolLogoUrl && !logoLoadFailed ? (
+            <Image source={{ uri: schoolLogoUrl }} style={styles.schoolLogo} resizeMode="contain" onError={() => setLogoLoadFailed(true)} />
           ) : (
             <View style={[styles.logoFallback, { backgroundColor: `${brandColor}18` }]}><Text style={[styles.logoFallbackText, { color: brandColor }]}>{(schoolBranding?.schoolName || "S").slice(0, 1).toUpperCase()}</Text></View>
           )}
