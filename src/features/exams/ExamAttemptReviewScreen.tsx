@@ -163,6 +163,16 @@ export function ExamAttemptReviewScreen() {
                   {option.isSelected && <Text style={styles.optionStatus}>Student&apos;s answer</Text>}
                 </View>
               ))}
+              <View style={styles.answerSummary}>
+                <View style={styles.answerBox}>
+                  <Text style={styles.answerLabel}>Student answer</Text>
+                  <Text style={styles.answerValue}>{question.selectedAnswer ?? "Not answered"}</Text>
+                </View>
+                <View style={styles.answerBox}>
+                  <Text style={styles.answerLabel}>Correct answer</Text>
+                  <Text style={styles.answerValue}>{question.correctAnswer}</Text>
+                </View>
+              </View>
             </View>
           ))}
         </>
