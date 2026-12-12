@@ -28,7 +28,7 @@ type FeePlan = {
   classId?: string | { _id: string; name?: string };
   sessionId?: string | { _id?: string; name?: string };
   termId?: string | { _id?: string; name?: string };
-  description?:
+  description?: string;
   paymentPolicy?: { mode?: string; minimumPaymentAmount?: number; installmentAmount?: number };
 };
 type AssignableStudent = { _id: string; firstName: string; middleName?: string; lastName: string; admissionNumber?: string; classId?: string | { _id: string; name?: string } };
