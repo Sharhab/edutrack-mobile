@@ -13,6 +13,7 @@ import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
+import * as Network from "expo-network";
 
 type ExamSummary = {
   _id: string;
@@ -54,14 +55,18 @@ export function StudentExamsScreen() {
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [online, setOnline] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "failed" | "offline">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastLoadedAnswers = useRef("");
-  const autosaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const answersRef = useRef<Record<string, number>>({});
+  const savedAnswersRef = useRef<Record<string, number>>({});
+  const pendingAnswersRef = useRef<Record<string, number> | null>(null);
+  const saveWorkerRef = useRef<Promise<boolean> | null>(null);
   const localDraftQueue = useRef<Promise<void>>(Promise.resolve());
   const submitting = useRef(false);
+  const submissionPreparing = useRef(false);
 
   const primaryColor = branding.brandColors?.primary || branding.themeColor || "#0B6E99";
   const backgroundColor = branding.brandColors?.background || "#F3F7FB";
@@ -107,7 +112,8 @@ export function StudentExamsScreen() {
   const remainingMs = active ? Math.max(0, Date.parse(active.deadline) - now) : 0;
   const remainingMinutes = Math.floor(remainingMs / 60000);
   const remainingSeconds = Math.floor((remainingMs % 60000) / 1000);
-  const countdown = String(remainingMinutes).padStart(2, "0") + ":" + String(remainingSeconds).padStart(2, "0");
+  const remainingHours = Math.floor(remainingMs / 3600000);
+  const countdown = [remainingHours, Math.floor((remainingMs % 3600000) / 60000), Math.floor((remainingMs % 60000) / 1000)].map((part) => String(part).padStart(2, "0")).join(":");
   const questionCount = active?.exam.questions.length ?? 0;
   const answeredCount = active ? active.exam.questions.filter((question) => answers[question._id] !== undefined).length : 0;
   const currentQuestion = active?.exam.questions[currentQuestionIndex];
@@ -138,39 +144,124 @@ export function StudentExamsScreen() {
     });
   }, [accountPartition, active, answers, user?.id]);
 
-  // Debounce saves after every answer change.
-  useEffect(() => {
-    if (!active || submitting.current) return;
-    const snapshot = JSON.stringify(answers);
-    if (snapshot === lastLoadedAnswers.current) return;
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+  const drainSaveQueue = useCallback(async (): Promise<boolean> => {
+    if (!active || submitting.current) return false;
+    if (saveWorkerRef.current) return saveWorkerRef.current;
 
-    autoSaveTimer.current = setTimeout(() => {
-      if (submitting.current) return;
-      const savePromise = autosaveQueue.current.catch(() => undefined).then(async () => {
-        // Submission takes ownership of the final snapshot. Queued autosaves
-        // that have not started must not run after submission begins.
-        if (submitting.current) return;
-        setAutoSaveStatus("saving");
-        try {
+    const worker = (async () => {
+      let succeeded = true;
+      setAutoSaveStatus("saving");
+      try {
+        while (pendingAnswersRef.current && !submitting.current) {
+          const deadline = Date.parse(active.deadline);
+          if (Number.isFinite(deadline) && Date.now() >= deadline) {
+            succeeded = false;
+            break;
+          }
+          const snapshot = { ...pendingAnswersRef.current };
+          if (JSON.stringify(snapshot) === JSON.stringify(savedAnswersRef.current)) {
+            pendingAnswersRef.current = null;
+            break;
+          }
           const token = await sessionStorage.getToken();
           if (!token) throw new Error("Please sign in again.");
           await apiRequest("/cbt/exams/attempts/" + encodeURIComponent(active.attemptId) + "/answers", {
-            method: "PATCH", body: { answers }, token,
+            method: "PATCH", body: { answers: snapshot }, token,
           });
-          lastLoadedAnswers.current = snapshot;
-          setAutoSaveStatus("saved");
-        } catch {
-          setAutoSaveStatus("failed");
+          savedAnswersRef.current = snapshot;
+          if (pendingAnswersRef.current && JSON.stringify(pendingAnswersRef.current) === JSON.stringify(snapshot)) {
+            pendingAnswersRef.current = null;
+          }
         }
-      });
-      autosaveQueue.current = savePromise;
-    }, 800);
+        if (pendingAnswersRef.current) {
+          setAutoSaveStatus(online ? "failed" : "offline");
+          return false;
+        }
+        setAutoSaveStatus("saved");
+        setError("");
+        return succeeded;
+      } catch (caught) {
+        setAutoSaveStatus("failed");
+        setError(caught instanceof Error ? caught.message : "Answers could not be saved. They remain backed up on this device.");
+        return false;
+      }
+    })();
+    saveWorkerRef.current = worker;
+    try {
+      return await worker;
+    } finally {
+      saveWorkerRef.current = null;
+    }
+  }, [active, online]);
 
+  const persistAnswers = useCallback(async (snapshot: Record<string, number>) => {
+    if (!active || submitting.current) return false;
+    const copy = { ...snapshot };
+    answersRef.current = copy;
+    pendingAnswersRef.current = copy;
+    await localDraftQueue.current.catch(() => undefined);
+    localDraftQueue.current = offlineRepository.putCache(
+      accountPartition,
+      "cbt-answer-draft",
+      active.attemptId,
+      { answers: copy, examId: active.exam._id, deadline: active.deadline },
+      null,
+    );
+    await localDraftQueue.current;
+    if (!online) {
+      setAutoSaveStatus("offline");
+      return false;
+    }
+    return drainSaveQueue();
+  }, [active, accountPartition, drainSaveQueue, online]);
+
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+
+  // Debounced save, periodic server backup, and retry when connectivity returns.
+  useEffect(() => {
+    if (!active || submitting.current) return;
+    if (JSON.stringify(answers) === JSON.stringify(savedAnswersRef.current) && !pendingAnswersRef.current) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    autoSaveTimer.current = setTimeout(() => {
+      void persistAnswers(answers);
+    }, 800);
     return () => {
       if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     };
-  }, [active, answers]);
+  }, [active, answers, persistAnswers]);
+
+  useEffect(() => {
+    if (!active) return;
+    const backup = setInterval(() => {
+      if (JSON.stringify(answersRef.current) !== JSON.stringify(savedAnswersRef.current)) {
+        void persistAnswers(answersRef.current);
+      }
+    }, 10000);
+    return () => clearInterval(backup);
+  }, [active, persistAnswers]);
+
+  useEffect(() => {
+    let mounted = true;
+    void Network.getNetworkStateAsync().then((state) => {
+      if (mounted) setOnline(Boolean(state.isConnected && state.isInternetReachable !== false));
+    }).catch(() => undefined);
+    const subscription = Network.addNetworkStateListener((state) => {
+      const connected = Boolean(state.isConnected && state.isInternetReachable !== false);
+      setOnline(connected);
+    });
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (online && active && pendingAnswersRef.current && !submitting.current) {
+      void drainSaveQueue();
+    }
+  }, [online, active, drainSaveQueue]);
 
   async function startExam(examId: string) {
     setError("");
@@ -188,27 +279,29 @@ export function StudentExamsScreen() {
         examId: string;
         deadline: string;
       }>(accountPartition, "cbt-answer-draft", result.attemptId, { allowStale: true }).catch(() => null);
-      const serverAnswers = result.answers ?? {};
-      const localDraftTime = localDraft ? Date.parse(localDraft.fetchedAt) : Number.NaN;
-      const serverAnswersTime = result.updatedAt ? Date.parse(result.updatedAt) : Number.NaN;
-      // The server is authoritative unless the device has a demonstrably newer
-      // local snapshot. Missing/invalid timestamps must never promote stale local data.
-      const localDraftIsNewer =
-        Number.isFinite(localDraftTime) &&
-        Number.isFinite(serverAnswersTime) &&
-        localDraftTime > serverAnswersTime;
+      const questionById = new Map(result.exam.questions.map((question) => [question._id, question]));
+      const validAnswers = (value: Record<string, number>) => Object.fromEntries(
+        Object.entries(value || {}).filter(([questionId, optionIndex]) => {
+          const question = questionById.get(questionId);
+          return !!question && Number.isInteger(optionIndex) && optionIndex >= 0 && optionIndex < question.options.length;
+        }),
+      );
+      const serverAnswers = validAnswers(result.answers ?? {});
+      const localAnswers = validAnswers(localDraft?.value.answers ?? {});
+      // Match web recovery: local backup can fill missing answers, but server
+      // values always win for any question already saved by the backend.
       const restoredAnswers =
-        localDraftIsNewer &&
-        localDraft?.value.examId === result.exam._id &&
-        localDraft.value.deadline === result.deadline
-          ? { ...serverAnswers, ...localDraft.value.answers }
+        localDraft?.value.examId === result.exam._id && localDraft.value.deadline === result.deadline
+          ? { ...localAnswers, ...serverAnswers }
           : serverAnswers;
       const selectedExam = exams.find((exam) => exam._id === examId);
       setActive({ ...result, sessionName: selectedExam?.sessionName, termName: selectedExam?.termName });
       setCurrentQuestionIndex(0);
-      lastLoadedAnswers.current = JSON.stringify(restoredAnswers);
+      answersRef.current = restoredAnswers;
+      savedAnswersRef.current = serverAnswers;
+      pendingAnswersRef.current = JSON.stringify(restoredAnswers) === JSON.stringify(serverAnswers) ? null : restoredAnswers;
       setAnswers(restoredAnswers);
-      setAutoSaveStatus("saved");
+      setAutoSaveStatus(pendingAnswersRef.current ? "failed" : "saved");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to start this examination.");
       await loadExams();
@@ -219,34 +312,23 @@ export function StudentExamsScreen() {
 
   async function saveAnswers() {
     if (!active) return;
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     setSaving(true);
     setError("");
     setMessage("");
     try {
-      // Finish any older autosave first so it cannot overwrite this snapshot.
-      await autosaveQueue.current;
-      const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
-      await apiRequest(`/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/answers`, {
-        method: "PATCH",
-        body: { answers },
-        token,
-      });
-      lastLoadedAnswers.current = JSON.stringify(answers);
-      setAutoSaveStatus("saved");
+      const saved = await persistAnswers(answersRef.current);
+      if (!saved) throw new Error(online ? "Some answers are not saved yet. Please retry." : "You are offline. Answers are backed up on this device and will sync when you reconnect.");
       setMessage("Your answers have been saved to the school server.");
     } catch (caught) {
-      setAutoSaveStatus("failed");
-      setError(caught instanceof Error ? caught.message : "Answers could not be saved. Keep this screen open and retry.");
+      setError(caught instanceof Error ? caught.message : "Answers could not be saved.");
     } finally {
       setSaving(false);
     }
   }
 
   async function submitExam() {
-    if (!active) return;
-    submitting.current = true;
+    if (!active || submitting.current || submissionPreparing.current) return;
+    submissionPreparing.current = true;
     if (autoSaveTimer.current) {
       clearTimeout(autoSaveTimer.current);
       autoSaveTimer.current = null;
@@ -256,10 +338,11 @@ export function StudentExamsScreen() {
     setMessage("");
     try {
       // Wait for a pending debounced save so it cannot overwrite the final answer snapshot.
-      await autosaveQueue.current;
+      if (!online) throw new Error("Reconnect to the internet before submitting your examination.");
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      // Persist the latest selections locally and remotely before final submission.
+      // Preserve a local recovery copy. Before the deadline, the latest
+      // snapshot must be confirmed saved by the server before submission.
       await localDraftQueue.current;
       await offlineRepository.putCache(
         accountPartition,
@@ -268,11 +351,12 @@ export function StudentExamsScreen() {
         { answers, examId: active.exam._id, deadline: active.deadline },
         null,
       );
-      await apiRequest(`/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/answers`, {
-        method: "PATCH",
-        body: { answers },
-        token,
-      });
+      const deadlinePassed = Date.now() >= Date.parse(active.deadline);
+      if (!deadlinePassed) {
+        const saved = await persistAnswers(answersRef.current);
+        if (!saved) throw new Error("Some answers are not saved. Check your connection and retry submission.");
+      }
+      submitting.current = true;
       const result = await apiRequest<{ score: number; totalMarks: number }>(
         `/cbt/exams/attempts/${encodeURIComponent(active.attemptId)}/submit`,
         { method: "POST", token },
@@ -285,11 +369,15 @@ export function StudentExamsScreen() {
       ).catch(() => undefined);
       setActive(null);
       setAnswers({});
+      answersRef.current = {};
+      savedAnswersRef.current = {};
+      pendingAnswersRef.current = null;
       await loadExams();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Exam submission failed. Reconnect and try again.");
     } finally {
       submitting.current = false;
+      submissionPreparing.current = false;
       setSaving(false);
     }
   }
@@ -326,7 +414,7 @@ export function StudentExamsScreen() {
         <Text style={styles.subtitle}>Deadline: {new Date(active.deadline).toLocaleString()}</Text>
         <Text style={[styles.timer, { color: remainingMs < 5 * 60000 ? "#B91C1C" : primaryColor }]}>Time remaining: {countdown}</Text>
         <Text style={styles.autoSave}>
-          {autoSaveStatus === "saving" ? "Saving your answers…" : autoSaveStatus === "saved" ? "Answers saved" : autoSaveStatus === "failed" ? "Save failed · check your connection and tap Save answers" : "Answers will save automatically"}
+          {!online || autoSaveStatus === "offline" ? "Offline · answers backed up on this device; waiting to sync" : autoSaveStatus === "saving" ? "Saving your answers…" : autoSaveStatus === "saved" ? "All answers saved" : autoSaveStatus === "failed" ? "Some answers are not saved · retrying when connected" : "Answers will save automatically"}
         </Text>
         {!!active.exam.instructions && <Text style={styles.instructions}>{active.exam.instructions}</Text>}
         {!!error && <Text style={styles.error}>{error}</Text>}
