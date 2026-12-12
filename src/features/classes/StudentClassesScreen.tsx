@@ -47,8 +47,8 @@ export function StudentClassesScreen() {
       try {
         const token = await sessionStorage.getToken();
         if (!token) return;
-        const response = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token });
-        const resolved: SchoolBranding | null = response && "branding" in response ? response.branding ?? null : response;
+        const response = await apiRequest<{ branding?: SchoolBranding }>("/settings/school-profile/branding", { token });
+        const resolved: SchoolBranding | null = response.branding ?? null;
         if (!cancelled) {
           setBranding(resolved);
           setLogoLoadFailed(false);
