@@ -141,8 +141,8 @@ export function ResultsScreen({ role }: Props) {
           apiRequest<AcademicContext>("/student-portal/academic-context", { token }),
         ]);
         if (!cancelled) {
-          const resolvedBrand = "branding" in brandResponse ? brandResponse.branding : brandResponse;
-          setBranding(resolvedBrand ?? null);
+          const resolvedBrand: SchoolBranding | null = "branding" in brandResponse ? brandResponse.branding ?? null : brandResponse;
+          setBranding(resolvedBrand);
           setAcademicContext(period);
           setLogoLoadFailed(false);
         }
