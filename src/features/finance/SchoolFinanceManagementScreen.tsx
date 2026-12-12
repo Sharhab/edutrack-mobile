@@ -839,7 +839,7 @@ export function SchoolFinanceManagementScreen() {
                 <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{fee.title || "School fee"}</Text><Text style={styles.meta}>Paid: {money(fee.amountPaid)} · Balance: {money(fee.balance ?? fee.amountExpected)}</Text></View>
                 <Text style={styles.secondaryText}>{selectedFee?._id === fee._id ? "Selected" : "Select"}</Text>
               </Pressable>) : <Text style={styles.meta}>No outstanding fees for this student in the selected academic term.</Text>
-            ) : <Text style={styles.meta}>Select a student to load their outstanding fees.</Text> : null}
+            ) : <Text style={styles.meta}>Select a student to load their outstanding fees.</Text>}
             {selectedFee && (
               <>
                 <Text style={styles.label}>Outstanding balance</Text>
