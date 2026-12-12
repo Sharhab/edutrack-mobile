@@ -115,6 +115,9 @@ export function ExamAttemptReviewScreen() {
           <View style={styles.header}>
             <Text style={styles.exam}>{data.exam.title}</Text>
             <Text style={styles.student}>{data.student.name} · {data.student.admissionNumber}</Text>
+            <Text style={styles.context}>{data.exam.class?.name ? `Class: ${data.exam.class.name}` : ""}{data.exam.subject?.name ? `  ·  Subject: ${data.exam.subject.name}` : ""}</Text>
+            <Text style={styles.context}>Started: {formatDate(data.attempt.startedAt)}</Text>
+            <Text style={styles.context}>Submitted: {formatDate(data.attempt.submittedAt)}</Text>
             <Text style={styles.score}>{data.attempt.score} / {data.attempt.totalMarks} · {data.attempt.percentage}%</Text>
             {data.attempt.isManuallyAdjusted && <Text style={styles.adjusted}>Manually adjusted score</Text>}
           </View>
