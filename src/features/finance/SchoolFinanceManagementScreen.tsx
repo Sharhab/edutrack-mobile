@@ -26,7 +26,9 @@ type FeePlan = {
   amount?: number;
   totalAmount?: number;
   classId?: string | { _id: string; name?: string };
-  description?: string;
+  sessionId?: string | { _id?: string; name?: string };
+  termId?: string | { _id?: string; name?: string };
+  description?:
   paymentPolicy?: { mode?: string; minimumPaymentAmount?: number; installmentAmount?: number };
 };
 type AssignableStudent = { _id: string; firstName: string; middleName?: string; lastName: string; admissionNumber?: string; classId?: string | { _id: string; name?: string } };
@@ -39,6 +41,8 @@ type StudentFee = {
   amountPaid?: number;
   balance?: number;
   status?: string;
+  sessionId?: string | { _id?: string; name?: string };
+  termId?: string | { _id?: string; name?: string };
 };
 type Invoice = {
   _id: string;
@@ -51,6 +55,8 @@ type Invoice = {
   balance?: number;
   status?: string;
   dueDate?: string;
+  sessionId?: string | { _id?: string; name?: string };
+  termId?: string | { _id?: string; name?: string };
 };
 type Payment = {
   _id: string;
@@ -63,6 +69,8 @@ type Payment = {
   reference?: string;
   paidAt?: string;
   createdAt?: string;
+  sessionId?: string | { _id?: string; name?: string };
+  termId?: string | { _id?: string; name?: string };
 };
 
 type Receipt = { _id: string; paymentId?: string; receiptNumber?: string; amount?: number; amountPaid?: number; method?: string; status?: string; reference?: string; title?: string; session?: string; term?: string; createdAt?: string; studentId?: { firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string } };
@@ -92,6 +100,8 @@ export function SchoolFinanceManagementScreen() {
   const [classId, setClassId] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [termId, setTermId] = useState("");
+  const [filterSessionId, setFilterSessionId] = useState("");
+  const [filterTermId, setFilterTermId] = useState("");
   const [title, setTitle] = useState("");
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
@@ -153,10 +163,14 @@ export function SchoolFinanceManagementScreen() {
       setReceipts(receiptRows);
       const currentSession = sessionRows.find((item) => item.isCurrent) ?? sessionRows[0];
       const currentSessionTerms = termRows.filter((item) => !referenceId(item.sessionId) || referenceId(item.sessionId) === currentSession?._id);
-      const currentTerm = currentSessionTerms.find((item) => item.isCurrent) ?? currentSessionTerms[0];
+      const currentTerm = currentSessionTerms.find((item) => item.isCurrent) ?? (currentSessionTerms.length === 1 ? currentSessionTerms[0] : undefined);
+      setFilterSessionId((current) => current || currentSession?._id || "");
+      setFilterTermId((current) => current || currentTerm?._id || "");
       setClassId((current) => current || classRows[0]?._id || "");
       setSessionId((current) => current || currentSession?._id || "");
       setTermId((current) => current || currentTerm?._id || "");
+      setBulkSessionId((current) => current || currentSession?._id || "");
+      setBulkTermId((current) => current || currentTerm?._id || "");
       setSelectedPlan((current) => current || planRows[0]?._id || "");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to load school finance data.");
@@ -531,7 +545,20 @@ export function SchoolFinanceManagementScreen() {
     }
   }
 
-  const filteredInvoices = invoices.filter((invoice) => {
+  const periodMatches = (item: { sessionId?: string | { _id?: string }; termId?: string | { _id?: string } }) => {
+    const itemSession = referenceId(item.sessionId);
+    const itemTerm = referenceId(item.termId);
+    return (!filterSessionId || itemSession === filterSessionId) && (!filterTermId || itemTerm === filterTermId);
+  };
+  const periodPlans = plans.filter(periodMatches);
+  const periodStudentFees = studentFees.filter(periodMatches);
+  const periodInvoices = invoices.filter(periodMatches);
+  const periodPayments = payments.filter((payment) => periodMatches({
+    sessionId: payment.sessionId ?? (typeof payment.studentFeeId === "object" ? (payment.studentFeeId as { sessionId?: string | { _id?: string } }).sessionId : undefined),
+    termId: payment.termId ?? (typeof payment.studentFeeId === "object" ? (payment.studentFeeId as { termId?: string | { _id?: string } }).termId : undefined),
+  }));
+  const periodReceipts = receipts.filter(periodMatches);
+  const filteredInvoices = periodInvoices.filter((invoice) => {
     const status = String(invoice.status || "unpaid").toLowerCase();
     const matchesStatus = invoiceFilter === "all" || status === invoiceFilter;
     const student = typeof invoice.studentId === "object"
@@ -541,7 +568,7 @@ export function SchoolFinanceManagementScreen() {
     const matchesSearch = !query || [invoice.invoiceNumber, invoice.title, student].filter(Boolean).join(" ").toLowerCase().includes(query);
     return matchesStatus && matchesSearch;
   });
-  const filteredPayments = payments.filter((payment) => {
+  const filteredPayments = periodPayments.filter((payment) => {
     const status = String(payment.status || "unknown").toLowerCase();
     const matchesStatus = paymentStatusFilter === "all" || status === paymentStatusFilter;
     const student = typeof payment.studentId === "object"
@@ -550,22 +577,22 @@ export function SchoolFinanceManagementScreen() {
     const query = paymentSearch.trim().toLowerCase();
     return matchesStatus && (!query || [student, payment.method, payment.status].filter(Boolean).join(" ").toLowerCase().includes(query));
   });
-  const invoiceTotals = invoices.reduce((totals, invoice) => ({
+  const invoiceTotals = periodInvoices.reduce((totals, invoice) => ({
     billed: totals.billed + Number(invoice.totalAmount ?? invoice.amount ?? 0),
     paid: totals.paid + Number(invoice.amountPaid ?? 0),
     outstanding: totals.outstanding + Number(invoice.balance ?? (Number(invoice.totalAmount ?? invoice.amount ?? 0) - Number(invoice.amountPaid ?? 0))),
   }), { billed: 0, paid: 0, outstanding: 0 });
   const invoiceCounts = {
-    all: invoices.length,
-    paid: invoices.filter((item) => item.status === "paid").length,
-    partial: invoices.filter((item) => item.status === "partial").length,
-    unpaid: invoices.filter((item) => item.status === "unpaid").length,
+    all: periodInvoices.length,
+    paid: periodInvoices.filter((item) => item.status === "paid").length,
+    partial: periodInvoices.filter((item) => item.status === "partial").length,
+    unpaid: periodInvoices.filter((item) => item.status === "unpaid").length,
   };
   const paymentTotals = {
-    successful: payments.filter((item) => ["paid", "success", "successful"].includes(String(item.status || "").toLowerCase()))
+    successful: periodPayments.filter((item) => ["paid", "success", "successful"].includes(String(item.status || "").toLowerCase()))
       .reduce((sum, item) => sum + Number(item.amount || 0), 0),
-    pending: payments.filter((item) => ["pending", "processing"].includes(String(item.status || "").toLowerCase())).length,
-    records: payments.length,
+    pending: periodPayments.filter((item) => ["pending", "processing"].includes(String(item.status || "").toLowerCase())).length,
+    records: periodPayments.length,
   };
 
   return (
@@ -575,6 +602,14 @@ export function SchoolFinanceManagementScreen() {
       <Text style={styles.subtitle}>Create fee plans, assign them to classes, generate invoices and record payments.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Academic period</Text>
+        <Text style={styles.label}>Session</Text>
+        <View style={styles.choices}>{sessions.map((item) => <Pressable key={item._id} onPress={() => { setFilterSessionId(item._id); const matchingTerms = terms.filter((term) => referenceId(term.sessionId) === item._id); const current = matchingTerms.find((term) => term.isCurrent) ?? (matchingTerms.length === 1 ? matchingTerms[0] : undefined); setFilterTermId(current?._id || ""); }}><Text style={[styles.choice, filterSessionId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+        <Text style={styles.label}>Term</Text>
+        <View style={styles.choices}>{terms.filter((item) => referenceId(item.sessionId) === filterSessionId).map((item) => <Pressable key={item._id} onPress={() => setFilterTermId(item._id)}><Text style={[styles.choice, filterTermId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}</View>
+        {!filterTermId && <Text style={styles.meta}>Choose a term to view term-specific fee plans, invoices, payments and balances. No first-term fallback is applied.</Text>}
+      </View>
       <View style={styles.tabs}>
         {(["plans", "invoices", "payments", "receipts"] as Tab[]).map((item) => (
           <Pressable key={item} onPress={() => setTab(item)}>
@@ -641,8 +676,8 @@ export function SchoolFinanceManagementScreen() {
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Existing fee plans ({plans.length})</Text>
-            {plans.map((plan) => (
+            <Text style={styles.sectionTitle}>Existing fee plans ({periodPlans.length})</Text>
+            {periodPlans.map((plan) => (
               <View key={plan._id} style={styles.planRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.cardTitle}>{plan.title}</Text>
@@ -662,20 +697,20 @@ export function SchoolFinanceManagementScreen() {
                 </Pressable>
               </View>
             ))}
-            {!plans.length && <Text style={styles.meta}>No fee plans created yet.</Text>}
+            {!periodPlans.length && <Text style={styles.meta}>No fee plans for this academic period.</Text>}
           </View>
 
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Assign a fee plan to class</Text>
-            <View style={styles.choices}>{plans.map((item) => <Pressable key={item._id} onPress={() => setSelectedPlan(item._id)}><Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.totalAmount ?? item.amount)}</Text></Pressable>)}</View>
-            <Pressable disabled={saving || !plans.length} onPress={() => void assignPlan()} style={[styles.primaryButton, (saving || !plans.length) && styles.disabled]}><Text style={styles.primaryText}>Assign to selected class</Text></Pressable>
+            <View style={styles.choices}>{periodPlans.map((item) => <Pressable key={item._id} onPress={() => setSelectedPlan(item._id)}><Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.totalAmount ?? item.amount)}</Text></Pressable>)}</View>
+            <Pressable disabled={saving || !periodPlans.length} onPress={() => void assignPlan()} style={[styles.primaryButton, (saving || !periodPlans.length) && styles.disabled]}><Text style={styles.primaryText}>Assign to selected class</Text></Pressable>
           </View>
 
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Assign fee to an individual student</Text>
             <Text style={styles.meta}>Choose a fee plan, load active students in its class, then assign the fee and generate the student&apos;s invoice.</Text>
             <View style={styles.choices}>
-              {plans.map((item) => (
+              {periodPlans.map((item) => (
                 <Pressable key={item._id} onPress={() => { setSelectedPlan(item._id); setAssignableStudents([]); setSelectedStudentId(""); }}>
                   <Text style={[styles.choice, selectedPlan === item._id && styles.choiceActive]}>{item.title} · {money(item.totalAmount ?? item.amount)}</Text>
                 </Pressable>
@@ -776,7 +811,7 @@ export function SchoolFinanceManagementScreen() {
             </View>
           )}
           <Text style={styles.sectionTitle}>Student fee balances</Text>
-          {studentFees.map((fee) => (
+          {periodStudentFees.map((fee) => (
             <View key={fee._id} style={styles.card}>
               <Text style={styles.cardTitle}>{studentName(fee.studentId)}</Text>
               <Text style={styles.meta}>{fee.title || "School fee"}</Text>
@@ -833,7 +868,7 @@ export function SchoolFinanceManagementScreen() {
       {tab === "receipts" && (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Issued payment receipts ({receipts.length})</Text>
-          {receipts.map((receipt) => (
+          {periodReceipts.map((receipt) => (
             <View key={receipt._id} style={styles.card}>
               <Text style={styles.cardTitle}>{receipt.receiptNumber || "Payment receipt"}</Text>
               <Text style={styles.meta}>{[receipt.studentId?.firstName, receipt.studentId?.middleName, receipt.studentId?.lastName, receipt.studentId?.admissionNumber].filter(Boolean).join(" · ")}</Text>
