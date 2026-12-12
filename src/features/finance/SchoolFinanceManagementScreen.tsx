@@ -958,6 +958,7 @@ const styles = StyleSheet.create({
   inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 13 },
   cardTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
   planRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#EEF2F6" },
+  selectedRow: { backgroundColor: "#EAF7FC", borderRadius: 8, paddingHorizontal: 8 },
   meta: { color: "#64748B", fontSize: 10, marginTop: 6 },
   row: { flexDirection: "row", justifyContent: "space-between", marginTop: 9 },
   amount: { color: "#1E293B", fontSize: 11, fontWeight: "900" },
