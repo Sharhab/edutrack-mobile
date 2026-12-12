@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { apiRequest } from "@/api/client";
+import { API_BASE_URL } from "@/api/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
@@ -40,6 +42,8 @@ type ResultItem = {
 };
 
 type Props = { role: "student" | "parent" };
+type SchoolBranding = { schoolName?: string; logoUrl?: string; themeColor?: string; brandColors?: { primary?: string } };
+type AcademicContext = { session?: { name?: string } | null; term?: { name?: string } | null };
 
 export function ResultsScreen({ role }: Props) {
   const { user } = useAuth();
@@ -49,6 +53,9 @@ export function ResultsScreen({ role }: Props) {
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
+  const [branding, setBranding] = useState<SchoolBranding | null>(null);
+  const [academicContext, setAcademicContext] = useState<AcademicContext | null>(null);
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const requestGeneration = useRef(0);
 
   const partition = useMemo(() => ({
@@ -123,11 +130,37 @@ export function ResultsScreen({ role }: Props) {
   }, [role, user?.id, user?.studentId, partition, studentId]);
 
   useFocusEffect(useCallback(() => {
+    let cancelled = false;
+    async function loadStudentHeader() {
+      if (role !== "student") return;
+      try {
+        const token = await sessionStorage.getToken();
+        if (!token) return;
+        const [brand, period] = await Promise.all([
+          apiRequest<SchoolBranding>("/settings/school-profile/branding", { token }),
+          apiRequest<AcademicContext>("/student-portal/academic-context", { token }),
+        ]);
+        if (!cancelled) {
+          setBranding(brand);
+          setAcademicContext(period);
+          setLogoLoadFailed(false);
+        }
+      } catch {
+        // Results remain accessible if the supplementary school header is unavailable.
+      }
+    }
+    void loadStudentHeader();
     void load();
-    return () => { requestGeneration.current += 1; };
-  }, [load]));
+    return () => { cancelled = true; requestGeneration.current += 1; };
+  }, [load, role]));
 
   const selectedChild = children.find((child) => child._id === studentId);
+  const rawLogoUrl = branding?.logoUrl?.trim() || "";
+  const logoUrl = rawLogoUrl && !/^https?:\\/\\//i.test(rawLogoUrl)
+    ? `${API_BASE_URL.replace(/\\/api\\/?$/, "")}/${rawLogoUrl.replace(/^\\/+/, "")}`
+    : rawLogoUrl;
+  const brandColor = branding?.brandColors?.primary || branding?.themeColor || "#0B6E99";
+  const currentPeriod = [academicContext?.session?.name, academicContext?.term?.name].filter(Boolean).join(" · ");
   const publishedResults = useMemo(() => results.filter((result) => result.published === true || result.status === "published" || result.status === "locked"), [results]);
   const grouped = useMemo(() => publishedResults.reduce<Record<string, ResultItem[]>>((groups, result) => {
     const key = [result.sessionName || result.session || "Academic session", result.termName || result.term || "Term"].join(" · ");
@@ -137,7 +170,19 @@ export function ResultsScreen({ role }: Props) {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.brand}>EduTrack</Text>
+      <View style={styles.schoolHeader}>
+        {role === "student" && !!logoUrl && !logoLoadFailed ? (
+          <Image source={{ uri: logoUrl }} style={styles.schoolLogo} resizeMode="contain" onError={() => setLogoLoadFailed(true)} />
+        ) : (
+          <View style={styles.schoolLogoFallback}>
+            <Text style={[styles.schoolLogoInitial, { color: brandColor }]}>{(branding?.schoolName || "S").trim().charAt(0).toUpperCase()}</Text>
+          </View>
+        )}
+        <View style={styles.schoolHeaderCopy}>
+          <Text style={styles.brand}>{branding?.schoolName || (role === "parent" ? "School workspace" : "School")}</Text>
+          {role === "student" && !!currentPeriod && <Text style={styles.currentPeriod}>{currentPeriod}</Text>}
+        </View>
+      </View>
       <Text style={styles.title}>Academic results</Text>
       <Text style={styles.subtitle}>{role === "student" ? "Your published assessment results" : "Your children's published assessment results"}</Text>
       {role === "parent" && children.length > 0 && (
@@ -217,7 +262,13 @@ export function ResultsScreen({ role }: Props) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
   content: { padding: 20, paddingTop: 54, paddingBottom: 40 },
+  schoolHeader: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, marginBottom: 10 },
+  schoolLogo: { width: 58, height: 58, borderRadius: 14, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE6EE" },
+  schoolLogoFallback: { width: 58, height: 58, borderRadius: 14, backgroundColor: "#DCEFF7", alignItems: "center", justifyContent: "center" },
+  schoolLogoInitial: { fontSize: 24, fontWeight: "900" },
+  schoolHeaderCopy: { flex: 1, minWidth: 0 },
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
+  currentPeriod: { color: "#64748B", fontSize: 12, fontWeight: "700", marginTop: 4 },
   title: { color: "#142B3A", fontSize: 27, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 20, marginTop: 6 },
   childChoices: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
