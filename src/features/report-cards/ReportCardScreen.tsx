@@ -159,7 +159,7 @@ export function ReportCardScreen({ role }: Props) {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       const brandingResponse = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token }).catch(() => null);
-      const branding = brandingResponse && "branding" in brandingResponse ? brandingResponse.branding : brandingResponse;
+      const branding: SchoolBranding | null = brandingResponse && "branding" in brandingResponse ? brandingResponse.branding ?? null : brandingResponse;
       if (branding) setSchoolBranding(branding);
       if (role === "student") {
         const [context, profile] = await Promise.all([
