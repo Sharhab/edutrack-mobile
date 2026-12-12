@@ -39,6 +39,8 @@ type StudentFee = {
   amountPaid?: number;
   balance?: number;
   status?: string;
+  sessionId?: string | { _id?: string; name?: string };
+  termId?: string | { _id?: string; name?: string };
 };
 type Invoice = {
   _id: string;
