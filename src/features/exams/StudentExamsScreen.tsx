@@ -238,7 +238,7 @@ export function StudentExamsScreen() {
     }
   }
 
-  async function submitExam(automatic = false) {
+  async function submitExam() {
     if (!active) return;
     submitting.current = true;
     if (autoSaveTimer.current) {
@@ -290,7 +290,7 @@ export function StudentExamsScreen() {
 
   useEffect(() => {
     if (active && remainingMs <= 0 && !submitting.current && !saving) {
-      void submitExam(true);
+      void submitExam();
     }
   }, [active, remainingMs, saving]);
 
@@ -304,14 +304,14 @@ export function StudentExamsScreen() {
         : "Are you sure you want to submit? You cannot change your answers afterward.",
       [
         { text: "Continue exam", style: "cancel" },
-        { text: "Submit", style: "destructive", onPress: () => void submitExam(false) },
+        { text: "Submit", style: "destructive", onPress: () => void submitExam() },
       ],
     );
   }
 
   if (active) {
     return (
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <ScrollView style={[styles.screen, { backgroundColor }]} contentContainerStyle={styles.content}>
         <View style={styles.brandHeader}>
           {branding.logoUrl ? <Image source={{ uri: branding.logoUrl }} style={styles.logo} resizeMode="contain" /> : null}
           <View style={{ flex: 1 }}><Text style={[styles.brand, { color: primaryColor }]}>{branding.schoolName || "School CBT"}</Text><Text style={styles.subtitle}>{active.sessionName || "Academic session"}{active.termName ? " · " + active.termName : ""}</Text></View>
@@ -326,7 +326,7 @@ export function StudentExamsScreen() {
         {!!error && <Text style={styles.error}>{error}</Text>}
         {!!message && <Text style={styles.success}>{message}</Text>}
         {active.exam.questions.map((question, index) => (
-          <View key={question._id} style={styles.questionCard}>
+          <View key={question._id} style={[styles.questionCard, { backgroundColor: surfaceColor }]}>
             <Text style={styles.questionNumber}>Question {index + 1} · {question.marks} mark(s)</Text>
             <Text style={styles.questionText}>{question.text}</Text>
             {question.options.map((option, optionIndex) => {
@@ -370,7 +370,7 @@ export function StudentExamsScreen() {
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!message && <Text style={styles.success}>{message}</Text>}
       {loading ? <ActivityIndicator color="#0B6E99" style={{ marginTop: 30 }} /> : exams.length ? exams.map((exam) => (
-        <View key={exam._id} style={styles.examCard}>
+        <View key={exam._id} style={[styles.examCard, { backgroundColor: surfaceColor }]}>
           <Text style={styles.examTitle}>{exam.title}</Text>
           <Text style={styles.examMeta}>{exam.durationMinutes} minutes · Opens {new Date(exam.startsAt).toLocaleString()}</Text>
           <Text style={styles.examMeta}>{[exam.sessionName, exam.termName].filter(Boolean).join(" · ") || "Academic period not specified"}</Text>
