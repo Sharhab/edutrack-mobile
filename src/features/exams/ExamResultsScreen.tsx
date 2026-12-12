@@ -60,7 +60,7 @@ type SyncReport = {
 
 function csvCell(value: unknown) {
   let text = String(value ?? "");
-  if (/^[\\s]*[=+\\-@]/.test(text)) text = `'${text}`;
+  if (/^\s*[=+@-]/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -199,7 +199,7 @@ export function ExamResultsScreen() {
         item.startedAt,
         item.submittedAt,
       ]);
-      const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\\r\\n");
+      const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
       const fileUri = `${FileSystem.cacheDirectory}cbt-results-${id}.csv`;
       await FileSystem.writeAsStringAsync(fileUri, csv, {
         encoding: FileSystem.EncodingType.UTF8,
