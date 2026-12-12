@@ -226,7 +226,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   }, [role, selectedSessionId, sessions]);
 
   useEffect(() => {
-    if (!["school_admin", "teacher", "parent"].includes(role)) return;
+    if (!["school_admin", "teacher", "parent", "student"].includes(role)) return;
     let cancelled = false;
     async function loadBranding() {
       try {
