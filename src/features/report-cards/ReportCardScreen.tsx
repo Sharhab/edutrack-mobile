@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { apiRequest } from "@/api/client";
+import { API_BASE_URL } from "@/api/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
@@ -156,7 +158,8 @@ export function ReportCardScreen({ role }: Props) {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const branding = await apiRequest<SchoolBranding>("/settings/school-profile/branding", { token }).catch(() => null);
+      const brandingResponse = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token }).catch(() => null);
+      const branding = brandingResponse && "branding" in brandingResponse ? brandingResponse.branding : brandingResponse;
       if (branding) setSchoolBranding(branding);
       if (role === "student") {
         const [context, profile] = await Promise.all([
@@ -274,6 +277,10 @@ export function ReportCardScreen({ role }: Props) {
   }, [loading, loadReport]);
 
   const selectedChild = children.find((child) => child._id === studentId);
+  const rawLogoUrl = schoolBranding?.logoUrl?.trim() || "";
+  const schoolLogoUrl = rawLogoUrl && !/^https?:\/\//i.test(rawLogoUrl)
+    ? API_BASE_URL.replace(/\/api\/?$/, "") + "/" + rawLogoUrl.replace(/^\/+/, "")
+    : rawLogoUrl;
   const comments = report?.comments ?? {};
 
   async function exportPdf() {
@@ -294,7 +301,10 @@ export function ReportCardScreen({ role }: Props) {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.brand}>EduTrack</Text>
+      <View style={styles.brandHeader}>
+        {role === "student" && schoolLogoUrl ? <Image source={{ uri: schoolLogoUrl }} style={styles.brandLogo} resizeMode="contain" /> : null}
+        <View style={{ flex: 1 }}><Text style={styles.brand}>{schoolBranding?.schoolName || "School workspace"}</Text></View>
+      </View>
       <Text style={styles.title}>Term report card</Text>
       <Text style={styles.subtitle}>{role === "student" ? "Your academic performance" : "Your child's academic performance"}</Text>
       {role === "parent" && (
@@ -520,6 +530,8 @@ function Metric({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F3F7FB" },
   content: { padding: 18, paddingTop: 54, paddingBottom: 45 },
+  brandHeader: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, marginBottom: 8 },
+  brandLogo: { width: 52, height: 52, borderRadius: 12, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE6EE" },
   brand: { color: "#0B6E99", fontSize: 17, fontWeight: "900" },
   title: { color: "#142B3A", fontSize: 26, fontWeight: "900", marginTop: 22 },
   subtitle: { color: "#64748B", fontSize: 13, lineHeight: 19, marginTop: 6 },
