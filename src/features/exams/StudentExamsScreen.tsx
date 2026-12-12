@@ -58,7 +58,7 @@ export function StudentExamsScreen() {
   const [online, setOnline] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "failed" | "offline">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const answersRef = useRef<Record<string, number>>({});
   const savedAnswersRef = useRef<Record<string, number>>({});
@@ -174,7 +174,7 @@ export function StudentExamsScreen() {
           }
         }
         if (pendingAnswersRef.current) {
-          setAutoSaveStatus(online ? "failed" : "failed");
+          setAutoSaveStatus(online ? "failed" : "offline");
           return false;
         }
         setAutoSaveStatus("saved");
@@ -209,7 +209,7 @@ export function StudentExamsScreen() {
     );
     await localDraftQueue.current;
     if (!online) {
-      setAutoSaveStatus("failed");
+      setAutoSaveStatus("offline");
       return false;
     }
     return drainSaveQueue();
@@ -414,7 +414,7 @@ export function StudentExamsScreen() {
         <Text style={styles.subtitle}>Deadline: {new Date(active.deadline).toLocaleString()}</Text>
         <Text style={[styles.timer, { color: remainingMs < 5 * 60000 ? "#B91C1C" : primaryColor }]}>Time remaining: {countdown}</Text>
         <Text style={styles.autoSave}>
-          {!online ? "Offline · answers backed up on this device; waiting to sync" : autoSaveStatus === "saving" ? "Saving your answers…" : autoSaveStatus === "saved" ? "All answers saved" : autoSaveStatus === "failed" ? "Some answers are not saved · retrying when connected" : "Answers will save automatically"}
+          {!online || autoSaveStatus === "offline" ? "Offline · answers backed up on this device; waiting to sync" : autoSaveStatus === "saving" ? "Saving your answers…" : autoSaveStatus === "saved" ? "All answers saved" : autoSaveStatus === "failed" ? "Some answers are not saved · retrying when connected" : "Answers will save automatically"}
         </Text>
         {!!active.exam.instructions && <Text style={styles.instructions}>{active.exam.instructions}</Text>}
         {!!error && <Text style={styles.error}>{error}</Text>}
