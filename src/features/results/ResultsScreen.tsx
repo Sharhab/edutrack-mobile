@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -11,6 +11,7 @@ import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
+import { useFocusEffect } from "expo-router";
 
 type Child = { _id: string; firstName?: string; middleName?: string; lastName?: string; admissionNumber?: string };
 type ResultItem = {
@@ -121,10 +122,10 @@ export function ResultsScreen({ role }: Props) {
     }
   }, [role, user?.id, user?.studentId, partition, studentId]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     void load();
     return () => { requestGeneration.current += 1; };
-  }, [load]);
+  }, [load]));
 
   const selectedChild = children.find((child) => child._id === studentId);
   const publishedResults = useMemo(() => role === "parent" ? results : results.filter((result) => result.published === true || result.status === "published"), [role, results]);
