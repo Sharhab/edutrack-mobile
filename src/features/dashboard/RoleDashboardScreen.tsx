@@ -20,7 +20,7 @@ import { offlineRepository } from "@/database/offlineRepository";
 import type { UserRole } from "@/types/roles";
 
 type Props = { role: UserRole; title: string };
-type SchoolBranding = { schoolName?: string; logoUrl?: string; motto?: string; currentSession?: string; currentTerm?: string; themeColor?: string; brandColors?: { primary?: string; secondary?: string; accent?: string; background?: string; surface?: string; text?: string } };
+type SchoolBranding = { schoolName?: string; logoUrl?: string; principalName?: string; motto?: string; currentSession?: string; currentTerm?: string; themeColor?: string; brandColors?: { primary?: string; secondary?: string; accent?: string; background?: string; surface?: string; text?: string } };
 type AcademicSession = { _id: string; name: string; isCurrent?: boolean };
 type AcademicTerm = { _id: string; name: string; isCurrent?: boolean; order?: number };
 type BillingReminder = { subscriptionStatus?: string; daysLeft?: number | null; trialEndsAt?: string | null; subscriptionExpiresAt?: string | null; studentPlan?: { studentCount: number; currentPlan: string; planLimit: number | null; requiredPlan: string | null; needsPlanUpgrade: boolean } };
@@ -460,6 +460,9 @@ export function RoleDashboardScreen({ role, title }: Props) {
             {!!(displayedSession || displayedTerm) && (
               <Text numberOfLines={1} style={styles.periodText}>{[displayedSession, displayedTerm].filter(Boolean).join(" · ")}</Text>
             )}
+            {role === "student" && !!schoolBranding?.principalName?.trim() && (
+              <Text numberOfLines={1} style={styles.principalText}>Principal: {schoolBranding.principalName.trim()}</Text>
+            )}
           </View>
         </View>
         <View style={styles.headerActions}>
@@ -480,10 +483,29 @@ export function RoleDashboardScreen({ role, title }: Props) {
         </Pressable>
       </View>
 
-      <View style={styles.hero}>
-        <Text style={styles.greeting}>Hello, {firstName}</Text>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.description}>{roleDescriptions[role]}</Text>
+      <View style={[styles.hero, role === "student" && styles.studentHero]}>
+        {role === "student" ? (
+          <View style={styles.studentHeroIdentity}>
+            {schoolLogoUrl && !logoLoadFailed ? (
+              <Image source={{ uri: schoolLogoUrl }} style={styles.studentHeroLogo} resizeMode="contain" onError={() => setLogoLoadFailed(true)} />
+            ) : (
+              <View style={[styles.studentHeroLogo, styles.studentHeroLogoFallback, { backgroundColor: `${brandColor}18` }]}>
+                <Text style={[styles.logoFallbackText, { color: brandColor }]}>{(schoolBranding?.schoolName || "S").slice(0, 1).toUpperCase()}</Text>
+              </View>
+            )}
+            <View style={styles.studentHeroCopy}>
+              <Text numberOfLines={1} style={[styles.studentHeroSchool, { color: brandColor }]}>{schoolBranding?.schoolName || "Your School"}</Text>
+              <Text style={styles.studentHeroTitle}>Welcome, {firstName}!</Text>
+              <Text style={styles.studentHeroDescription}>Your academic dashboard</Text>
+            </View>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.greeting}>Hello, {firstName}</Text>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.description}>{roleDescriptions[role]}</Text>
+          </>
+        )}
         {(offline || isOfflineSession) && (
           <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
         )}
@@ -752,6 +774,7 @@ const styles = StyleSheet.create({
   identityText: { flex: 1, minWidth: 0 },
   schoolName: { color: "#102A43", fontSize: 16, fontWeight: "900", letterSpacing: -0.2, lineHeight: 20 },
   periodText: { color: "#64748B", fontSize: 10, fontWeight: "600", marginTop: 3 },
+  principalText: { color: "#0B6E99", fontSize: 11, fontWeight: "700", marginTop: 3 },
   headerActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8, marginLeft: "auto", flexShrink: 0 },
   headerIconButton: { width: 34, height: 34, borderRadius: 11, backgroundColor: "#EAF3F8", alignItems: "center", justifyContent: "center" },
   headerIconText: { color: "#0B6E99", fontSize: 19, fontWeight: "800" },
@@ -763,6 +786,14 @@ const styles = StyleSheet.create({
   signOut: { backgroundColor: "#E8F1F7", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   signOutText: { color: "#0B6E99", fontSize: 12, fontWeight: "800" },
   hero: { backgroundColor: "#0B6E99", borderRadius: 20, padding: 22, marginTop: 17 },
+  studentHero: { backgroundColor: "#101B31", borderWidth: 1, borderColor: "#D6A21E", padding: 18 },
+  studentHeroIdentity: { flexDirection: "row", alignItems: "center", gap: 13 },
+  studentHeroLogo: { width: 68, height: 68, borderRadius: 17, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0" },
+  studentHeroLogoFallback: { alignItems: "center", justifyContent: "center" },
+  studentHeroCopy: { flex: 1, minWidth: 0 },
+  studentHeroSchool: { fontSize: 14, fontWeight: "800", marginBottom: 5 },
+  studentHeroTitle: { color: "#FFFFFF", fontSize: 21, fontWeight: "900", lineHeight: 27 },
+  studentHeroDescription: { color: "#CBD5E1", fontSize: 13, marginTop: 5 },
   studentPlanReminder: { backgroundColor: "#FFFBEB", borderColor: "#FCD34D", borderWidth: 1, borderRadius: 15, padding: 13, marginTop: 13, gap: 10 },
   studentPlanReminderTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   studentPlanReminderIcon: { color: "#92400E", backgroundColor: "#FEF3C7", width: 30, height: 30, borderRadius: 9, textAlign: "center", textAlignVertical: "center", fontSize: 18, fontWeight: "900", overflow: "hidden" },
