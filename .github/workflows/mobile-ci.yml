@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/mobile-secure-auth
+      - feat/**
   pull_request:
     types: [opened, synchronize, reopened, edited]
     branches:
