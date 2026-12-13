@@ -15,7 +15,7 @@ import { sessionStorage } from "@/services/session";
 
 type Tenant = { _id: string; name: string; slug?: string };
 type Plan = "starter" | "growth" | "premium";
-type Cycle = "monthly" | "quarterly" | "yearly";
+type Cycle = "monthly" | "termly" | "annually" | "quarterly" | "yearly";
 type Status = "trial" | "active" | "expired" | "pending" | "cancelled" | "past_due";
 
 type Subscription = {
@@ -163,9 +163,14 @@ export function SuperAdminSubscriptionsScreen() {
         </View>
         <Text style={styles.formLabel}>Billing cycle</Text>
         <View style={styles.choices}>
-          {(["monthly", "quarterly", "yearly"] as Cycle[]).map((item) => (
+          {(["monthly", "termly", "annually"] as Cycle[]).map((item) => (
             <Pressable key={item} onPress={() => setBillingCycle(item)}><Text style={[styles.choice, billingCycle === item && styles.choiceActive]}>{item}</Text></Pressable>
           ))}
+          {billingCycle === "quarterly" || billingCycle === "yearly" ? (
+            <Pressable onPress={() => setBillingCycle(billingCycle)}>
+              <Text style={[styles.choice, styles.choiceActive]}>{billingCycle} (legacy)</Text>
+            </Pressable>
+          ) : null}
         </View>
         <Text style={styles.formLabel}>Status</Text>
         <View style={styles.choices}>
