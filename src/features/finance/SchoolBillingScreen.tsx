@@ -5,6 +5,7 @@ import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
+import { getEnrolmentPrice, type EduTrackBillingCycle } from "@/features/onboarding/enrolmentPricing";
 
 type Subscription = {
   plan?: string;
@@ -19,6 +20,7 @@ type Subscription = {
   trialEndsAt?: string | null;
   subscriptionStartedAt?: string | null;
   subscriptionExpiresAt?: string | null;
+  studentPlan?: { studentCount?: number; currentPlan?: string };
 };
 type TimelineItem = {
   type: "payment" | "subscription" | "invoice";
@@ -63,8 +65,7 @@ export function SchoolBillingScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
-  const [selectedPlan, setSelectedPlan] = useState<"starter" | "growth" | "premium">("starter");
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "quarterly" | "yearly">("monthly");
+  const [billingCycle, setBillingCycle] = useState<EduTrackBillingCycle>("monthly");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [now, setNow] = useState<number | null>(null);
   const scope = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
@@ -81,11 +82,8 @@ export function SchoolBillingScreen() {
         apiRequest<BillingHistory>("/billing/history", { token }),
       ]);
       const next = { subscription, history };
-      if (["starter", "growth", "premium"].includes(String(subscription?.plan || "").toLowerCase())) {
-        setSelectedPlan(String(subscription?.plan).toLowerCase() as "starter" | "growth" | "premium");
-      }
-      if (["monthly", "quarterly", "yearly"].includes(String(subscription?.billingCycle || "").toLowerCase())) {
-        setBillingCycle(String(subscription?.billingCycle).toLowerCase() as "monthly" | "quarterly" | "yearly");
+      if (["monthly", "termly", "annually"].includes(String(subscription?.billingCycle || "").toLowerCase())) {
+        setBillingCycle(String(subscription?.billingCycle).toLowerCase() as EduTrackBillingCycle);
       }
       setSnapshot(next);
       setOffline(false);
@@ -107,12 +105,7 @@ export function SchoolBillingScreen() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setNow(Date.now()); }, []);
 
-  const pricing = {
-    monthly: { starter: 10000, growth: 25000, premium: 50000 },
-    quarterly: { starter: 27000, growth: 67500, premium: 135000 },
-    yearly: { starter: 96000, growth: 240000, premium: 480000 },
-  };
-  const planRank = { starter: 1, growth: 2, premium: 3 };
+
   const sub = snapshot?.subscription;
   const history = snapshot?.history;
   const timeline = history?.timeline ?? [];
@@ -121,24 +114,21 @@ export function SchoolBillingScreen() {
   const activePaid = sub?.subscriptionStatus === "active" && sub?.isActive === true &&
     sub?.isTrial !== true && !!sub?.subscriptionExpiresAt &&
     now !== null && new Date(sub.subscriptionExpiresAt).getTime() > now;
-  const currentPlan = (sub?.plan || "starter").toLowerCase() as keyof typeof planRank;
-  const downgrade = activePaid && planRank[selectedPlan] < (planRank[currentPlan] || 1);
-  const upgrade = activePaid && planRank[selectedPlan] > (planRank[currentPlan] || 1);
-  const selectedPrice = pricing[billingCycle][selectedPlan];
+  const studentCount = Number(sub?.studentPlan?.studentCount || 0);
+  const selectedPrice = getEnrolmentPrice(studentCount, billingCycle);
 
   async function startCheckout() {
-    if (checkoutLoading || downgrade) return;
+    if (checkoutLoading || selectedPrice == null) return;
     setCheckoutLoading(true);
     setError("");
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
       const callbackUrl = Linking.createURL("subscription-payment-return");
-      const endpoint = upgrade ? "/billing/upgrade" : "/billing/paystack/initialize";
-      const result = await apiRequest<{ authorizationUrl?: string }>(endpoint, {
+      const result = await apiRequest<{ authorizationUrl?: string }>("/billing/paystack/initialize", {
         method: "POST",
         token,
-        body: { plan: selectedPlan, billingCycle, callbackUrl },
+        body: { plan: sub?.plan || "starter", billingCycle, callbackUrl },
       });
       if (!result.authorizationUrl) throw new Error("EduTrack did not return a secure checkout link.");
       await Linking.openURL(result.authorizationUrl);
@@ -179,35 +169,22 @@ export function SchoolBillingScreen() {
             <Metric label="Invoices" value={history?.summary?.totalInvoices ?? 0} />
           </View>
           <View style={styles.panel}>
-            <Text style={styles.sectionTitle}>Choose a plan or renew</Text>
-            <Text style={styles.meta}>Subscription payments are separate from student school-fee payments.</Text>
+            <Text style={styles.sectionTitle}>Subscription pricing</Text>
+            <Text style={styles.meta}>Pricing is based on your school’s active student count. Subscription payments are separate from student school-fee payments.</Text>
+            <Text style={styles.orderTotal}>Students counted: {studentCount.toLocaleString("en-NG")}</Text>
             <View style={styles.choiceRow}>
-              {(["monthly", "quarterly", "yearly"] as const).map((cycle) => (
+              {(["monthly", "termly", "annually"] as const).map((cycle) => (
                 <Pressable key={cycle} onPress={() => setBillingCycle(cycle)} style={[styles.choice, billingCycle === cycle && styles.choiceSelected]}>
                   <Text style={[styles.choiceText, billingCycle === cycle && styles.choiceTextSelected]}>{cycle}</Text>
-                  {cycle === "quarterly" && <Text style={styles.choiceHint}>Save 10%</Text>}
-                  {cycle === "yearly" && <Text style={styles.choiceHint}>Save 20%</Text>}
+                  {cycle === "annually" && <Text style={styles.choiceHint}>10% discount</Text>}
                 </Pressable>
               ))}
             </View>
-            {(["starter", "growth", "premium"] as const).map((plan) => {
-              const lower = activePaid && planRank[plan] < (planRank[currentPlan] || 1);
-              return (
-                <Pressable key={plan} disabled={lower || checkoutLoading} onPress={() => setSelectedPlan(plan)} style={[styles.planChoice, selectedPlan === plan && styles.planSelected, lower && styles.planDisabled]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.planChoiceTitle}>{plan.toUpperCase()}{sub?.plan === plan ? " · CURRENT" : ""}</Text>
-                    <Text style={styles.meta}>{plan === "starter" ? "For small schools" : plan === "growth" ? "For growing schools" : "Advanced school management"}</Text>
-                  </View>
-                  <Text style={styles.amount}>₦{pricing[billingCycle][plan].toLocaleString("en-NG")}</Text>
-                </Pressable>
-              );
-            })}
-            {downgrade && <Text style={styles.error}>Downgrading an active paid subscription is unavailable. Contact support for assistance.</Text>}
-            <Text style={styles.orderTotal}>Total: ₦{selectedPrice.toLocaleString("en-NG")} / {billingCycle}</Text>
-            <Pressable disabled={checkoutLoading || downgrade} onPress={() => void startCheckout()} style={[styles.checkoutButton, (checkoutLoading || downgrade) && styles.buttonDisabled]}>
-              <Text style={styles.checkoutText}>{checkoutLoading ? "Opening secure checkout…" : upgrade ? "Upgrade plan with Paystack" : "Renew / continue with Paystack"}</Text>
+            {selectedPrice == null ? <Text style={styles.error}>{studentCount > 2000 ? "Custom pricing is required for schools with more than 2,000 students. Contact EduTrack." : "A valid student count is not available. Update the school enrolment count before checkout."}</Text> : <Text style={styles.orderTotal}>Total: ₦{selectedPrice.toLocaleString("en-NG")} / {billingCycle}</Text>}
+            <Pressable disabled={checkoutLoading || selectedPrice == null} onPress={() => void startCheckout()} style={[styles.checkoutButton, (checkoutLoading || selectedPrice == null) && styles.buttonDisabled]}>
+              <Text style={styles.checkoutText}>{checkoutLoading ? "Opening secure checkout…" : "Continue to Paystack"}</Text>
             </Pressable>
-            <Text style={styles.meta}>Your plan changes only after EduTrack verifies successful payment with Paystack.</Text>
+            <Text style={styles.meta}>EduTrack recalculates the amount on the server and activates the subscription only after verified payment.</Text>
           </View>
           <View style={styles.panel}>
             <Text style={styles.sectionTitle}>Subscription details</Text>
