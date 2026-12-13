@@ -8,16 +8,9 @@ import { sessionStorage } from "@/services/session";
 type OnboardingResult = { publicUrl?: string; loginUrl?: string; school?: { name?: string; slug?: string } };
 type PaymentInit = { authorizationUrl: string; reference: string; schoolId: string; amount: number };
 type Plan = "starter" | "growth" | "premium";
-type BillingCycle = "monthly" | "quarterly" | "yearly";
-
-const PLAN_PRICING = {
-  monthly: { starter: 10000, growth: 25000, premium: 50000 },
-  quarterly: { starter: 27000, growth: 67500, premium: 135000 },
-  yearly: { starter: 96000, growth: 240000, premium: 480000 },
-} as const;
+type BillingCycle = "monthly" | "termly" | "annually";
 const MAX_LOGO_SIZE = 2 * 1024 * 1024;
 const ALLOWED_LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const formatNaira = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
 
 export function SchoolOnboardingScreen() {
   const router = useRouter();
@@ -35,6 +28,7 @@ export function SchoolOnboardingScreen() {
   const [themeColor, setThemeColor] = useState("#06b6d4");
   const [plan, setPlan] = useState<Plan>("starter");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
+  const [studentCount, setStudentCount] = useState("");
   const [isTrial, setIsTrial] = useState(true);
   const [logo, setLogo] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [logoError, setLogoError] = useState("");
@@ -58,6 +52,7 @@ export function SchoolOnboardingScreen() {
       themeColor: themeColor.trim(),
       plan,
       billingCycle,
+      studentCount,
     };
     if (includeCallback) fields.callbackUrl = process.env.EXPO_PUBLIC_ONBOARDING_CALLBACK_URL || "edutrack://onboarding-payment-return";
     Object.entries(fields).forEach(([key, value]) => data.append(key, value));
@@ -82,6 +77,12 @@ export function SchoolOnboardingScreen() {
     return "";
   }
 
+  function validateStepTwo() {
+    const count = Number(studentCount);
+    if (!Number.isSafeInteger(count) || count < 1) return "Enter a valid whole-number student count greater than zero.";
+    return "";
+  }
+
   function validateStepThree() {
     if (password.length < 6) return "The administrator password must contain at least 6 characters.";
     if (password !== confirmPassword) return "The administrator passwords do not match.";
@@ -91,15 +92,18 @@ export function SchoolOnboardingScreen() {
 
   function continueStep() {
     setError("");
-    const validation = step === 1 ? validateStepOne() : step === 3 ? validateStepThree() : "";
+    const validation = step === 1 ? validateStepOne() : step === 2 ? validateStepTwo() : validateStepThree();
     if (validation) { setError(validation); return; }
     if (step < 3) setStep((step + 1) as 2 | 3);
   }
 
   async function submitOnboarding() {
     setError("");
-    const validation = validateStepOne() || validateStepThree();
-    if (validation) { setError(validation); setStep(validation === validateStepOne() ? 1 : 3); return; }
+    const stepOneError = validateStepOne();
+    const stepTwoError = validateStepTwo();
+    const stepThreeError = validateStepThree();
+    const validation = stepOneError || stepTwoError || stepThreeError;
+    if (validation) { setError(validation); setStep(stepOneError ? 1 : stepTwoError ? 2 : 3); return; }
     setBusy(true);
     try {
       if (isTrial) {
@@ -156,8 +160,6 @@ export function SchoolOnboardingScreen() {
       setError("Unable to open the school portal. Please check your internet connection or use the portal link shown below.");
     }
   }
-
-  const price = PLAN_PRICING[billingCycle][plan];
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -238,14 +240,15 @@ export function SchoolOnboardingScreen() {
           {step === 2 && (
             <View style={styles.panel}>
               <Text style={styles.section}>Choose your subscription plan</Text>
-              <Text style={styles.subtitle}>Select the plan and billing cycle that suit your school.</Text>
+              <Text style={styles.subtitle}>Enter your current student enrolment and choose a billing period. Your final price will be calculated by EduTrack after the pricing schedule is approved.</Text>
+              <Text style={styles.label}>Number of students</Text>
+              <TextInput value={studentCount} onChangeText={setStudentCount} style={styles.input} keyboardType="number-pad" inputMode="numeric" maxLength={5} placeholder="e.g. 150" />
               <View style={styles.choices}>{(["starter", "growth", "premium"] as const).map((item) => <Pressable key={item} onPress={() => setPlan(item)}><Text style={[styles.choice, plan === item && styles.choiceActive]}>{item.toUpperCase()}</Text></Pressable>)}</View>
               <Text style={styles.label}>Billing cycle</Text>
-              <View style={styles.choices}>{(["monthly", "quarterly", "yearly"] as const).map((item) => <Pressable key={item} onPress={() => setBillingCycle(item)}><Text style={[styles.choice, billingCycle === item && styles.choiceActive]}>{item}</Text></Pressable>)}</View>
-              <View style={styles.priceCard}>
-                <Text style={styles.priceLabel}>TOTAL DUE FOR {billingCycle.toUpperCase()}</Text>
-                <Text style={styles.price}>{formatNaira(price)}</Text>
-                <Text style={styles.priceNote}>Price shown before checkout. Paystack will confirm the final amount before payment.</Text>
+              <View style={styles.choices}>{(["monthly", "termly", "annually"] as const).map((item) => <Pressable key={item} onPress={() => setBillingCycle(item)}><Text style={[styles.choice, billingCycle === item && styles.choiceActive]}>{item}</Text></Pressable>)}</View>
+              <View style={styles.pricingNotice}>
+                <Text style={styles.pricingNoticeTitle}>Enrolment-based pricing</Text>
+                <Text style={styles.priceNote}>Your subscription will be priced using the student count above. The server calculates the payable amount; no unapproved price is displayed here.</Text>
               </View>
               <Text style={styles.note}>You can go back to review your school details without losing your entries.</Text>
             </View>
@@ -265,8 +268,8 @@ export function SchoolOnboardingScreen() {
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>School</Text><Text style={styles.summaryValue}>{schoolName || "—"}</Text></View>
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Portal</Text><Text style={styles.summaryValue}>{slug ? `${slug}.edutrack.cloud` : "—"}</Text></View>
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Administrator</Text><Text style={styles.summaryValue}>{[firstName, lastName].filter(Boolean).join(" ") || "—"}</Text></View>
-                <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Plan</Text><Text style={styles.summaryValue}>{plan.toUpperCase()} · {billingCycle}</Text></View>
-                <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Subscription</Text><Text style={styles.summaryValue}>{formatNaira(price)}</Text></View>
+                <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Students</Text><Text style={styles.summaryValue}>{studentCount}</Text></View>
+                <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Billing period</Text><Text style={styles.summaryValue}>{billingCycle}</Text></View>
                 <Text style={styles.label}>How would you like to start?</Text>
                 <Pressable onPress={() => setIsTrial(true)} style={[styles.option, isTrial && styles.optionActive]}>
                   <View style={styles.optionTop}><Text style={styles.optionTitle}>7-day free trial</Text><Text style={styles.optionCheck}>{isTrial ? "●" : "○"}</Text></View>
@@ -274,7 +277,7 @@ export function SchoolOnboardingScreen() {
                 </Pressable>
                 <Pressable onPress={() => setIsTrial(false)} style={[styles.option, !isTrial && styles.optionActive]}>
                   <View style={styles.optionTop}><Text style={styles.optionTitle}>Activate paid subscription</Text><Text style={styles.optionCheck}>{!isTrial ? "●" : "○"}</Text></View>
-                  <Text style={styles.optionDescription}>Continue to secure Paystack checkout for {formatNaira(price)}.</Text>
+                  <Text style={styles.optionDescription}>Continue to secure Paystack checkout. EduTrack will calculate the amount from your enrolment.</Text>
                 </Pressable>
               </View>
             </>
@@ -319,9 +322,8 @@ const styles = StyleSheet.create({
   secondaryText: { color: "#0E7490", fontSize: 11, fontWeight: "900" },
   removeLogo: { alignSelf: "flex-start", paddingVertical: 8 },
   removeLogoText: { color: "#B91C1C", fontSize: 10, fontWeight: "800" },
-  priceCard: { backgroundColor: "#EFF8FC", borderRadius: 10, padding: 13, marginTop: 16 },
-  priceLabel: { color: "#64748B", fontSize: 9, fontWeight: "900", letterSpacing: 0.7 },
-  price: { color: "#075985", fontSize: 25, fontWeight: "900", marginTop: 5 },
+  pricingNotice: { backgroundColor: "#EFF8FC", borderRadius: 10, padding: 13, marginTop: 16 },
+  pricingNoticeTitle: { color: "#075985", fontSize: 12, fontWeight: "900", marginBottom: 5 },
   priceNote: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 5 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, fontSize: 10, fontWeight: "900" },
