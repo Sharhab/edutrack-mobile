@@ -109,17 +109,26 @@ export function SchoolOnboardingScreen() {
 
   async function submitOnboarding() {
     setError("");
-    const validation =
-      validateStepOne() ||
-      (!Number.isSafeInteger(Number(studentCount)) || Number(studentCount) < 1
-        ? "Enter a valid student count."
-        : price === null
-          ? "Schools above 2,000 students require a custom quote. Please contact EduTrack."
-          : "") ||
-      validateStepThree();
-    if (validation) {
-      setError(validation);
-      setStep(validateStepOne() ? 1 : 3);
+    const stepOneError = validateStepOne();
+    if (stepOneError) {
+      setError(stepOneError);
+      setStep(1);
+      return;
+    }
+    if (!Number.isSafeInteger(Number(studentCount)) || Number(studentCount) < 1) {
+      setError("Enter a valid student count.");
+      setStep(2);
+      return;
+    }
+    if (price === null) {
+      setError("Schools above 2,000 students require a custom quote. Please contact EduTrack.");
+      setStep(2);
+      return;
+    }
+    const stepThreeError = validateStepThree();
+    if (stepThreeError) {
+      setError(stepThreeError);
+      setStep(3);
       return;
     }
     setBusy(true);
