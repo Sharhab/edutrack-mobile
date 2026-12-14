@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
+import EduTrackWordmark from "@/components/EduTrackWordmark";
 import type { UserRole } from "@/types/roles";
 
 const roles: { value: UserRole; label: string }[] = [
@@ -41,7 +42,7 @@ export default function SignInScreen() {
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
-        <Pressable onLongPress={() => setShowSuperAdminLogin(true)} delayLongPress={1800} accessibilityLabel="EduTrack"><Text style={styles.brand}>EduTrack</Text></Pressable>
+        <Pressable onLongPress={() => setShowSuperAdminLogin(true)} delayLongPress={1800} accessibilityRole="button" accessibilityLabel="EduTrack logo. Press and hold for administrator access." style={styles.logoPressable}><EduTrackWordmark /></Pressable>
         <Text style={styles.heading}>Welcome back</Text>
         <Text style={styles.subheading}>Sign in to your school account</Text>
       </View>
@@ -79,7 +80,7 @@ export default function SignInScreen() {
 const styles = StyleSheet.create({
   page: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 44, backgroundColor: "#F5F8FC" },
   header: { marginBottom: 28 },
-  brand: { color: "#0B6E99", fontSize: 19, fontWeight: "800", letterSpacing: 0.5 },
+  logoPressable: { width: "100%", maxWidth: 270, height: 88, alignSelf: "center", justifyContent: "center" },
   heading: { color: "#0F172A", fontSize: 34, fontWeight: "800", marginTop: 14, letterSpacing: -0.8 },
   subheading: { color: "#64748B", fontSize: 17, marginTop: 7 },
   label: { color: "#334155", fontSize: 15, fontWeight: "700", marginBottom: 9, marginTop: 19 },
