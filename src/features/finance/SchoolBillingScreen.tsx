@@ -76,10 +76,17 @@ export function SchoolBillingScreen() {
     try {
       const token = await sessionStorage.getToken();
       if (!token) throw new Error("Please sign in again.");
-      const [subscription, history] = await Promise.all([
-        apiRequest<Subscription>("/billing/current", { token }),
-        apiRequest<BillingHistory>("/billing/history", { token }),
-      ]);
+      // Current billing is the authoritative source for status, active-student
+      // count and all three pricing quotes. History is supplementary and must
+      // not hide a valid subscription quote when its endpoint is temporarily down.
+      const subscription = await apiRequest<Subscription>("/billing/current", { token });
+      let history: BillingHistory = { timeline: [], summary: {} };
+      try {
+        history = await apiRequest<BillingHistory>("/billing/history", { token });
+      } catch {
+        // Keep the live subscription and checkout available; show an empty
+        // timeline until the user refreshes successfully.
+      }
       const pricingQuotes = (subscription as Subscription & { pricingQuotes?: BillingSnapshot["pricingQuotes"] }).pricingQuotes;
       const studentPlan = (subscription as Subscription & { studentPlan?: BillingSnapshot["studentPlan"] }).studentPlan;
       const next = { subscription, history, pricingQuotes, studentPlan };
@@ -115,7 +122,7 @@ export function SchoolBillingScreen() {
   const studentCount = snapshot?.studentPlan?.studentCount ?? quote?.studentCount ?? 0;
 
   async function startCheckout() {
-    if (checkoutLoading || quote?.customPricingRequired || quote?.supported === false) return;
+    if (checkoutLoading || offline || quote?.customPricingRequired || quote?.supported !== true || quote?.amount == null) return;
     setCheckoutLoading(true);
     setError("");
     try {
@@ -190,8 +197,8 @@ export function SchoolBillingScreen() {
                 {billingCycle === "annually" && <Text style={styles.meta}>Annual billing includes a 10% discount.</Text>}
               </>
             ) : <Text style={styles.error}>A valid student count is not available. Refresh billing or contact support before payment.</Text>}
-            <Pressable disabled={checkoutLoading || quote?.customPricingRequired || quote?.amount == null || quote?.supported === false} onPress={() => void startCheckout()} style={[styles.checkoutButton, (checkoutLoading || quote?.customPricingRequired || quote?.amount == null || quote?.supported === false) && styles.buttonDisabled]}>
-              <Text style={styles.checkoutText}>{checkoutLoading ? "Opening secure checkout…" : "Renew / continue with Paystack"}</Text>
+            <Pressable disabled={checkoutLoading || offline || quote?.customPricingRequired || quote?.amount == null || quote?.supported !== true} onPress={() => void startCheckout()} style={[styles.checkoutButton, (checkoutLoading || offline || quote?.customPricingRequired || quote?.amount == null || quote?.supported !== true) && styles.buttonDisabled]}>
+              <Text style={styles.checkoutText}>{checkoutLoading ? "Opening secure checkout…" : offline ? "Connect to the internet to pay" : "Renew / continue with Paystack"}</Text>
             </Pressable>
             <Text style={styles.meta}>The backend recalculates the amount from the current student roster and confirms payment with Paystack.</Text>
           </View>
