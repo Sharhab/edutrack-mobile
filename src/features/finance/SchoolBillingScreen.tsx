@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import * as Linking from "expo-linking";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
-import { formatNaira, type BillingCycle } from "@/utils/enrolmentPricing";
 
 type Subscription = {
   plan?: string;
@@ -41,8 +39,7 @@ type BillingHistory = {
   timeline?: TimelineItem[];
   summary?: { totalPayments?: number; totalSubscriptions?: number; totalInvoices?: number };
 };
-type EnrolmentQuote = { supported?: boolean; customPricingRequired?: boolean; amount?: number; minStudents?: number; maxStudents?: number; studentCount?: number; reason?: string };
-type BillingSnapshot = { subscription: Subscription | null; history: BillingHistory; pricingQuotes?: Partial<Record<BillingCycle, EnrolmentQuote>>; studentPlan?: { studentCount?: number; currentPlan?: string; planLimit?: number | null; requiredPlan?: string | null; needsPlanUpgrade?: boolean } };
+type BillingSnapshot = { subscription: Subscription | null; history: BillingHistory };
 
 function money(value?: number) {
   return value == null ? "—" : `₦${Number(value).toLocaleString("en-NG")}`;
@@ -67,8 +64,6 @@ export function SchoolBillingScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
   const scope = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
 
   const load = useCallback(async (manual = false) => {
@@ -89,13 +84,7 @@ export function SchoolBillingScreen() {
         // Keep the live subscription and checkout available; show an empty
         // timeline until the user refreshes successfully.
       }
-      const pricingQuotes = (subscription as Subscription & { pricingQuotes?: BillingSnapshot["pricingQuotes"] }).pricingQuotes;
-      const studentPlan = (subscription as Subscription & { studentPlan?: BillingSnapshot["studentPlan"] }).studentPlan;
-      const next = { subscription, history, pricingQuotes, studentPlan };
-      const currentCycle = String(subscription?.billingCycle || "").toLowerCase();
-      if (["monthly", "termly", "annually"].includes(currentCycle)) setBillingCycle(currentCycle as BillingCycle);
-      else if (currentCycle === "quarterly") setBillingCycle("termly");
-      else if (currentCycle === "yearly") setBillingCycle("annually");
+      const next = { subscription, history };
       setSnapshot(next);
       setOffline(false);
       await offlineRepository.putCache(scope, "school-billing", "overview", next, 5 * 60 * 1000);
@@ -120,31 +109,6 @@ export function SchoolBillingScreen() {
   const timeline = history?.timeline ?? [];
   const status = label(sub?.subscriptionStatus);
   const expiry = sub?.isTrial ? sub?.trialEndsAt : sub?.subscriptionExpiresAt;
-  const quote = snapshot?.pricingQuotes?.[billingCycle];
-  const studentCount = snapshot?.studentPlan?.studentCount ?? quote?.studentCount ?? 0;
-
-  async function startCheckout() {
-    if (checkoutLoading || offline || quote?.customPricingRequired || quote?.supported !== true || quote?.amount == null) return;
-    setCheckoutLoading(true);
-    setError("");
-    try {
-      const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
-      const callbackUrl = Linking.createURL("subscription-payment-return");
-      const result = await apiRequest<{ authorizationUrl?: string }>("/billing/paystack/initialize", {
-        method: "POST",
-        token,
-        body: { plan: sub?.plan || "starter", billingCycle, callbackUrl },
-      });
-      if (!result.authorizationUrl) throw new Error("EduTrack did not return a secure checkout link.");
-      await Linking.openURL(result.authorizationUrl);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to start subscription checkout.");
-    } finally {
-      setCheckoutLoading(false);
-    }
-  }
-
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}>
       <Text style={styles.brand}>EduTrack</Text>
