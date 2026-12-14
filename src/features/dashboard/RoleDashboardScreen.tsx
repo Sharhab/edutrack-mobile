@@ -481,6 +481,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Pressable onPress={() => void signOut()} style={styles.headerSignOut} accessibilityRole="button" accessibilityLabel="Sign out"><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
       </View>
+      {brandingError ? <Text style={styles.brandingDiagnostic}>{brandingError} Pull down to retry.</Text> : null}
       <View style={styles.actionBar}>
         <Pressable onPress={() => router.push("./notifications" as never)} style={styles.actionButton}>
           <Text style={styles.actionText}>Alerts</Text>
@@ -763,6 +764,7 @@ const styles = StyleSheet.create({
   logoFallback: { width: 58, height: 58, borderRadius: 15, backgroundColor: "#DCEFF7", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#D6E7F0" },
   logoFallbackText: { color: "#0B6E99", fontSize: 22, fontWeight: "900" },
   identityText: { flex: 1, minWidth: 0 },
+  brandingDiagnostic: { color: "#9A3412", fontSize: 11, marginTop: 8, padding: 10, backgroundColor: "#FFF7ED", borderRadius: 8 },
   schoolName: { color: "#102A43", fontSize: 16, fontWeight: "900", letterSpacing: -0.2, lineHeight: 20 },
   periodText: { color: "#64748B", fontSize: 10, fontWeight: "600", marginTop: 3 },
   headerActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8, marginLeft: "auto", flexShrink: 0 },
