@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import * as Linking from "expo-linking";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
-import { formatNaira, type BillingCycle } from "@/utils/enrolmentPricing";
 
 type Subscription = {
   plan?: string;
@@ -40,8 +39,7 @@ type BillingHistory = {
   timeline?: TimelineItem[];
   summary?: { totalPayments?: number; totalSubscriptions?: number; totalInvoices?: number };
 };
-type EnrolmentQuote = { supported?: boolean; customPricingRequired?: boolean; amount?: number; minStudents?: number; maxStudents?: number; studentCount?: number; reason?: string };
-type BillingSnapshot = { subscription: Subscription | null; history: BillingHistory; pricingQuotes?: Partial<Record<BillingCycle, EnrolmentQuote>>; studentPlan?: { studentCount?: number; currentPlan?: string; planLimit?: number | null; requiredPlan?: string | null; needsPlanUpgrade?: boolean } };
+type BillingSnapshot = { subscription: Subscription | null; history: BillingHistory };
 
 function money(value?: number) {
   return value == null ? "—" : `₦${Number(value).toLocaleString("en-NG")}`;
@@ -60,13 +58,12 @@ function Metric({ label: title, value }: { label: string; value: string | number
 
 export function SchoolBillingScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [snapshot, setSnapshot] = useState<BillingSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
   const scope = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
 
   const load = useCallback(async (manual = false) => {
@@ -87,13 +84,7 @@ export function SchoolBillingScreen() {
         // Keep the live subscription and checkout available; show an empty
         // timeline until the user refreshes successfully.
       }
-      const pricingQuotes = (subscription as Subscription & { pricingQuotes?: BillingSnapshot["pricingQuotes"] }).pricingQuotes;
-      const studentPlan = (subscription as Subscription & { studentPlan?: BillingSnapshot["studentPlan"] }).studentPlan;
-      const next = { subscription, history, pricingQuotes, studentPlan };
-      const currentCycle = String(subscription?.billingCycle || "").toLowerCase();
-      if (["monthly", "termly", "annually"].includes(currentCycle)) setBillingCycle(currentCycle as BillingCycle);
-      else if (currentCycle === "quarterly") setBillingCycle("termly");
-      else if (currentCycle === "yearly") setBillingCycle("annually");
+      const next = { subscription, history };
       setSnapshot(next);
       setOffline(false);
       await offlineRepository.putCache(scope, "school-billing", "overview", next, 5 * 60 * 1000);
@@ -118,31 +109,6 @@ export function SchoolBillingScreen() {
   const timeline = history?.timeline ?? [];
   const status = label(sub?.subscriptionStatus);
   const expiry = sub?.isTrial ? sub?.trialEndsAt : sub?.subscriptionExpiresAt;
-  const quote = snapshot?.pricingQuotes?.[billingCycle];
-  const studentCount = snapshot?.studentPlan?.studentCount ?? quote?.studentCount ?? 0;
-
-  async function startCheckout() {
-    if (checkoutLoading || offline || quote?.customPricingRequired || quote?.supported !== true || quote?.amount == null) return;
-    setCheckoutLoading(true);
-    setError("");
-    try {
-      const token = await sessionStorage.getToken();
-      if (!token) throw new Error("Please sign in again.");
-      const callbackUrl = Linking.createURL("subscription-payment-return");
-      const result = await apiRequest<{ authorizationUrl?: string }>("/billing/paystack/initialize", {
-        method: "POST",
-        token,
-        body: { plan: sub?.plan || "starter", billingCycle, callbackUrl },
-      });
-      if (!result.authorizationUrl) throw new Error("EduTrack did not return a secure checkout link.");
-      await Linking.openURL(result.authorizationUrl);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to start subscription checkout.");
-    } finally {
-      setCheckoutLoading(false);
-    }
-  }
-
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}>
       <Text style={styles.brand}>EduTrack</Text>
@@ -172,36 +138,13 @@ export function SchoolBillingScreen() {
             <Metric label="Subscription records" value={history?.summary?.totalSubscriptions ?? 0} />
             <Metric label="Invoices" value={history?.summary?.totalInvoices ?? 0} />
           </View>
-          <View style={styles.panel}>
-            <Text style={styles.sectionTitle}>Choose a plan or renew</Text>
-            <Text style={styles.meta}>Subscription payments are separate from student school-fee payments. Pricing is based on your active student enrolment.</Text>
-            <View style={styles.studentCountCard}>
-              <Text style={styles.studentCountValue}>{studentCount.toLocaleString("en-NG")}</Text>
-              <Text style={styles.meta}>Active students used for pricing</Text>
-              {snapshot?.studentPlan?.needsPlanUpgrade && <Text style={styles.meta}>Your current legacy plan may need review; pricing remains enrolment-based.</Text>}
+          <Pressable onPress={() => router.push("/(admin)/billing/upgrade" as never)} style={styles.upgradeLink}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.upgradeTitle}>{sub?.subscriptionStatus === "active" ? "Renew or change subscription" : "Choose a subscription"}</Text>
+              <Text style={styles.meta}>View your active student count, select monthly, termly or annual billing, and continue to secure payment.</Text>
             </View>
-            <View style={styles.choiceRow}>
-              {(["monthly", "termly", "annually"] as const).map((cycle) => (
-                <Pressable key={cycle} onPress={() => setBillingCycle(cycle)} style={[styles.choice, billingCycle === cycle && styles.choiceSelected]}>
-                  <Text style={[styles.choiceText, billingCycle === cycle && styles.choiceTextSelected]}>{cycle}</Text>
-                  {cycle === "annually" && <Text style={styles.choiceHint}>Save 10%</Text>}
-                </Pressable>
-              ))}
-            </View>
-            {quote?.customPricingRequired ? (
-              <Text style={styles.error}>More than 2,000 students requires a custom EduTrack quote. Contact support to arrange pricing.</Text>
-            ) : quote?.amount != null ? (
-              <>
-                <Text style={styles.meta}>Applicable enrolment tier: {quote.minStudents?.toLocaleString("en-NG")}–{quote.maxStudents?.toLocaleString("en-NG")} students</Text>
-                <Text style={styles.orderTotal}>Total: {formatNaira(quote.amount)} / {billingCycle}</Text>
-                {billingCycle === "annually" && <Text style={styles.meta}>Annual billing includes a 10% discount.</Text>}
-              </>
-            ) : <Text style={styles.error}>A valid student count is not available. Refresh billing or contact support before payment.</Text>}
-            <Pressable disabled={checkoutLoading || offline || quote?.customPricingRequired || quote?.amount == null || quote?.supported !== true} onPress={() => void startCheckout()} style={[styles.checkoutButton, (checkoutLoading || offline || quote?.customPricingRequired || quote?.amount == null || quote?.supported !== true) && styles.buttonDisabled]}>
-              <Text style={styles.checkoutText}>{checkoutLoading ? "Opening secure checkout…" : offline ? "Connect to the internet to pay" : "Renew / continue with Paystack"}</Text>
-            </Pressable>
-            <Text style={styles.meta}>The backend recalculates the amount from the current student roster and confirms payment with Paystack.</Text>
-          </View>
+            <Text style={styles.upgradeArrow}>›</Text>
+          </Pressable>
           <View style={styles.panel}>
             <Text style={styles.sectionTitle}>Subscription details</Text>
             <Detail label="Billing status" value={label(sub?.billingStatus)} />
@@ -294,4 +237,7 @@ const styles = StyleSheet.create({
   empty: { backgroundColor: "#FFFFFF", borderRadius: 12, padding: 18 },
   emptyTitle: { color: "#1E293B", fontSize: 13, fontWeight: "900" },
   notice: { color: "#64748B", backgroundColor: "#E8EEF4", borderRadius: 10, padding: 12, fontSize: 10, lineHeight: 16, marginTop: 18 },
+  upgradeLink: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#B9DCEB", borderRadius: 13, padding: 16, marginTop: 17 },
+  upgradeTitle: { color: "#075985", fontSize: 14, fontWeight: "900" },
+  upgradeArrow: { color: "#0B6E99", fontSize: 28, fontWeight: "700" },
 });

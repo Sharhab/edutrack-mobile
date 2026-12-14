@@ -435,6 +435,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Enter results", href: "./results" },
       { label: "Report cards", href: "./report-cards" },
       { label: "Trait assessments", href: "./trait-assessments" },
+      { label: "AI lesson notes", href: "./lesson-notes" },
     );
   } else if (role === "student") {
     shortcuts.push(
