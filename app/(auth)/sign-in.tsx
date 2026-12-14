@@ -9,13 +9,13 @@ const roles: { value: UserRole; label: string }[] = [
   { value: "teacher", label: "Teacher" },
   { value: "student", label: "Student" },
   { value: "parent", label: "Parent" },
-  { value: "super_admin", label: "Super Admin" },
 ];
 
 export default function SignInScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
   const [role, setRole] = useState<UserRole>("school_admin");
+  const [showSuperAdminLogin, setShowSuperAdminLogin] = useState(false);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -41,7 +41,7 @@ export default function SignInScreen() {
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
-        <Text style={styles.brand}>EduTrack</Text>
+        <Pressable onLongPress={() => setShowSuperAdminLogin(true)} delayLongPress={1800} accessibilityLabel="EduTrack"><Text style={styles.brand}>EduTrack</Text></Pressable>
         <Text style={styles.heading}>Welcome back</Text>
         <Text style={styles.subheading}>Sign in to your school account</Text>
       </View>
@@ -52,6 +52,16 @@ export default function SignInScreen() {
             <Text style={[styles.roleText, role === item.value && styles.roleTextSelected]}>{item.label}</Text>
           </Pressable>
         ))}
+        {showSuperAdminLogin && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: role === "super_admin" }}
+            onPress={() => { setRole("super_admin"); setIdentifier(""); setError(""); }}
+            style={[styles.role, role === "super_admin" && styles.roleSelected]}
+          >
+            <Text style={[styles.roleText, role === "super_admin" && styles.roleTextSelected]}>Super Admin</Text>
+          </Pressable>
+        )}
       </View>
       <Text style={styles.label}>{identifierLabel}</Text>
       <TextInput value={identifier} onChangeText={setIdentifier} autoCapitalize="none" autoCorrect={false} keyboardType={student ? "default" : "email-address"} textContentType={student ? "username" : "emailAddress"} placeholder={student ? "Enter admission number" : "name@example.com"} placeholderTextColor="#94A3B8" style={styles.input} />
