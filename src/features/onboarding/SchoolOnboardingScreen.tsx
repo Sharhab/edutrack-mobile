@@ -105,6 +105,7 @@ export function SchoolOnboardingScreen() {
     const stepThreeError = validateStepThree();
     const validation = stepOneError || stepTwoError || stepThreeError;
     if (validation) { setError(validation); setStep(stepOneError ? 1 : stepTwoError ? 2 : 3); return; }
+    if (!isTrial && enrolmentQuote?.customPricingRequired) { setError("Schools with more than 2,000 students need a custom quote. Please contact EduTrack before starting a paid subscription."); setStep(2); return; }
     setBusy(true);
     try {
       if (isTrial) {
@@ -335,6 +336,8 @@ const styles = StyleSheet.create({
   pricingNotice: { backgroundColor: "#EFF8FC", borderRadius: 10, padding: 13, marginTop: 16 },
   pricingNoticeTitle: { color: "#075985", fontSize: 12, fontWeight: "900", marginBottom: 5 },
   priceNote: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 5 },
+  priceAmount: { color: "#075985", fontSize: 22, fontWeight: "900", marginTop: 7 },
+  disabled: { opacity: 0.45 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, fontSize: 10, fontWeight: "900" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0E7490" },
