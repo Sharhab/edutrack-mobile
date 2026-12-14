@@ -247,12 +247,16 @@ export function RoleDashboardScreen({ role, title }: Props) {
             setLogoLoadFailed(false);
           } else {
             setSchoolBranding(null);
-            setBrandingError("School branding was returned without school details. Pull down to retry.");
+            setBrandingError("School branding was returned without school details. Reopen this dashboard to retry.");
           }
         }
       } catch (caught) {
         if (!cancelled) {
-          setBrandingError(caught instanceof Error ? caught.message : "Unable to load school branding. Pull down to retry.");
+          const message = caught instanceof Error ? caught.message : "Unable to load school branding.";
+          const status = typeof caught === "object" && caught !== null && "status" in caught
+            ? Number((caught as { status?: unknown }).status)
+            : 0;
+          setBrandingError(status > 0 ? "Request failed (" + status + "): " + message : message);
         }
       }
     }
