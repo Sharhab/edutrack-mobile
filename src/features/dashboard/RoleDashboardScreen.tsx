@@ -344,13 +344,12 @@ export function RoleDashboardScreen({ role, title }: Props) {
 
   // The student endpoint returns a profile, not dashboard metrics. Keep those fields in the profile panel.
   const stats = data && role !== "student" ? statsFrom(data, role) : [];
-  const studentPlan = billingReminder?.studentPlan;
-  const showStudentPlanReminder = role === "school_admin" && studentPlan?.needsPlanUpgrade === true && Boolean(studentPlan.requiredPlan);
-  const planLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
   const billingStatus = String(billingReminder?.subscriptionStatus || "").toLowerCase();
   const billingDaysLeft = billingReminder?.daysLeft;
-  const billingExpired = ["expired", "blocked"].includes(billingStatus) ||
-    (billingDaysLeft !== null && billingDaysLeft !== undefined && billingDaysLeft <= 0);
+  const billingBlocked = billingStatus === "blocked";
+  const billingTrialExpired = billingStatus === "trial" && billingDaysLeft !== null && billingDaysLeft !== undefined && billingDaysLeft <= 0;
+  const billingPaidExpired = billingStatus === "expired" || (billingStatus !== "trial" && billingDaysLeft !== null && billingDaysLeft !== undefined && billingDaysLeft <= 0);
+  const billingExpired = billingBlocked || billingTrialExpired || billingPaidExpired;
   const showBillingReminder = role === "school_admin" && (
     billingExpired ||
     (billingDaysLeft !== null && billingDaysLeft !== undefined && billingDaysLeft <= 7)
@@ -362,12 +361,16 @@ export function RoleDashboardScreen({ role, title }: Props) {
     ? new Date(billingExpiryDate).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })
     : null;
   const billingReminderHeading = billingExpired
-    ? billingStatus === "trial" ? "Your free trial has expired" : "Your subscription has expired"
+    ? billingBlocked ? "Your school's billing account is blocked" : billingTrialExpired ? "Your free trial has expired" : "Your subscription has expired"
     : billingStatus === "trial"
       ? billingDaysLeft === 1 ? "Your free trial ends tomorrow" : "Your free trial is ending soon"
       : "Your subscription is ending soon";
   const billingReminderMessage = billingExpired
-    ? "Your trial period has ended. Upgrade your school plan to restore or continue access to EduTrack features."
+    ? billingBlocked
+      ? "Your school's billing account is blocked. Contact EduTrack support for help restoring access."
+      : billingTrialExpired
+        ? "Your free trial has ended. Review your subscription and choose a billing period to continue using EduTrack."
+        : "Your paid subscription has expired. Renew your subscription to continue using EduTrack."
     : billingStatus === "trial"
       ? `Your free trial ends in ${billingDaysLeft} day${billingDaysLeft === 1 ? "" : "s"}. Upgrade now to prepare for uninterrupted access.`
       : `Your subscription expires in ${billingDaysLeft} day${billingDaysLeft === 1 ? "" : "s"}. Renew now to prepare for uninterrupted access.`;
@@ -505,22 +508,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <View style={styles.offlinePill}><Text style={styles.offlineText}>Offline · showing saved information</Text></View>
         )}
       </View>
-      {showStudentPlanReminder && studentPlan && (
-        <View style={styles.studentPlanReminder}>
-          <View style={styles.studentPlanReminderTop}>
-            <Text style={styles.studentPlanReminderIcon}>♙</Text>
-            <View style={styles.studentPlanReminderCopy}>
-              <Text style={styles.studentPlanReminderTitle}>{studentPlan.studentCount.toLocaleString("en-NG")} active students.</Text>
-              <Text style={styles.studentPlanReminderText}>
-                Your {planLabel(studentPlan.currentPlan)} plan{studentPlan.planLimit ? ` supports up to ${studentPlan.planLimit.toLocaleString("en-NG")}` : " has a lower student capacity"}. Upgrade to {planLabel(studentPlan.requiredPlan || "growth")} to match your enrolment.
-              </Text>
-            </View>
-          </View>
-          <Pressable onPress={() => router.push("./billing" as never)} style={styles.studentPlanReminderButton} accessibilityRole="button">
-            <Text style={styles.studentPlanReminderButtonText}>Review plan ›</Text>
-          </Pressable>
-        </View>
-      )}
       {showBillingReminder && (
         <View style={[styles.billingReminder, billingExpired && styles.billingReminderExpired]} accessibilityRole="summary">
           <View style={styles.billingReminderTop}>
