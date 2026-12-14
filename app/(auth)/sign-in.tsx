@@ -80,7 +80,7 @@ export default function SignInScreen() {
 const styles = StyleSheet.create({
   page: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 44, backgroundColor: "#F5F8FC" },
   header: { marginBottom: 28 },
-  logoPressable: { width: "100%", maxWidth: 270, height: 88, alignSelf: "center", justifyContent: "center" },
+  logoPressable: { width: "100%", maxWidth: 270, height: 76, alignSelf: "center", justifyContent: "center" },
   heading: { color: "#0F172A", fontSize: 34, fontWeight: "800", marginTop: 14, letterSpacing: -0.8 },
   subheading: { color: "#64748B", fontSize: 17, marginTop: 7 },
   label: { color: "#334155", fontSize: 15, fontWeight: "700", marginBottom: 9, marginTop: 19 },
