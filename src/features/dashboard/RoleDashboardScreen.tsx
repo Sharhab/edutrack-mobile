@@ -236,7 +236,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
         setBrandingError("");
         const token = await sessionStorage.getToken();
         if (!token) throw new Error("Your sign-in session is unavailable. Sign in again.");
-        const response = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token });
+        const response = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token, bypassCache: true });
         const payload = response as { branding?: SchoolBranding };
         const branding = payload?.branding && typeof payload.branding === "object"
           ? payload.branding
@@ -247,12 +247,16 @@ export function RoleDashboardScreen({ role, title }: Props) {
             setLogoLoadFailed(false);
           } else {
             setSchoolBranding(null);
-            setBrandingError("School branding was returned without school details. Pull down to retry.");
+            setBrandingError("School branding was returned without school details. Reopen this dashboard to retry.");
           }
         }
       } catch (caught) {
         if (!cancelled) {
-          setBrandingError(caught instanceof Error ? caught.message : "Unable to load school branding. Pull down to retry.");
+          const message = caught instanceof Error ? caught.message : "Unable to load school branding.";
+          const status = typeof caught === "object" && caught !== null && "status" in caught
+            ? Number((caught as { status?: unknown }).status)
+            : 0;
+          setBrandingError(status > 0 ? "Request failed (" + status + "): " + message : message);
         }
       }
     }
@@ -481,6 +485,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Pressable onPress={() => void signOut()} style={styles.headerSignOut} accessibilityRole="button" accessibilityLabel="Sign out"><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
       </View>
+      {brandingError ? <Text style={styles.brandingDiagnostic}>{brandingError} Reopen this dashboard to retry.</Text> : null}
       <View style={styles.actionBar}>
         <Pressable onPress={() => router.push("./notifications" as never)} style={styles.actionButton}>
           <Text style={styles.actionText}>Alerts</Text>
@@ -763,6 +768,7 @@ const styles = StyleSheet.create({
   logoFallback: { width: 58, height: 58, borderRadius: 15, backgroundColor: "#DCEFF7", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#D6E7F0" },
   logoFallbackText: { color: "#0B6E99", fontSize: 22, fontWeight: "900" },
   identityText: { flex: 1, minWidth: 0 },
+  brandingDiagnostic: { color: "#9A3412", fontSize: 11, marginTop: 8, padding: 10, backgroundColor: "#FFF7ED", borderRadius: 8 },
   schoolName: { color: "#102A43", fontSize: 16, fontWeight: "900", letterSpacing: -0.2, lineHeight: 20 },
   periodText: { color: "#64748B", fontSize: 10, fontWeight: "600", marginTop: 3 },
   headerActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8, marginLeft: "auto", flexShrink: 0 },
