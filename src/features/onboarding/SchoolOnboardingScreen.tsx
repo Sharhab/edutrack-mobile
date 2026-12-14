@@ -4,11 +4,11 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { apiPublicUpload } from "@/api/client";
 import { sessionStorage } from "@/services/session";
+import { formatNaira, getEnrolmentQuote, type BillingCycle } from "@/utils/enrolmentPricing";
 
 type OnboardingResult = { publicUrl?: string; loginUrl?: string; school?: { name?: string; slug?: string } };
 type PaymentInit = { authorizationUrl: string; reference: string; schoolId: string; amount: number };
 type Plan = "starter" | "growth" | "premium";
-type BillingCycle = "monthly" | "termly" | "annually";
 const MAX_LOGO_SIZE = 2 * 1024 * 1024;
 const ALLOWED_LOGO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
@@ -26,10 +26,11 @@ export function SchoolOnboardingScreen() {
   const [address, setAddress] = useState("");
   const [principalName, setPrincipalName] = useState("");
   const [themeColor, setThemeColor] = useState("#06b6d4");
-  const [plan, setPlan] = useState<Plan>("starter");
+  const plan: Plan = "starter"; // Legacy API field; pricing is based only on enrolment.
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
   const [studentCount, setStudentCount] = useState("");
   const [isTrial, setIsTrial] = useState(true);
+  const enrolmentQuote = getEnrolmentQuote(Number(studentCount), billingCycle);
   const [logo, setLogo] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [logoError, setLogoError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,6 +105,7 @@ export function SchoolOnboardingScreen() {
     const stepThreeError = validateStepThree();
     const validation = stepOneError || stepTwoError || stepThreeError;
     if (validation) { setError(validation); setStep(stepOneError ? 1 : stepTwoError ? 2 : 3); return; }
+    if (!isTrial && enrolmentQuote?.customPricingRequired) { setError("Schools with more than 2,000 students need a custom quote. Please contact EduTrack before starting a paid subscription."); setStep(2); return; }
     setBusy(true);
     try {
       if (isTrial) {
@@ -171,7 +173,7 @@ export function SchoolOnboardingScreen() {
         <View style={styles.progressWrap}>
           <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${(step / 3) * 100}%` }]} /></View>
           <View style={styles.progressLabels}>
-            {(["School details", "Choose plan", "Secure account"] as const).map((label, index) => (
+            {(["School details", "Student pricing", "Secure account"] as const).map((label, index) => (
               <Text key={label} style={[styles.progressLabel, step === index + 1 && styles.progressLabelActive]}>{index + 1}. {label}</Text>
             ))}
           </View>
@@ -239,16 +241,24 @@ export function SchoolOnboardingScreen() {
 
           {step === 2 && (
             <View style={styles.panel}>
-              <Text style={styles.section}>Choose your subscription plan</Text>
-              <Text style={styles.subtitle}>Enter your current student enrolment and choose a billing period. Your final price will be calculated by EduTrack after the pricing schedule is approved.</Text>
+              <Text style={styles.section}>Set your student-based subscription</Text>
+              <Text style={styles.subtitle}>Your subscription price is based on the number of students enrolled, not a Starter, Growth or Premium plan.</Text>
               <Text style={styles.label}>Number of students</Text>
               <TextInput value={studentCount} onChangeText={setStudentCount} style={styles.input} keyboardType="number-pad" inputMode="numeric" maxLength={5} placeholder="e.g. 150" />
-              <View style={styles.choices}>{(["starter", "growth", "premium"] as const).map((item) => <Pressable key={item} onPress={() => setPlan(item)}><Text style={[styles.choice, plan === item && styles.choiceActive]}>{item.toUpperCase()}</Text></Pressable>)}</View>
               <Text style={styles.label}>Billing cycle</Text>
               <View style={styles.choices}>{(["monthly", "termly", "annually"] as const).map((item) => <Pressable key={item} onPress={() => setBillingCycle(item)}><Text style={[styles.choice, billingCycle === item && styles.choiceActive]}>{item}</Text></Pressable>)}</View>
               <View style={styles.pricingNotice}>
-                <Text style={styles.pricingNoticeTitle}>Enrolment-based pricing</Text>
-                <Text style={styles.priceNote}>Your subscription will be priced using the student count above. The server calculates the payable amount; no unapproved price is displayed here.</Text>
+                <Text style={styles.pricingNoticeTitle}>Your enrolment price</Text>
+                {enrolmentQuote?.customPricingRequired ? (
+                  <Text style={styles.priceNote}>More than 2,000 students requires a custom EduTrack quote. Please contact our team before choosing a paid subscription.</Text>
+                ) : enrolmentQuote ? (
+                  <>
+                    <Text style={styles.priceNote}>Students {enrolmentQuote.minStudents.toLocaleString("en-NG")}–{enrolmentQuote.maxStudents.toLocaleString("en-NG")}</Text>
+                    <Text style={styles.priceAmount}>{formatNaira(enrolmentQuote.amount)} / {billingCycle}</Text>
+                    {billingCycle === "annually" && <Text style={styles.priceNote}>Includes a 10% annual discount.</Text>}
+                  </>
+                ) : <Text style={styles.priceNote}>Enter a valid student count to see your price.</Text>}
+                <Text style={styles.priceNote}>Monthly = one-third of termly price, rounded up. Annual = three terms less 10%. Final charge is confirmed by EduTrack&apos;s backend.</Text>
               </View>
               <Text style={styles.note}>You can go back to review your school details without losing your entries.</Text>
             </View>
@@ -270,12 +280,13 @@ export function SchoolOnboardingScreen() {
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Administrator</Text><Text style={styles.summaryValue}>{[firstName, lastName].filter(Boolean).join(" ") || "—"}</Text></View>
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Students</Text><Text style={styles.summaryValue}>{studentCount}</Text></View>
                 <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Billing period</Text><Text style={styles.summaryValue}>{billingCycle}</Text></View>
+                <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Estimated price</Text><Text style={styles.summaryValue}>{enrolmentQuote && !enrolmentQuote.customPricingRequired ? formatNaira(enrolmentQuote.amount) : enrolmentQuote?.customPricingRequired ? "Custom quote" : "—"}</Text></View>
                 <Text style={styles.label}>How would you like to start?</Text>
                 <Pressable onPress={() => setIsTrial(true)} style={[styles.option, isTrial && styles.optionActive]}>
                   <View style={styles.optionTop}><Text style={styles.optionTitle}>7-day free trial</Text><Text style={styles.optionCheck}>{isTrial ? "●" : "○"}</Text></View>
                   <Text style={styles.optionDescription}>Start using EduTrack for 7 days before choosing to pay.</Text>
                 </Pressable>
-                <Pressable onPress={() => setIsTrial(false)} style={[styles.option, !isTrial && styles.optionActive]}>
+                <Pressable onPress={() => setIsTrial(false)} disabled={!!enrolmentQuote?.customPricingRequired} style={[styles.option, !isTrial && styles.optionActive, enrolmentQuote?.customPricingRequired && styles.disabled]}>
                   <View style={styles.optionTop}><Text style={styles.optionTitle}>Activate paid subscription</Text><Text style={styles.optionCheck}>{!isTrial ? "●" : "○"}</Text></View>
                   <Text style={styles.optionDescription}>Continue to secure Paystack checkout. EduTrack will calculate the amount from your enrolment.</Text>
                 </Pressable>
@@ -325,6 +336,7 @@ const styles = StyleSheet.create({
   pricingNotice: { backgroundColor: "#EFF8FC", borderRadius: 10, padding: 13, marginTop: 16 },
   pricingNoticeTitle: { color: "#075985", fontSize: 12, fontWeight: "900", marginBottom: 5 },
   priceNote: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 5 },
+  priceAmount: { color: "#075985", fontSize: 22, fontWeight: "900", marginTop: 7 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, fontSize: 10, fontWeight: "900" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0E7490" },
