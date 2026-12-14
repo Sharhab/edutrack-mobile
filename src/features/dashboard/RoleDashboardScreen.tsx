@@ -236,7 +236,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
         setBrandingError("");
         const token = await sessionStorage.getToken();
         if (!token) throw new Error("Your sign-in session is unavailable. Sign in again.");
-        const response = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token });
+        const response = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token, bypassCache: true });
         const payload = response as { branding?: SchoolBranding };
         const branding = payload?.branding && typeof payload.branding === "object"
           ? payload.branding
