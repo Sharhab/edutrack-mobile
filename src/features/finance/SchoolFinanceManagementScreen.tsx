@@ -108,6 +108,8 @@ export function SchoolFinanceManagementScreen() {
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [selectedFee, setSelectedFee] = useState<StudentFee | null>(null);
   const [paymentClassId, setPaymentClassId] = useState("");
+  const [paymentClassSearch, setPaymentClassSearch] = useState("");
+  const [paymentStudentSearch, setPaymentStudentSearch] = useState("");
   const [paymentStudentId, setPaymentStudentId] = useState("");
   const [paymentStudents, setPaymentStudents] = useState<AssignableStudent[]>([]);
   const [paymentStudentFees, setPaymentStudentFees] = useState<StudentFee[]>([]);
@@ -421,6 +423,7 @@ export function SchoolFinanceManagementScreen() {
   async function loadPaymentStudents(nextClassId: string) {
     setPaymentClassId(nextClassId);
     setPaymentStudentId("");
+    setPaymentStudentSearch("");
     setPaymentStudents([]);
     setPaymentStudentFees([]);
     setSelectedFee(null);
@@ -825,14 +828,36 @@ export function SchoolFinanceManagementScreen() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Record manual payment</Text>
             <Text style={styles.meta}>Follow the same steps as the web portal: select class, student, outstanding fee, amount and payment method.</Text>
-            <Text style={styles.label}>Class</Text>
+            <Text style={styles.label}>Find class</Text>
+            <TextInput
+              value={paymentClassSearch}
+              onChangeText={setPaymentClassSearch}
+              style={styles.input}
+              placeholder="Search class name…"
+              autoCapitalize="none"
+            />
             <View style={styles.choices}>
-              {classes.map((item) => <Pressable key={item._id} disabled={saving || loadingPaymentStudents} onPress={() => void loadPaymentStudents(item._id)}><Text style={[styles.choice, paymentClassId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}
+              {classes
+                .filter((item) => String(item.name || "").toLowerCase().includes(paymentClassSearch.trim().toLowerCase()))
+                .map((item) => <Pressable key={item._id} disabled={saving || loadingPaymentStudents} onPress={() => void loadPaymentStudents(item._id)}><Text style={[styles.choice, paymentClassId === item._id && styles.choiceActive]}>{item.name}</Text></Pressable>)}
             </View>
-            <Text style={styles.label}>Student</Text>
+            <Text style={styles.label}>Find student</Text>
+            <TextInput
+              value={paymentStudentSearch}
+              onChangeText={setPaymentStudentSearch}
+              style={styles.input}
+              placeholder="Search student name or admission number…"
+              autoCapitalize="none"
+            />
             {loadingPaymentStudents ? <ActivityIndicator color="#0B6E99" /> : paymentStudents.length ? (
-              <View style={styles.choices}>{paymentStudents.map((student) => <Pressable key={student._id} disabled={saving || loadingPaymentFees} onPress={() => void loadPaymentStudentFees(student._id)}><Text style={[styles.choice, paymentStudentId === student._id && styles.choiceActive]}>{[student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ")} · {student.admissionNumber || "No admission number"}</Text></Pressable>)}</View>
-            ) : <Text style={styles.meta}>{paymentClassId ? "No students found in this class." : "Select a class first."}</Text>}
+              <View style={styles.choices}>{paymentStudents
+                .filter((student) => [student.firstName, student.middleName, student.lastName, student.admissionNumber]
+                  .filter(Boolean).join(" ").toLowerCase().includes(paymentStudentSearch.trim().toLowerCase()))
+                .map((student) => <Pressable key={student._id} disabled={saving || loadingPaymentFees} onPress={() => void loadPaymentStudentFees(student._id)}><Text style={[styles.choice, paymentStudentId === student._id && styles.choiceActive]}>{[student.firstName, student.middleName, student.lastName].filter(Boolean).join(" ")} · {student.admissionNumber || "No admission number"}</Text></Pressable>)}</View>
+            ) : <Text style={styles.meta}>{paymentClassId ? "No students found in this class." : "Search for a class and select it first."}</Text>}
+            {!loadingPaymentStudents && paymentStudents.length > 0 && !paymentStudents.some((student) => [student.firstName, student.middleName, student.lastName, student.admissionNumber].filter(Boolean).join(" ").toLowerCase().includes(paymentStudentSearch.trim().toLowerCase())) && (
+              <Text style={styles.meta}>No students match that name or admission number.</Text>
+            )}
             <Text style={styles.label}>Outstanding fee · {sessions.find((item) => item._id === sessionId)?.name || "Session not selected"} · {terms.find((item) => item._id === termId)?.name || "Term not selected"}</Text>
             {loadingPaymentFees ? <ActivityIndicator color="#0B6E99" /> : paymentStudentId ? (
               paymentStudentFees.length ? paymentStudentFees.map((fee) => <Pressable key={fee._id} disabled={saving} onPress={() => { setSelectedFee(fee); setPaymentAmount(String(fee.balance ?? fee.amountExpected ?? "")); }} style={[styles.planRow, selectedFee?._id === fee._id && styles.selectedRow]}>
