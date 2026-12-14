@@ -4,6 +4,14 @@ import { Redirect } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import type { UserRole } from "@/types/roles";
 
+const roleHomeRoutes: Record<UserRole, string> = {
+  school_admin: "/(admin)",
+  teacher: "/(teacher)",
+  student: "/(student)",
+  parent: "/(parent)",
+  super_admin: "/(super-admin)",
+};
+
 export function RoleGuard({ role, children }: { role: UserRole; children: ReactNode }) {
   const { user, isLoading } = useAuth();
 
@@ -12,7 +20,9 @@ export function RoleGuard({ role, children }: { role: UserRole; children: ReactN
   }
 
   if (!user) return <Redirect href="/(auth)/sign-in" />;
-  if (user.role !== role) return <Redirect href="/" />;
+  if (user.role !== role) {
+    return <Redirect href={roleHomeRoutes[user.role] ?? "/(auth)/sign-in"} />;
+  }
 
   return <>{children}</>;
 }
