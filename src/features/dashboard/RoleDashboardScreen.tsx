@@ -485,7 +485,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Pressable onPress={() => void signOut()} style={styles.headerSignOut} accessibilityRole="button" accessibilityLabel="Sign out"><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
       </View>
-      {brandingError ? <Text style={styles.brandingDiagnostic}>{brandingError} Pull down to retry.</Text> : null}
+      {brandingError ? <Text style={styles.brandingDiagnostic}>{brandingError} Reopen this dashboard to retry.</Text> : null}
       <View style={styles.actionBar}>
         <Pressable onPress={() => router.push("./notifications" as never)} style={styles.actionButton}>
           <Text style={styles.actionText}>Alerts</Text>
