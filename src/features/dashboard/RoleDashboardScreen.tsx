@@ -503,19 +503,9 @@ export function RoleDashboardScreen({ role, title }: Props) {
 
       <View style={[styles.hero, role === "student" && styles.studentHero]}>
         {role === "student" ? (
-          <View style={styles.studentHeroIdentity}>
-            {schoolLogoUrl && !logoLoadFailed ? (
-              <Image source={{ uri: schoolLogoUrl }} style={styles.studentHeroLogo} resizeMode="contain" onError={() => setLogoLoadFailed(true)} />
-            ) : (
-              <View style={[styles.studentHeroLogo, styles.studentHeroLogoFallback, { backgroundColor: `${brandColor}18` }]}>
-                <Text style={[styles.logoFallbackText, { color: brandColor }]}>{(schoolBranding?.schoolName || "S").slice(0, 1).toUpperCase()}</Text>
-              </View>
-            )}
-            <View style={styles.studentHeroCopy}>
-              <Text numberOfLines={1} style={[styles.studentHeroSchool, { color: brandColor }]}>{schoolBranding?.schoolName || "Your School"}</Text>
-              <Text style={styles.studentHeroTitle}>Welcome, {firstName}!</Text>
-              <Text style={styles.studentHeroDescription}>Your academic dashboard</Text>
-            </View>
+          <View style={styles.studentHeroCopy}>
+            <Text style={styles.studentHeroTitle}>Welcome, {firstName}!</Text>
+            <Text style={styles.studentHeroDescription}>Your academic dashboard</Text>
           </View>
         ) : (
           <>
