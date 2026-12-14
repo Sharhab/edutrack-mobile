@@ -337,7 +337,6 @@ const styles = StyleSheet.create({
   pricingNoticeTitle: { color: "#075985", fontSize: 12, fontWeight: "900", marginBottom: 5 },
   priceNote: { color: "#64748B", fontSize: 10, lineHeight: 15, marginTop: 5 },
   priceAmount: { color: "#075985", fontSize: 22, fontWeight: "900", marginTop: 7 },
-  disabled: { opacity: 0.45 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   choice: { color: "#475569", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9, fontSize: 10, fontWeight: "900" },
   choiceActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0E7490" },
