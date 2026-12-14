@@ -173,7 +173,7 @@ export function SchoolOnboardingScreen() {
         <View style={styles.progressWrap}>
           <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${(step / 3) * 100}%` }]} /></View>
           <View style={styles.progressLabels}>
-            {(["School details", "Choose plan", "Secure account"] as const).map((label, index) => (
+            {(["School details", "Student pricing", "Secure account"] as const).map((label, index) => (
               <Text key={label} style={[styles.progressLabel, step === index + 1 && styles.progressLabelActive]}>{index + 1}. {label}</Text>
             ))}
           </View>
@@ -241,7 +241,7 @@ export function SchoolOnboardingScreen() {
 
           {step === 2 && (
             <View style={styles.panel}>
-              <Text style={styles.section}>Choose your subscription plan</Text>
+              <Text style={styles.section}>Set your student-based subscription</Text>
               <Text style={styles.subtitle}>Your subscription price is based on the number of students enrolled, not a Starter, Growth or Premium plan.</Text>
               <Text style={styles.label}>Number of students</Text>
               <TextInput value={studentCount} onChangeText={setStudentCount} style={styles.input} keyboardType="number-pad" inputMode="numeric" maxLength={5} placeholder="e.g. 150" />
