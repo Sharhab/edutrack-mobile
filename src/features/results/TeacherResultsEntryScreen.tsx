@@ -361,7 +361,15 @@ export function TeacherResultsEntryScreen() {
       <Text style={styles.title}>Class result entry</Text>
       <Text style={styles.subtitle}>Enter scores for your assigned class. The school assessment scheme and backend grading rules remain authoritative.</Text>
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      {!!message && <Text accessibilityRole="status" style={styles.success}>{message}</Text>}
+      {!!message && (
+        <Text
+          accessibilityRole="status"
+          accessibilityLiveRegion="polite"
+          style={styles.success}
+        >
+          {message}
+        </Text>
+      )}
 
       <View style={styles.schemeCard}>
         <Text style={styles.schemeTitle}>{scheme?.name || "Assessment structure"}</Text>
