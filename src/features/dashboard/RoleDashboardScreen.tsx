@@ -165,6 +165,7 @@ export function RoleDashboardScreen({ role, title }: Props) {
   const [error, setError] = useState("");
   const [schoolBranding, setSchoolBranding] = useState<SchoolBranding | null>(null);
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
+  const [brandingError, setBrandingError] = useState("");
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [terms, setTerms] = useState<AcademicTerm[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState("");
@@ -232,20 +233,32 @@ export function RoleDashboardScreen({ role, title }: Props) {
     let cancelled = false;
     async function loadBranding() {
       try {
+        setBrandingError("");
         const token = await sessionStorage.getToken();
-        if (!token) return;
-        const response = await apiRequest<{ branding?: SchoolBranding }>("/settings/school-profile/branding", { token });
+        if (!token) throw new Error("Your sign-in session is unavailable. Sign in again.");
+        const response = await apiRequest<{ branding?: SchoolBranding } | SchoolBranding>("/settings/school-profile/branding", { token });
+        const payload = response as { branding?: SchoolBranding };
+        const branding = payload?.branding && typeof payload.branding === "object"
+          ? payload.branding
+          : response as SchoolBranding;
         if (!cancelled) {
-          setSchoolBranding(response.branding || null);
-          setLogoLoadFailed(false);
+          if (branding && (branding.schoolName || branding.logoUrl || branding.themeColor || branding.brandColors)) {
+            setSchoolBranding(branding);
+            setLogoLoadFailed(false);
+          } else {
+            setSchoolBranding(null);
+            setBrandingError("School branding was returned without school details. Pull down to retry.");
+          }
         }
-      } catch {
-        // Keep the dashboard usable if school branding is temporarily unavailable.
+      } catch (caught) {
+        if (!cancelled) {
+          setBrandingError(caught instanceof Error ? caught.message : "Unable to load school branding. Pull down to retry.");
+        }
       }
     }
     void loadBranding();
     return () => { cancelled = true; };
-  }, [role]));
+  }, [role, user?.id, user?.schoolId]));
 
   useEffect(() => {
     if (role !== "school_admin") {
@@ -471,6 +484,11 @@ export function RoleDashboardScreen({ role, title }: Props) {
           <Pressable onPress={() => void signOut()} style={styles.headerSignOut} accessibilityRole="button" accessibilityLabel="Sign out"><Text style={styles.signOutText}>Sign out</Text></Pressable>
         </View>
       </View>
+      {role === "student" && !!brandingError && (
+        <View style={styles.brandingNotice} accessibilityRole="alert">
+          <Text style={styles.brandingNoticeText}>{brandingError}</Text>
+        </View>
+      )}
       <View style={styles.actionBar}>
         <Pressable onPress={() => router.push("./notifications" as never)} style={styles.actionButton}>
           <Text style={styles.actionText}>Alerts</Text>
@@ -780,6 +798,8 @@ const styles = StyleSheet.create({
   headerIconText: { color: "#0B6E99", fontSize: 19, fontWeight: "800" },
   headerSignOut: { backgroundColor: "#F0F5F8", paddingHorizontal: 14, paddingVertical: 11, minWidth: 84, minHeight: 42, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   eyebrow: { color: "#64748B", fontSize: 11, fontWeight: "700", marginTop: 3, textTransform: "uppercase" },
+  brandingNotice: { backgroundColor: "#FFF7ED", borderColor: "#FDBA74", borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 10 },
+  brandingNoticeText: { color: "#9A3412", fontSize: 12, fontWeight: "600" },
   actionBar: { display: "none", flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, marginTop: 10, marginBottom: 4 },
   actionButton: { backgroundColor: "#E5F2F8", paddingHorizontal: 13, paddingVertical: 9, borderRadius: 10 },
   actionText: { color: "#075985", fontSize: 12, fontWeight: "800" },
