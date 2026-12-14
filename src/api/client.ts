@@ -14,6 +14,7 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   token?: string | null;
+  bypassCache?: boolean;
 };
 
 export class ApiError extends Error {
@@ -162,7 +163,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   const initialToken = options.token ?? null;
-  const cacheable = Boolean(initialToken && isCacheableGet(path, options.method));
+  const cacheable = Boolean(initialToken && !options.bypassCache && isCacheableGet(path, options.method));
   let response: Response;
   let payload: ApiEnvelope<T>;
 
