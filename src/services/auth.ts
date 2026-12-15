@@ -19,8 +19,9 @@ type LoginResponse = {
 };
 
 export type LoginInput =
-  | { role: "student"; admissionNumber: string; password: string }
-  | { role: "teacher" | "super_admin" | "school_admin" | "parent"; email: string; password: string };
+  | { role: "student"; admissionNumber: string; password: string; tenantSlug?: string }
+  | { role: "teacher"; identifier: string; password: string; tenantSlug?: string }
+  | { role: "super_admin" | "school_admin" | "parent"; email: string; password: string };
 
 export type AuthSession = {
   token: string;
@@ -57,12 +58,25 @@ export async function login(input: LoginInput): Promise<AuthSession> {
   const result = input.role === "student"
     ? await apiRequest<LoginResponse>("/auth/student-login", {
         method: "POST",
-        body: { admissionNumber: input.admissionNumber.trim(), password: input.password },
+        body: {
+          admissionNumber: input.admissionNumber.trim(),
+          password: input.password,
+          ...(input.tenantSlug?.trim() ? { tenantSlug: input.tenantSlug.trim().toLowerCase() } : {}),
+        },
       })
-    : await apiRequest<LoginResponse>("/auth/login", {
-        method: "POST",
-        body: { identifier: input.email.trim().toLowerCase(), password: input.password },
-      });
+    : input.role === "teacher"
+      ? await apiRequest<LoginResponse>("/auth/login", {
+          method: "POST",
+          body: {
+            identifier: input.identifier.trim(),
+            password: input.password,
+            ...(input.tenantSlug?.trim() ? { tenantSlug: input.tenantSlug.trim().toLowerCase() } : {}),
+          },
+        })
+      : await apiRequest<LoginResponse>("/auth/login", {
+          method: "POST",
+          body: { identifier: input.email.trim().toLowerCase(), password: input.password },
+        });
 
   if (result.user?.role !== input.role) {
     throw new Error("These credentials belong to a different account type. Choose the correct role and try again.");
