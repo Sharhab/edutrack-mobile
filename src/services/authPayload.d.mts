@@ -24,3 +24,36 @@ export function buildLoginRequest(input:
   method: "POST";
   body: Record<string, string>;
 };
+
+export function normalizeAuthSession(
+  result: {
+    token?: string;
+    refreshToken?: string;
+    user?: {
+      id?: string;
+      _id?: string;
+      schoolId?: string | null;
+      studentId?: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      role?: string;
+      mustChangePassword?: boolean;
+    };
+  },
+  expectedRole: string,
+  allowedRoles: readonly string[],
+): {
+  token: string;
+  refreshToken: string;
+  user: {
+    id: string;
+    role: string;
+    schoolId: string | null;
+    studentId?: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    mustChangePassword: boolean;
+  };
+};
