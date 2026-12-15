@@ -5,6 +5,7 @@ import {
   buildTeacherLoginPayload,
   buildEmailLoginPayload,
   buildLoginRequest,
+  normalizeAuthSession,
 } from "../src/services/authPayload.mjs";
 
 test("student login trims admission number and normalizes optional school slug", () => {
@@ -89,6 +90,83 @@ test("school admin login routes to shared login endpoint using normalized email 
       path: "/auth/login",
       method: "POST",
       body: { identifier: "admin@example.com", password: "secret" },
+    },
+  );
+});
+
+const allowedRoles = ["super_admin", "school_admin", "teacher", "student", "parent"];
+const validLoginResponse = {
+  token: "access-token",
+  refreshToken: "refresh-token",
+  user: {
+    _id: "user-123",
+    schoolId: "school-456",
+    studentId: "student-789",
+    firstName: "Amina",
+    lastName: "Bello",
+    email: "amina@example.com",
+    role: "student",
+    mustChangePassword: true,
+  },
+};
+
+test("session validation rejects a missing access token", () => {
+  assert.throws(
+    () => normalizeAuthSession({ ...validLoginResponse, token: " " }, "student", allowedRoles),
+    /incomplete mobile session/,
+  );
+});
+
+test("session validation rejects a missing refresh token", () => {
+  assert.throws(
+    () => normalizeAuthSession({ ...validLoginResponse, refreshToken: "" }, "student", allowedRoles),
+    /incomplete mobile session/,
+  );
+});
+
+test("session validation rejects unsupported account roles", () => {
+  assert.throws(
+    () => normalizeAuthSession({
+      ...validLoginResponse,
+      user: { ...validLoginResponse.user, role: "unknown_role" },
+    }, "student", allowedRoles),
+    /unsupported account role/,
+  );
+});
+
+test("session validation rejects responses without an account ID", () => {
+  assert.throws(
+    () => normalizeAuthSession({
+      ...validLoginResponse,
+      user: { ...validLoginResponse.user, id: "", _id: "" },
+    }, "student", allowedRoles),
+    /valid account ID/,
+  );
+});
+
+test("session validation rejects a different account type", () => {
+  assert.throws(
+    () => normalizeAuthSession(validLoginResponse, "teacher", allowedRoles),
+    /different account type/,
+  );
+});
+
+test("session validation normalizes a valid response and preserves account context", () => {
+  assert.deepEqual(
+    normalizeAuthSession(validLoginResponse, "student", allowedRoles),
+    {
+      token: "access-token",
+      refreshToken: "refresh-token",
+      user: {
+        id: "user-123",
+        role: "student",
+        schoolId: "school-456",
+        studentId: "student-789",
+        firstName: "Amina",
+        lastName: "Bello",
+        email: "amina@example.com",
+        mustChangePassword: true,
+      },
     },
   );
 });
