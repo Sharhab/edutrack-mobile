@@ -1,5 +1,10 @@
 import { apiRequest } from "@/api/client";
 import { USER_ROLES, type AuthenticatedUser, type UserRole } from "@/types/roles";
+import {
+  buildEmailLoginPayload,
+  buildStudentLoginPayload,
+  buildTeacherLoginPayload,
+} from "./authPayload.mjs";
 
 type LoginResponse = {
   token: string;
@@ -58,24 +63,16 @@ export async function login(input: LoginInput): Promise<AuthSession> {
   const result = input.role === "student"
     ? await apiRequest<LoginResponse>("/auth/student-login", {
         method: "POST",
-        body: {
-          admissionNumber: input.admissionNumber.trim(),
-          password: input.password,
-          ...(input.tenantSlug?.trim() ? { tenantSlug: input.tenantSlug.trim().toLowerCase() } : {}),
-        },
+        body: buildStudentLoginPayload(input),
       })
     : input.role === "teacher"
       ? await apiRequest<LoginResponse>("/auth/login", {
           method: "POST",
-          body: {
-            identifier: input.identifier.trim(),
-            password: input.password,
-            ...(input.tenantSlug?.trim() ? { tenantSlug: input.tenantSlug.trim().toLowerCase() } : {}),
-          },
+          body: buildTeacherLoginPayload(input),
         })
       : await apiRequest<LoginResponse>("/auth/login", {
           method: "POST",
-          body: { identifier: input.email.trim().toLowerCase(), password: input.password },
+          body: buildEmailLoginPayload(input),
         });
 
   if (result.user?.role !== input.role) {
