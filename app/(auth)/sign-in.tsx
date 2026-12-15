@@ -18,7 +18,6 @@ export default function SignInScreen() {
   const [role, setRole] = useState<UserRole>("school_admin");
   const [showSuperAdminLogin, setShowSuperAdminLogin] = useState(false);
   const [identifier, setIdentifier] = useState("");
-  const [tenantSlug, setTenantSlug] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -26,14 +25,9 @@ export default function SignInScreen() {
   async function handleSignIn() {
     setError("");
     const loginIdentifier = identifier.trim();
-    const schoolSlug = tenantSlug.trim().toLowerCase();
 
     if (!password.trim() || !loginIdentifier) {
       setError("Enter your login details.");
-      return;
-    }
-    if (role === "teacher" && !loginIdentifier.includes("@") && !schoolSlug) {
-      setError("Enter your school's portal slug to sign in with Employee ID.");
       return;
     }
     if ((role === "school_admin" || role === "parent" || role === "super_admin") && !loginIdentifier.includes("@")) {
@@ -44,9 +38,9 @@ export default function SignInScreen() {
     setSubmitting(true);
     try {
       if (role === "student") {
-        await signIn({ role, admissionNumber: loginIdentifier, password, ...(schoolSlug ? { tenantSlug: schoolSlug } : {}) });
+        await signIn({ role, admissionNumber: loginIdentifier, password });
       } else if (role === "teacher") {
-        await signIn({ role, identifier: loginIdentifier, password, ...(schoolSlug ? { tenantSlug: schoolSlug } : {}) });
+        await signIn({ role, identifier: loginIdentifier, password });
       } else {
         await signIn({ role, email: loginIdentifier, password });
       }
@@ -61,7 +55,6 @@ export default function SignInScreen() {
   const student = role === "student";
   const teacher = role === "teacher";
   const identifierLabel = student ? "Admission number" : teacher ? "Email or Employee ID" : "Email address";
-  const needsSchoolSlug = student || teacher;
 
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
@@ -73,7 +66,7 @@ export default function SignInScreen() {
       <Text style={styles.label}>Choose your account type</Text>
       <View style={styles.roles}>
         {roles.map((item) => (
-          <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: role === item.value }} onPress={() => { setRole(item.value); setIdentifier(""); setTenantSlug(""); setError(""); }} style={[styles.role, role === item.value && styles.roleSelected]}>
+          <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: role === item.value }} onPress={() => { setRole(item.value); setIdentifier(""); setError(""); }} style={[styles.role, role === item.value && styles.roleSelected]}>
             <Text style={[styles.roleText, role === item.value && styles.roleTextSelected]}>{item.label}</Text>
           </Pressable>
         ))}
@@ -81,7 +74,7 @@ export default function SignInScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ selected: role === "super_admin" }}
-            onPress={() => { setRole("super_admin"); setIdentifier(""); setTenantSlug(""); setError(""); }}
+            onPress={() => { setRole("super_admin"); setIdentifier(""); setError(""); }}
             style={[styles.role, role === "super_admin" && styles.roleSelected]}
           >
             <Text style={[styles.roleText, role === "super_admin" && styles.roleTextSelected]}>Super Admin</Text>
@@ -95,28 +88,11 @@ export default function SignInScreen() {
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={student || (teacher && !identifier.includes("@")) ? "default" : "email-address"}
-        textContentType={student ? "username" : teacher ? "username" : "emailAddress"}
+        textContentType={student || teacher ? "username" : "emailAddress"}
         placeholder={student ? "Enter admission number" : teacher ? "Enter email or Employee ID" : "name@example.com"}
         placeholderTextColor="#94A3B8"
         style={styles.input}
       />
-      {needsSchoolSlug && (
-        <>
-          <Text style={styles.label}>School portal slug {teacher && !identifier.includes("@") ? "(required)" : "(optional)"}</Text>
-          <TextInput
-            value={tenantSlug}
-            onChangeText={setTenantSlug}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="default"
-            textContentType="URL"
-            placeholder="e.g. greenfield"
-            placeholderTextColor="#94A3B8"
-            style={styles.input}
-          />
-          <Text style={styles.hint}>Use the school name at the start of its EduTrack portal address.</Text>
-        </>
-      )}
       <Text style={styles.label}>Password</Text>
       <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" textContentType="password" placeholder="Enter password" placeholderTextColor="#94A3B8" style={styles.input} />
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
@@ -141,7 +117,6 @@ const styles = StyleSheet.create({
   roleText: { color: "#475569", fontSize: 14, fontWeight: "600" },
   roleTextSelected: { color: "#075985", fontWeight: "700" },
   input: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D5DFEA", borderRadius: 15, paddingHorizontal: 17, paddingVertical: 17, fontSize: 17, color: "#0F172A" },
-  hint: { color: "#64748B", fontSize: 12, marginTop: 7 },
   error: { color: "#B91C1C", marginTop: 14, lineHeight: 21 },
   submit: { marginTop: 26, backgroundColor: "#0B6E99", borderRadius: 16, paddingVertical: 19, alignItems: "center", shadowColor: "#075985", shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 3 },
   disabled: { opacity: 0.65 },
