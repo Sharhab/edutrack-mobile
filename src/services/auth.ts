@@ -1,10 +1,6 @@
 import { apiRequest } from "@/api/client";
 import { USER_ROLES, type AuthenticatedUser, type UserRole } from "@/types/roles";
-import {
-  buildEmailLoginPayload,
-  buildStudentLoginPayload,
-  buildTeacherLoginPayload,
-} from "./authPayload.mjs";
+import { buildLoginRequest } from "./authPayload.mjs";
 
 type LoginResponse = {
   token: string;
@@ -60,20 +56,11 @@ function normalizeSession(result: LoginResponse): AuthSession {
 }
 
 export async function login(input: LoginInput): Promise<AuthSession> {
-  const result = input.role === "student"
-    ? await apiRequest<LoginResponse>("/auth/student-login", {
-        method: "POST",
-        body: buildStudentLoginPayload(input),
-      })
-    : input.role === "teacher"
-      ? await apiRequest<LoginResponse>("/auth/login", {
-          method: "POST",
-          body: buildTeacherLoginPayload(input),
-        })
-      : await apiRequest<LoginResponse>("/auth/login", {
-          method: "POST",
-          body: buildEmailLoginPayload(input),
-        });
+  const request = buildLoginRequest(input);
+  const result = await apiRequest<LoginResponse>(request.path, {
+    method: request.method,
+    body: request.body,
+  });
 
   if (result.user?.role !== input.role) {
     throw new Error("These credentials belong to a different account type. Choose the correct role and try again.");
