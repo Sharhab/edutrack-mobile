@@ -37,7 +37,7 @@ export function normalizeAuthSession(
       firstName?: string;
       lastName?: string;
       email?: string;
-      role?: string;
+      role?: "super_admin" | "school_admin" | "teacher" | "student" | "parent";
       mustChangePassword?: boolean;
     };
   },
@@ -48,7 +48,7 @@ export function normalizeAuthSession(
   refreshToken: string;
   user: {
     id: string;
-    role: string;
+    role: "super_admin" | "school_admin" | "teacher" | "student" | "parent";
     schoolId: string | null;
     studentId?: string;
     firstName?: string;
