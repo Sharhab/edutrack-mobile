@@ -1,6 +1,6 @@
 import { apiRequest } from "@/api/client";
 import { USER_ROLES, type AuthenticatedUser, type UserRole } from "@/types/roles";
-import { buildLoginRequest } from "./authPayload.mjs";
+import { buildLoginRequest, normalizeAuthSession } from "./authPayload.mjs";
 
 type LoginResponse = {
   token: string;
@@ -30,30 +30,6 @@ export type AuthSession = {
   user: AuthenticatedUser & { mustChangePassword: boolean };
 };
 
-function normalizeSession(result: LoginResponse): AuthSession {
-  if (!result?.token?.trim() || !result.refreshToken?.trim()) {
-    throw new Error("The server returned an incomplete mobile session. Please update the EduTrack API and try again.");
-  }
-  if (!result.user?.role || !USER_ROLES.includes(result.user.role)) {
-    throw new Error("The server returned an unsupported account role. Sign in again or contact your school administrator.");
-  }
-  const userId = String(result.user.id ?? result.user._id ?? "").trim();
-  if (!userId) throw new Error("The server returned a session without a valid account ID.");
-  return {
-    token: result.token,
-    refreshToken: result.refreshToken,
-    user: {
-      id: userId,
-      role: result.user.role,
-      schoolId: result.user.schoolId ? String(result.user.schoolId) : null,
-      ...(result.user.studentId ? { studentId: String(result.user.studentId) } : {}),
-      firstName: result.user.firstName,
-      lastName: result.user.lastName,
-      email: result.user.email,
-      mustChangePassword: Boolean(result.user.mustChangePassword),
-    },
-  };
-}
 
 export async function login(input: LoginInput): Promise<AuthSession> {
   const request = buildLoginRequest(input);
@@ -62,10 +38,7 @@ export async function login(input: LoginInput): Promise<AuthSession> {
     body: request.body,
   });
 
-  if (result.user?.role !== input.role) {
-    throw new Error("These credentials belong to a different account type. Choose the correct role and try again.");
-  }
-  return normalizeSession(result);
+  return normalizeAuthSession(result, input.role, USER_ROLES);
 }
 
 export async function getCurrentUser(token: string): Promise<AuthenticatedUser & { mustChangePassword?: boolean }> {
