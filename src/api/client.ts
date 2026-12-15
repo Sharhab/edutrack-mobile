@@ -7,6 +7,7 @@ import { offlineRepository } from "@/database/offlineRepository";
 type ApiEnvelope<T> = {
   success?: boolean;
   message?: string;
+  code?: string;
   data?: T;
 };
 
@@ -19,10 +20,12 @@ type RequestOptions = {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -208,7 +211,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (!response.ok || payload.success === false) {
-    throw new ApiError(payload.message ?? `Request failed (${response.status})`, response.status);
+    throw new ApiError(payload.message ?? `Request failed (${response.status})`, response.status, payload.code);
   }
 
   const data = (payload.data ?? payload) as T;

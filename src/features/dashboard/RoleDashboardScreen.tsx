@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
-import { apiRequest } from "@/api/client";
+import { apiRequest, ApiError } from "@/api/client";
 import { API_BASE_URL } from "@/api/config";
 import { fetchRoleDashboard, type DashboardPayload } from "@/services/dashboard";
 import { offlineRepository } from "@/database/offlineRepository";
@@ -308,6 +308,15 @@ export function RoleDashboardScreen({ role, title }: Props) {
         5 * 60 * 1000,
       );
     } catch (caught) {
+      if (
+        role === "school_admin" &&
+        caught instanceof ApiError &&
+        caught.code === "PAID_SETUP_REQUIRED"
+      ) {
+        router.replace("/(admin)/academic-periods" as never);
+        return;
+      }
+
       const cached = await offlineRepository.getCache<DashboardPayload>(
         { accountId: user.id, schoolId: user.schoolId },
         "role-dashboard",
