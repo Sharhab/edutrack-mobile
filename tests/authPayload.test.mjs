@@ -4,6 +4,7 @@ import {
   buildStudentLoginPayload,
   buildTeacherLoginPayload,
   buildEmailLoginPayload,
+  buildLoginRequest,
 } from "../src/services/authPayload.mjs";
 
 test("student login trims admission number and normalizes optional school slug", () => {
@@ -46,5 +47,48 @@ test("admin and parent email login normalizes email and uses backend identifier 
   assert.deepEqual(
     buildEmailLoginPayload({ email: "  ADMIN@Example.COM ", password: "secret" }),
     { identifier: "admin@example.com", password: "secret" },
+  );
+});
+
+test("student login routes to the student endpoint with the scoped payload", () => {
+  assert.deepEqual(
+    buildLoginRequest({
+      role: "student",
+      admissionNumber: " ADM-10 ",
+      password: "secret",
+      tenantSlug: " River-School ",
+    }),
+    {
+      path: "/auth/student-login",
+      method: "POST",
+      body: { admissionNumber: "ADM-10", password: "secret", tenantSlug: "river-school" },
+    },
+  );
+});
+
+test("teacher login routes to the shared login endpoint with Employee ID and school slug", () => {
+  assert.deepEqual(
+    buildLoginRequest({
+      role: "teacher",
+      identifier: " EMP-10 ",
+      password: "secret",
+      tenantSlug: " River-School ",
+    }),
+    {
+      path: "/auth/login",
+      method: "POST",
+      body: { identifier: "EMP-10", password: "secret", tenantSlug: "river-school" },
+    },
+  );
+});
+
+test("school admin login routes to shared login endpoint using normalized email identifier", () => {
+  assert.deepEqual(
+    buildLoginRequest({ role: "school_admin", email: " ADMIN@EXAMPLE.COM ", password: "secret" }),
+    {
+      path: "/auth/login",
+      method: "POST",
+      body: { identifier: "admin@example.com", password: "secret" },
+    },
   );
 });
