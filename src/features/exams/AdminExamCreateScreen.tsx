@@ -70,14 +70,14 @@ function DateTimeField({
     setVisible(true);
   };
 
-  const handleChange = (event: DateTimePickerEvent, nextDate?: Date) => {
+  const handleAndroidChange = (event: DateTimePickerEvent, nextDate?: Date) => {
     if (event.type === "dismissed" || !nextDate) {
       setVisible(false);
       setPickerMode("date");
       return;
     }
 
-    if (Platform.OS === "android" && pickerMode === "date") {
+    if (pickerMode === "date") {
       setSelectedDate(nextDate);
       setPickerMode("time");
       return;
@@ -85,10 +85,13 @@ function DateTimeField({
 
     setSelectedDate(nextDate);
     onChange(nextDate.toISOString());
-    if (Platform.OS === "android") {
-      setVisible(false);
-      setPickerMode("date");
-    }
+    setVisible(false);
+    setPickerMode("date");
+  };
+
+  const commitIOSDateTime = () => {
+    onChange(selectedDate.toISOString());
+    setVisible(false);
   };
 
   return (
@@ -100,20 +103,59 @@ function DateTimeField({
       </Pressable>
       {visible && (
         <View style={styles.dateTimePickerWrap}>
-          <DateTimePicker
-            value={selectedDate}
-            mode={Platform.OS === "ios" ? "datetime" : pickerMode}
-            display={Platform.OS === "ios" ? "spinner" : "default"}
-            onChange={handleChange}
-            minuteInterval={1}
-          />
-          {Platform.OS === "ios" && (
-            <Pressable onPress={() => setVisible(false)} style={styles.dateTimeDone}>
-              <Text style={styles.dateTimeDoneText}>Done</Text>
-            </Pressable>
-          )}
-          {Platform.OS === "android" && pickerMode === "time" && (
-            <Text style={styles.dateTimeHint}>Choose the time to finish setting this date.</Text>
+          {Platform.OS === "ios" ? (
+            <>
+              <Text style={styles.pickerSectionLabel}>Choose date</Text>
+              <DateTimePicker
+                value={selectedDate}
+                mode="date"
+                display="inline"
+                onChange={(_, nextDate) => {
+                  if (nextDate) setSelectedDate((current) => {
+                    const next = new Date(current);
+                    next.setFullYear(nextDate.getFullYear(), nextDate.getMonth(), nextDate.getDate());
+                    return next;
+                  });
+                }}
+                themeVariant="light"
+                accentColor="#0B6E99"
+                textColor="#142B3A"
+                style={styles.inlineCalendar}
+              />
+              <Text style={styles.pickerSectionLabel}>Choose time</Text>
+              <DateTimePicker
+                value={selectedDate}
+                mode="time"
+                display="spinner"
+                onChange={(_, nextDate) => {
+                  if (nextDate) setSelectedDate((current) => {
+                    const next = new Date(current);
+                    next.setHours(nextDate.getHours(), nextDate.getMinutes(), 0, 0);
+                    return next;
+                  });
+                }}
+                themeVariant="light"
+                accentColor="#0B6E99"
+                textColor="#142B3A"
+              />
+              <Pressable onPress={commitIOSDateTime} style={styles.dateTimeDone}>
+                <Text style={styles.dateTimeDoneText}>Done</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <DateTimePicker
+                value={selectedDate}
+                mode={pickerMode}
+                display="default"
+                onChange={handleAndroidChange}
+                themeVariant="light"
+                accentColor="#0B6E99"
+              />
+              {pickerMode === "time" && (
+                <Text style={styles.dateTimeHint}>Choose the time to finish setting this date.</Text>
+              )}
+            </>
           )}
         </View>
       )}
@@ -417,6 +459,8 @@ const styles = StyleSheet.create({
   dateTimePickerWrap: { marginTop: 8, padding: 10, borderRadius: 10, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#E2EAF0" },
   dateTimeDone: { alignSelf: "flex-end", paddingHorizontal: 14, paddingVertical: 8 },
   dateTimeDoneText: { color: "#0B6E99", fontWeight: "900" },
+  pickerSectionLabel: { color: "#334155", fontSize: 12, fontWeight: "900", marginTop: 8, marginBottom: 4 },
+  inlineCalendar: { alignSelf: "stretch" },
   dateTimeHint: { color: "#64748B", fontSize: 11, marginTop: 6 },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   choice: { color: "#475569", backgroundColor: "#F1F5F9", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7, fontSize: 10, fontWeight: "800" },
