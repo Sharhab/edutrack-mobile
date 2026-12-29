@@ -190,9 +190,9 @@ async function printAndShare(html: string, title: string) {
 
 export async function shareTermReportCardPdf(report: TermReport, branding?: SchoolBranding) {
   const visibleResults = report.results.slice(0, MAX_SUBJECTS);
-  const rows = visibleResults.map((item) => `
+  const rows = visibleResults.map((item, index) => `
     <tr>
-      <td>${escapeHtml(subjectName(item.subjectName))}</td>
+      <td>${index + 1}</td><td>${escapeHtml(subjectName(item.subjectName))}</td>
       <td>${escapeHtml(item.ca1 ?? "—")}</td><td>${escapeHtml(item.ca2 ?? "—")}</td>
       <td>${escapeHtml(item.assignment ?? "—")}</td><td>${escapeHtml(item.exam ?? "—")}</td>
       <td>${escapeHtml(item.total ?? "—")}</td><td>${escapeHtml(item.grade || "—")}</td><td>${escapeHtml(item.remark || "—")}</td>
@@ -206,12 +206,12 @@ export async function shareTermReportCardPdf(report: TermReport, branding?: Scho
   const body = `
     <h2>Academic performance</h2>
     <div class="summary">
-      <div class="metric"><strong>${escapeHtml(report.summary.averageScore ?? "—")}%</strong><span>Overall average</span></div><div class="metric"><strong>${escapeHtml(report.gradingScale?.find(b => report.summary.averageScore != null && report.summary.averageScore >= b.minScore && report.summary.averageScore <= b.maxScore)?.grade || "—")}</strong><span>Overall grade</span></div>
-      <div class="metric"><strong>${escapeHtml(report.summary.averageScore ?? "—")}%</strong><span>Average</span></div>
+      <div class="metric"><strong>${escapeHtml(report.summary.averageScore ?? "—")}%</strong><span>Overall average</span></div>
+      <div class="metric"><strong>${escapeHtml(report.gradingScale?.find(b => report.summary.averageScore != null && report.summary.averageScore >= b.minScore && report.summary.averageScore <= b.maxScore)?.grade || "—")}</strong><span>Overall grade</span></div>
       <div class="metric"><strong>${escapeHtml(report.summary.positionLabel || report.summary.position || "—")}</strong><span>Class position</span></div>
       <div class="metric"><strong>Pending</strong><span>Promotion status</span></div><div class="metric"><strong>—</strong><span>Previous term</span></div>
     </div>
-    <table><thead><tr><th rowspan="2">S/N</th><th rowspan="2">Subject</th><th colspan="3">CA</th><th rowspan="2">Exam</th><th rowspan="2">Total</th><th rowspan="2">Grade</th><th rowspan="2">Remark</th></tr></thead><tbody>${rows}</tbody></table>
+    <table><thead><tr><th rowspan="2">S/N</th><th rowspan="2">Subject</th><th colspan="3">CA</th><th rowspan="2">Exam</th><th rowspan="2">Total</th><th rowspan="2">Grade</th><th rowspan="2">Remark</th></tr><tr><th>CA1</th><th>CA2</th><th>Assignment</th></tr></thead><tbody>${rows}</tbody></table>
     ${report.results.length > MAX_SUBJECTS ? `<div class="omitted">${report.results.length - MAX_SUBJECTS} additional subject(s) not shown on this one-page report.</div>` : ""}
     <div class="notes"><b>Term dates:</b> ${escapeHtml(formatDate(report.term.startDate) || "—")} to ${escapeHtml(formatDate(report.term.endDate) || "—")} · <b>Next term begins:</b> ${escapeHtml(formatDate(report.term.nextTermResumptionDate) || "Not yet announced")}</div><div class="lower">
       <div><h2>Performance summary</h2><div class="panel">Class average: ${escapeHtml(report.summary.classAverage ?? "—")} · Highest: ${escapeHtml(report.summary.highestInClass ?? "—")} · Lowest: ${escapeHtml(report.summary.lowestInClass ?? "—")} · Students ranked: ${escapeHtml(report.summary.rankedStudents ?? "—")}</div></div>
