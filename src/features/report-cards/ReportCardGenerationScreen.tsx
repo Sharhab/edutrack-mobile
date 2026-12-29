@@ -40,7 +40,6 @@ function classHtml(r:ClassReport,session:string,term:string,b:Branding|null){
 }
 export function ReportCardGenerationScreen(){
  const { user } = useAuth();
- if (user?.role !== "school_admin") return <Redirect href="/" />;
  const isTeacher = false;
  const [sessions,setSessions]=useState<Option[]>([]),[terms,setTerms]=useState<Option[]>([]),[classes,setClasses]=useState<Option[]>([]),[students,setStudents]=useState<Student[]>([]);
  const [sessionId,setSessionId]=useState(""),[termId,setTermId]=useState(""),[classId,setClassId]=useState(""),[studentId,setStudentId]=useState("");
@@ -51,6 +50,7 @@ export function ReportCardGenerationScreen(){
  useEffect(()=>{if(!classId){setStudents([]);setStudentId("");return;}let active=true;(async()=>{try{const token=await sessionStorage.getToken();if(!token)throw new Error("Please sign in again.");const v=await apiRequest<unknown>(isTeacher? `/teacher/classes/${encodeURIComponent(classId)}/students?sessionId=${encodeURIComponent(sessionId)}` : `/students/class/${encodeURIComponent(classId)}`,{token});const data=rows<Student>(v,["students","data"]);if(active){setStudents(data);setStudentId(data[0]?._id||"");}}catch(e){if(active){setStudents([]);setStudentId("");setError(e instanceof Error?e.message:"Unable to load students.");}}})();return()=>{active=false};},[classId,sessionId,isTeacher]);
  const termsForSession=terms.filter(t=>!t.sessionId||(typeof t.sessionId==="string"?t.sessionId:t.sessionId._id)===sessionId);
  const visibleStudents=useMemo(()=>students.filter(s=>name(s).toLowerCase().includes(search.toLowerCase())||(s.admissionNumber||"").toLowerCase().includes(search.toLowerCase())),[students,search]);
+ if (user?.role !== "school_admin") return <Redirect href="/" />;
  const sessionName=sessions.find(x=>x._id===sessionId)?.name||"",termName=terms.find(x=>x._id===termId)?.name||"";
  async function exportPdf(html:string,title:string,onStage:(value:number,label:string)=>void){
  onStage(78,"Rendering PDF pages…");
