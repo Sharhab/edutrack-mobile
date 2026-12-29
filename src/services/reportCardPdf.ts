@@ -218,7 +218,7 @@ export async function shareTermReportCardPdf(report: TermReport, branding?: Scho
     ? `<div class="notes"><b>Grading scale:</b> ${[...report.gradingScale].sort((a,b)=>a.minScore-b.minScore).map((band)=>`${escapeHtml(band.grade)} ${escapeHtml(band.minScore)}–${escapeHtml(band.maxScore)} (${escapeHtml(band.remark)})`).join(" · ")}</div>`
     : "";
   const traits = report.traitAssessment
-    ? `<div class="notes"><b>Development:</b> ${[...(report.traitAssessment.psychomotor ?? []), ...(report.traitAssessment.affective ?? [])].map((trait)=>`${escapeHtml(trait.traitName)}: ${escapeHtml(trait.rating)}/5`).join(" · ")} ${escapeHtml(report.traitAssessment.teacherComment || "")}</div>`
+    ? `<div class="notes"><b>Development:</b> ${report.traitAssessment.psychomotor?.length ? `<b>Psychomotor:</b> ${report.traitAssessment.psychomotor.map((trait)=>`${escapeHtml(trait.traitName || trait.traitKey)}: ${escapeHtml(trait.rating)}/5`).join(" · ")}` : ""} ${report.traitAssessment.affective?.length ? `<b>Affective:</b> ${report.traitAssessment.affective.map((trait)=>`${escapeHtml(trait.traitName || trait.traitKey)}: ${escapeHtml(trait.rating)}/5`).join(" · ")}` : ""} ${report.traitAssessment.teacherComment ? `<b>Teacher observation:</b> ${escapeHtml(report.traitAssessment.teacherComment)}` : ""}</div>`
     : "";
   const body = `
     <h2>Academic performance</h2>
