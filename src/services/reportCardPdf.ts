@@ -146,8 +146,8 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
   .motto { font-size: 7px; font-style: italic; margin-top: 2px; }
   .report-title { font-size: 10px; font-weight: 800; margin-top: 4px; text-transform: uppercase; }
   .period { font-size: 8px; margin-top: 2px; }
-  .logo { position: absolute; top: 4mm; left: 4mm; width: 22mm; height: 22mm; object-fit: contain; background: #fff; padding: 1mm; } .passport { position:absolute; top:3mm; right:4mm; width:22mm; height:25mm; object-fit:cover; } .header.no-passport { padding-left:30mm; }
-  .student { display: grid; grid-template-columns: 2fr 1.2fr 1fr .8fr; border: 1px solid #D7E2E8; margin: 3mm 0; min-height: 14mm; }
+  .logo { position: absolute; top: 4mm; left: 4mm; width: 22mm; height: 22mm; object-fit: contain; background: #fff; padding: 1mm; } .passport { position:absolute; top:3mm; right:4mm; width:22mm; height:25mm; object-fit:cover; } .header.no-passport { padding-left:3mm; padding-right:3mm; }
+  .student { display: grid; grid-template-columns: 2.2fr 1.15fr .85fr .75fr 1.05fr 1.05fr; border: 1px solid #D7E2E8; margin: 3mm 0; min-height: 14mm; }
   .student > div { padding: 2mm; border-right: 1px solid #D7E2E8; }
   .student > div:last-child { border-right: 0; }
   label { display: block; color: #64748B; font-size: 6px; text-transform: uppercase; margin-bottom: 1mm; }
@@ -156,8 +156,14 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th { background: ${color}; color: #fff; font-size: 6.5px; }
   th, td { border: 1px solid #D6E0E6; padding: 1.15mm 1mm; font-size: 6.4px; overflow-wrap: anywhere; }
-  td:first-child, th:first-child { width: 24%; text-align: left; }
-  td:last-child, th:last-child { text-align: left; }
+  th:nth-child(1), td:nth-child(1) { width: 5%; text-align: center; }
+  th:nth-child(2), td:nth-child(2) { width: 25%; text-align: left; }
+  th:nth-child(3), td:nth-child(3), th:nth-child(4), td:nth-child(4) { width: 7%; }
+  th:nth-child(5), td:nth-child(5) { width: 10%; }
+  th:nth-child(6), td:nth-child(6) { width: 9%; }
+  th:nth-child(7), td:nth-child(7) { width: 9%; }
+  th:nth-child(8), td:nth-child(8) { width: 8%; }
+  th:nth-child(9), td:nth-child(9) { width: 20%; text-align: left; }
   .summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.5mm; margin: 1.5mm 0 2mm; }
   .metric { border: 1px solid #D6E0E6; padding: 1.5mm; text-align: center; min-height: 10mm; }
   .metric strong { display: block; color: ${color}; font-size: 10px; margin-bottom: 1mm; }
@@ -165,7 +171,7 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
   .lower { display: grid; grid-template-columns: 1fr 1.2fr; gap: 2mm; margin-top: 2mm; }
   .panel { border: 1px solid #D6E0E6; padding: 2mm; min-height: 16mm; line-height: 1.5; font-size: 6.5px; }
   .comments { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin-top: 2mm; }
-  .approval { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; align-items: end; margin-top: 5mm; min-height: 20mm; }
+  .approval { display: grid; grid-template-columns: minmax(0,1fr) 22mm minmax(0,1fr); gap: 4mm; align-items: end; margin-top: 2mm; min-height: 18mm; }
   .sign-block, .stamp-block { text-align: center; position: relative; height: 19mm; }
   .signature, .stamp { max-width: 38mm; max-height: 11mm; object-fit: contain; display: block; margin: 0 auto 1mm; }
   .signature-space, .stamp-space { height: 11mm; }
