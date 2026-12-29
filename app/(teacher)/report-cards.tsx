@@ -1,2 +1,2 @@
-import { ReportCardGenerationScreen } from "@/features/report-cards/ReportCardGenerationScreen";
-export default function ReportCardsRoute() { return <ReportCardGenerationScreen />; }
+import { Redirect } from "expo-router";
+export default function ReportCardsRoute() { return <Redirect href="/" />; }
