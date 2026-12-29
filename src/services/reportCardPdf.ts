@@ -165,6 +165,12 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
   th:nth-child(8), td:nth-child(8) { width: 8%; }
   th:nth-child(9), td:nth-child(9) { width: 20%; text-align: left; }
   .summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.5mm; margin: 1.5mm 0 2mm; }
+  .performance { border: 1px solid #D6E0E6; margin: 1.5mm 0 2mm; padding: 1.5mm 2mm; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 1mm 3mm; }
+  .performance-item { display: grid; grid-template-columns: minmax(0,24mm) minmax(0,1fr) 8mm; align-items: center; gap: 1mm; font-size: 5.8px; min-width: 0; }
+  .performance-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .performance-track { height: 2mm; background: #e2e8f0; border-radius: 2mm; overflow: hidden; }
+  .performance-fill { height: 100%; background: ${color}; }
+  .performance-score { text-align: right; font-weight: 700; }
   .metric { border: 1px solid #D6E0E6; padding: 1.5mm; text-align: center; min-height: 10mm; }
   .metric strong { display: block; color: ${color}; font-size: 10px; margin-bottom: 1mm; }
   .metric span { color: #64748B; font-size: 6px; }
@@ -203,6 +209,11 @@ export async function shareTermReportCardPdf(report: TermReport, branding?: Scho
       <td>${escapeHtml(item.assignment ?? "—")}</td><td>${escapeHtml(item.exam ?? "—")}</td>
       <td>${escapeHtml(item.total ?? "—")}</td><td>${escapeHtml(item.grade || "—")}</td><td>${escapeHtml(item.remark || "—")}</td>
     </tr>`).join("");
+  const performanceBars = visibleResults.map((item) => {
+    const raw = item.total;
+    const numeric = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : null;
+    return `<div class="performance-item"><span class="performance-name">${escapeHtml(subjectName(item.subjectName))}</span><span class="performance-track"><span class="performance-fill" style="display:block;width:${numeric ?? 0}%"></span></span><span class="performance-score">${numeric === null ? "—" : `${numeric}%`}</span></div>`;
+  }).join("");
   const gradingScale = report.gradingScale?.length
     ? `<div class="notes"><b>Grading scale:</b> ${[...report.gradingScale].sort((a,b)=>a.minScore-b.minScore).map((band)=>`${escapeHtml(band.grade)} ${escapeHtml(band.minScore)}–${escapeHtml(band.maxScore)} (${escapeHtml(band.remark)})`).join(" · ")}</div>`
     : "";
@@ -218,6 +229,7 @@ export async function shareTermReportCardPdf(report: TermReport, branding?: Scho
       <div class="metric"><strong>Pending</strong><span>Promotion status</span></div><div class="metric"><strong>—</strong><span>Previous term</span></div>
     </div>
     <table><thead><tr><th rowspan="2">S/N</th><th rowspan="2">Subject</th><th colspan="3">CA</th><th rowspan="2">Exam</th><th rowspan="2">Total</th><th rowspan="2">Grade</th><th rowspan="2">Remark</th></tr><tr><th>CA1</th><th>CA2</th><th>Assignment</th></tr></thead><tbody>${rows}</tbody></table>
+    <h2>Performance analysis</h2><div class="performance">${performanceBars}</div>
     ${report.results.length > MAX_SUBJECTS ? `<div class="omitted">${report.results.length - MAX_SUBJECTS} additional subject(s) not shown on this one-page report.</div>` : ""}
     <div class="notes"><b>Term dates:</b> ${escapeHtml(formatDate(report.term.startDate) || "—")} to ${escapeHtml(formatDate(report.term.endDate) || "—")} · <b>Next term begins:</b> ${escapeHtml(formatDate(report.term.nextTermResumptionDate) || "Not yet announced")}</div><div class="lower">
       <div><h2>Performance summary</h2><div class="panel">Class average: ${escapeHtml(report.summary.classAverage ?? "—")} · Highest: ${escapeHtml(report.summary.highestInClass ?? "—")} · Lowest: ${escapeHtml(report.summary.lowestInClass ?? "—")} · Students ranked: ${escapeHtml(report.summary.rankedStudents ?? "—")}</div></div>
@@ -230,7 +242,7 @@ export async function shareTermReportCardPdf(report: TermReport, branding?: Scho
     ${gradingScale}${traits}
     ${report.term.nextTermResumptionDate ? `<div class="notes"><b>Next term resumes:</b> ${escapeHtml(formatDate(report.term.nextTermResumptionDate))}</div>` : ""}
   `;
-  const html = baseHtml("Term Report Card", report.student, report.session.name, report.term.name, body, branding, report.comments?.principal);
+  const html = baseHtml("Term Report Card", report.student, report.session.name, report.term.name, body, branding);
   await printAndShare(html, "Share term report card");
 }
 
