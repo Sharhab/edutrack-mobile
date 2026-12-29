@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Redirect } from "expo-router";
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -37,7 +38,8 @@ function classHtml(r:ClassReport,session:string,term:string,b:Branding|null){
 }
 export function ReportCardGenerationScreen(){
  const { user } = useAuth();
- const isTeacher = user?.role === "teacher";
+ if (user?.role !== "school_admin") return <Redirect href="/" />;
+ const isTeacher = false;
  const [sessions,setSessions]=useState<Option[]>([]),[terms,setTerms]=useState<Option[]>([]),[classes,setClasses]=useState<Option[]>([]),[students,setStudents]=useState<Student[]>([]);
  const [sessionId,setSessionId]=useState(""),[termId,setTermId]=useState(""),[classId,setClassId]=useState(""),[studentId,setStudentId]=useState("");
  const [mode,setMode]=useState<"student"|"class"|"bundle">("student"),[search,setSearch]=useState(""),[branding,setBranding]=useState<Branding|null>(null);
