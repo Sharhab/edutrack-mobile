@@ -442,7 +442,6 @@ export function RoleDashboardScreen({ role, title }: Props) {
       { label: "Staff clock-in", href: "./staff-attendance" },
       { label: "Timetable", href: "./timetable" },
       { label: "Enter results", href: "./results" },
-      { label: "Report cards", href: "./report-cards" },
       { label: "Trait assessments", href: "./trait-assessments" },
       { label: "AI lesson notes", href: "./lesson-notes" },
     );

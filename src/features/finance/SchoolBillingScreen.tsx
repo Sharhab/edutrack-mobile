@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "expo-router";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { apiRequest } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { sessionStorage } from "@/services/session";
 import { offlineRepository } from "@/database/offlineRepository";
 
+type AcademicOption = { _id: string; name: string; isCurrent?: boolean; sessionId?: string | { _id: string } };
+type ReportQuote = { billingPeriodId: string; studentCount: number; amount: number; currency: string; paymentTiming: "pay_now" | "end_of_term"; dueDate?: string | null; status: string; invoiceNumber: string };
+type ReportCheckout = { authorizationUrl: string; reference: string; amount: number; billingPeriodId: string };
 type Subscription = {
+  billingMode?: string;
   plan?: string;
   billingCycle?: string;
   subscriptionStatus?: string;
@@ -64,6 +68,13 @@ export function SchoolBillingScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
+  const [sessions, setSessions] = useState<AcademicOption[]>([]);
+  const [terms, setTerms] = useState<AcademicOption[]>([]);
+  const [sessionId, setSessionId] = useState("");
+  const [termId, setTermId] = useState("");
+  const [paymentTiming, setPaymentTiming] = useState<"pay_now" | "end_of_term">("pay_now");
+  const [reportQuote, setReportQuote] = useState<ReportQuote | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
   const scope = useMemo(() => ({ accountId: user?.id ?? "", schoolId: user?.schoolId }), [user?.id, user?.schoolId]);
 
   const load = useCallback(async (manual = false) => {
@@ -77,6 +88,17 @@ export function SchoolBillingScreen() {
       // count and all three pricing quotes. History is supplementary and must
       // not hide a valid subscription quote when its endpoint is temporarily down.
       const subscription = await apiRequest<Subscription>("/billing/current", { token });
+      if (subscription.billingMode === "report_card_termly") {
+        const [sessionResponse, termResponse] = await Promise.all([apiRequest<unknown>("/sessions", { token }), apiRequest<unknown>("/terms", { token })]);
+        const rows = <T,>(value: unknown, key: string): T[] => { if (Array.isArray(value)) return value as T[]; if (value && typeof value === "object") { const obj = value as Record<string, unknown>; if (Array.isArray(obj[key])) return obj[key] as T[]; if (obj.data && typeof obj.data === "object" && Array.isArray((obj.data as Record<string, unknown>)[key])) return (obj.data as Record<string, unknown>)[key] as T[]; } return []; };
+        const ss = rows<AcademicOption>(sessionResponse, "sessions"); const tt = rows<AcademicOption>(termResponse, "terms");
+        setSessions(ss); setTerms(tt);
+        const currentSession = ss.find(x => x.isCurrent) || ss[0];
+        const sessionKey = currentSession?._id || "";
+        const belongs = (x: AcademicOption) => !x.sessionId || (typeof x.sessionId === "string" ? x.sessionId : x.sessionId._id) === sessionKey;
+        const currentTerm = tt.find(x => x.isCurrent && belongs(x)) || tt.find(belongs);
+        setSessionId(sessionKey); setTermId(currentTerm?._id || ""); setReportQuote(null);
+      }
       let history: BillingHistory = { timeline: [], summary: {} };
       try {
         history = await apiRequest<BillingHistory>("/billing/history", { token });
@@ -108,16 +130,58 @@ export function SchoolBillingScreen() {
   const history = snapshot?.history;
   const timeline = history?.timeline ?? [];
   const status = label(sub?.subscriptionStatus);
+  const reportCardOnly = sub?.billingMode === "report_card_termly";
+  const termsForSession = terms.filter(x => !x.sessionId || (typeof x.sessionId === "string" ? x.sessionId : x.sessionId._id) === sessionId);
+  async function prepareReportQuote(timing = paymentTiming) {
+    if (!sessionId || !termId) { setError("Select an academic session and term first."); return; }
+    setReportBusy(true); setError("");
+    try {
+      const token = await sessionStorage.getToken(); if (!token) throw new Error("Please sign in again.");
+      const quote = await apiRequest<ReportQuote>("/billing/report-cards/quote", { method: "POST", token, body: { sessionId, termId, paymentTiming: timing } });
+      setReportQuote(quote);
+    } catch (e) { setReportQuote(null); setError(e instanceof Error ? e.message : "Unable to prepare the report-card invoice."); }
+    finally { setReportBusy(false); }
+  }
+  async function startReportPayment() {
+    if (!reportQuote?.billingPeriodId) { await prepareReportQuote(); return; }
+    setReportBusy(true); setError("");
+    try {
+      const token = await sessionStorage.getToken(); if (!token) throw new Error("Please sign in again.");
+      const checkout = await apiRequest<ReportCheckout>("/billing/report-cards/paystack/initialize", { method: "POST", token, body: { billingPeriodId: reportQuote.billingPeriodId, callbackUrl: "edutrack://report-card-payment-return" } });
+      if (!checkout.authorizationUrl || !checkout.reference) throw new Error("Paystack checkout was not returned.");
+      await Linking.openURL(checkout.authorizationUrl);
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to start report-card payment."); }
+    finally { setReportBusy(false); }
+  }
   const expiry = sub?.isTrial ? sub?.trialEndsAt : sub?.subscriptionExpiresAt;
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}>
       <Text style={styles.brand}>EduTrack</Text>
-      <Text style={styles.title}>Billing & subscription</Text>
-      <Text style={styles.subtitle}>Review your school&apos;s plan, access status, expiry and payment history.</Text>
+      <Text style={styles.title}>{reportCardOnly ? "Report-card term billing" : "Billing & subscription"}</Text>
+      <Text style={styles.subtitle}>{reportCardOnly ? "Prepare your report-card invoice for the selected academic term. School-fee payments remain separate." : "Review your school&apos;s plan, access status, expiry and payment history."}</Text>
       {offline && <Text style={styles.offline}>Offline · showing saved billing information</Text>}
       {!!error && <Text style={styles.error}>{error}</Text>}
       {loading && !snapshot ? <ActivityIndicator size="large" color="#0B6E99" style={{ marginTop: 35 }} /> : snapshot && (
         <>
+          {reportCardOnly ? (
+            <View style={styles.panel}>
+              <Text style={styles.sectionTitle}>Term report-card invoice</Text>
+              <Text style={styles.meta}>Select the academic session and term to prepare your report-card invoice.</Text>
+              <Text style={styles.detailLabel}>Academic session</Text>
+              <View style={styles.chips}>{sessions.map(x => <Pressable key={x._id} onPress={() => { setSessionId(x._id); const t = terms.find(y => y.isCurrent && (!y.sessionId || (typeof y.sessionId === "string" ? y.sessionId : y.sessionId._id) === x._id)) || terms.find(y => !y.sessionId || (typeof y.sessionId === "string" ? y.sessionId : y.sessionId._id) === x._id); setTermId(t?._id || ""); setReportQuote(null); }}><Text style={[styles.chip, sessionId === x._id && styles.chipActive]}>{x.name}</Text></Pressable>)}</View>
+              <Text style={styles.detailLabel}>Term</Text>
+              <View style={styles.chips}>{termsForSession.map(x => <Pressable key={x._id} onPress={() => { setTermId(x._id); setReportQuote(null); }}><Text style={[styles.chip, termId === x._id && styles.chipActive]}>{x.name}</Text></Pressable>)}</View>
+              <Text style={styles.detailLabel}>Payment timing</Text>
+              <View style={styles.chips}>
+                <Pressable onPress={() => { setPaymentTiming("pay_now"); setReportQuote(null); }}><Text style={[styles.chip, paymentTiming === "pay_now" && styles.chipActive]}>Pay Now</Text></Pressable>
+                <Pressable onPress={() => { setPaymentTiming("end_of_term"); setReportQuote(null); }}><Text style={[styles.chip, paymentTiming === "end_of_term" && styles.chipActive]}>Pay at End of Term</Text></Pressable>
+              </View>
+              {reportQuote ? <View style={styles.quoteCard}><Text style={styles.quoteTitle}>Invoice {reportQuote.invoiceNumber}</Text><Text style={styles.quoteAmount}>{money(reportQuote.amount)}</Text><Detail label="Students billed" value={String(reportQuote.studentCount)} /><Detail label="Payment timing" value={reportQuote.paymentTiming === "end_of_term" ? "Pay at End of Term" : "Pay Now"} /><Detail label="Due date" value={date(reportQuote.dueDate)} /><Detail label="Invoice status" value={label(reportQuote.status)} /></View> : <Text style={styles.meta}>Your term fee is calculated from the active student enrolment. The server confirms the final amount.</Text>}
+              <Pressable disabled={reportBusy || !sessionId || !termId} onPress={() => void prepareReportQuote()} style={[styles.checkoutButton, (reportBusy || !sessionId || !termId) && styles.buttonDisabled]}><Text style={styles.checkoutText}>{reportBusy ? "Please wait…" : "Prepare term invoice"}</Text></Pressable>
+              {reportQuote && !["paid", "waived"].includes(reportQuote.status) && <Pressable disabled={reportBusy} onPress={() => void startReportPayment()} style={[styles.checkoutButton, styles.payButton, reportBusy && styles.buttonDisabled]}><Text style={styles.checkoutText}>Continue to Paystack</Text></Pressable>}
+              <Text style={styles.notice}>A free sample report card is available per term. Full class report-card generation is unlocked after payment is confirmed. Pay at End of Term requires the term closing date to be set.</Text>
+            </View>
+          ) : <>
           <View style={styles.hero}>
             <Text style={styles.eyebrow}>CURRENT SUBSCRIPTION</Text>
             <Text style={styles.plan}>{label(sub?.plan)}</Text>
@@ -175,6 +239,7 @@ export function SchoolBillingScreen() {
             </View>
           ))}
           <Text style={styles.notice}>Billing information is read-only here. Payment confirmation and subscription activation remain controlled by EduTrack&apos;s verified Paystack backend.</Text>
+          </>}
         </>
       )}
     </ScrollView>
@@ -207,6 +272,13 @@ const styles = StyleSheet.create({
   metricLabel: { color: "#64748B", fontSize: 10, fontWeight: "700", marginTop: 5 },
   panel: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E2EAF0", borderRadius: 13, padding: 15, marginTop: 17 },
   sectionTitle: { color: "#142B3A", fontSize: 15, fontWeight: "900" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10, marginBottom: 12 },
+  chip: { color: "#475569", backgroundColor: "#F8FAFC", borderColor: "#D7E2EA", borderWidth: 1, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9, fontSize: 11, fontWeight: "800" },
+  chipActive: { color: "#075985", backgroundColor: "#DFF2FA", borderColor: "#0B6E99" },
+  quoteCard: { backgroundColor: "#EFF8FC", borderRadius: 10, padding: 12, marginTop: 14 },
+  quoteTitle: { color: "#334155", fontSize: 11, fontWeight: "800" },
+  quoteAmount: { color: "#075985", fontSize: 25, fontWeight: "900", marginVertical: 8 },
+  payButton: { backgroundColor: "#166534" },
   choiceRow: { flexDirection: "row", gap: 7, marginTop: 14 },
   choice: { flex: 1, borderWidth: 1, borderColor: "#D7E2EA", borderRadius: 9, padding: 9, alignItems: "center" },
   choiceSelected: { backgroundColor: "#0B6E99", borderColor: "#0B6E99" },

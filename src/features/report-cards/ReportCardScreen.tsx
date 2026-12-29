@@ -39,9 +39,9 @@ type SubjectResult = {
   remark?: string;
 };
 type ReportCard = {
-  student: { firstName: string; middleName?: string; lastName: string; admissionNumber: string; gender?: string; className?: string; classLevel?: string };
+  student: { firstName: string; middleName?: string; lastName: string; admissionNumber: string; gender?: string; className?: string; classLevel?: string; photo?: string };
   session: { name: string };
-  term: { name: string; nextTermResumptionDate?: string | null };
+  term: { name: string; startDate?: string | null; endDate?: string | null; nextTermResumptionDate?: string | null };
   results: SubjectResult[];
   summary: {
     subjectsCount: number;

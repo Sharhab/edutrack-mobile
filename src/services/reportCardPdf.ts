@@ -16,9 +16,9 @@ type SchoolBranding = {
 };
 
 type TermReport = {
-  student: { firstName: string; middleName?: string; lastName: string; admissionNumber: string; className?: string; gender?: string };
+  student: { firstName: string; middleName?: string; lastName: string; admissionNumber: string; className?: string; gender?: string; photo?: string };
   session: { name: string };
-  term: { name: string; nextTermResumptionDate?: string | null };
+  term: { name: string; startDate?: string | null; endDate?: string | null; nextTermResumptionDate?: string | null };
   results: Array<{ subjectName: string; ca1?: number | null; ca2?: number | null; assignment?: number | null; exam?: number | null; total?: number | null; grade?: string; remark?: string }>;
   summary: { averageScore: number | null; positionLabel?: string; position?: number | null; subjectsCount: number; subjectsOffered?: number; totalScore?: number | null; classAverage?: number | null; highestInClass?: number | null; lowestInClass?: number | null; rankedStudents?: number };
   attendance?: { total?: number; present?: number; absent?: number; late?: number; percentage?: number };
@@ -85,7 +85,7 @@ function brandingHeader(
   const studentName = [student.firstName, student.middleName, student.lastName]
     .filter(Boolean).join(" ");
   return `
-    <header class="header" style="background:${color}">
+    <header class="header ${student.photo ? "has-passport" : "no-passport"}" style="background:${color}">
       <div class="brand-copy">
         <div class="school-name">${escapeHtml(branding?.schoolName || "School")}</div>
         ${branding?.address ? `<div class="contact">${escapeHtml(branding.address)}</div>` : ""}
@@ -94,13 +94,13 @@ function brandingHeader(
         <div class="report-title">${escapeHtml(title)}</div>
         <div class="period">${escapeHtml(sessionName)} · ${escapeHtml(termName)}</div>
       </div>
-      ${branding?.logoUrl ? `<img class="logo" src="${escapeHtml(branding.logoUrl)}" alt="School logo" />` : ""}
+      ${branding?.logoUrl ? `<img class="logo" src="${escapeHtml(branding.logoUrl)}" alt="School logo" />` : ""}${student.photo ? `<img class="passport" src="${escapeHtml(student.photo)}" alt="Student passport" />` : ""}
     </header>
     <section class="student">
       <div><label>Student name</label><strong>${escapeHtml(studentName)}</strong></div>
       <div><label>Admission no.</label><strong>${escapeHtml(student.admissionNumber)}</strong></div>
       <div><label>Class</label><strong>${escapeHtml(student.className || "—")}</strong></div>
-      <div><label>Gender</label><strong>${escapeHtml(student.gender || "—")}</strong></div>
+      <div><label>Gender</label><strong>${escapeHtml(student.gender || "—")}</strong></div><div><label>Session</label><strong>${escapeHtml(sessionName)}</strong></div><div><label>Term</label><strong>${escapeHtml(termName)}</strong></div>
     </section>
   `;
 }
@@ -121,7 +121,7 @@ function approvalFooter(branding?: SchoolBranding, principalComment?: string) {
       <div class="sign-block">
         <div class="signature-space"></div>
         <div class="sign-line"></div>
-        <strong>Class teacher</strong>
+        <strong>Parent / Guardian</strong>
       </div>
     </section>
     ${principalComment ? `<div class="principal-comment"><b>Principal's comment:</b> ${escapeHtml(principalComment)}</div>` : ""}
@@ -139,15 +139,15 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
   html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #172B3A; }
   body { font-size: 7px; }
   .page { width: 100%; min-height: 0; height: auto; max-height: none; overflow: visible; page-break-after: avoid; break-after: avoid-page; }
-  .header { min-height: 31mm; padding: 4mm 30mm 3mm 5mm; color: #fff; position: relative; text-align: center; border-radius: 2mm; }
+  .header { min-height: 31mm; padding: 3mm; color: #fff; position: relative; text-align: center; border-radius: 0; }
   .brand-copy { width: 100%; }
   .school-name { font-size: 16px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; }
   .contact { font-size: 7px; margin-top: 2px; }
   .motto { font-size: 7px; font-style: italic; margin-top: 2px; }
   .report-title { font-size: 10px; font-weight: 800; margin-top: 4px; text-transform: uppercase; }
   .period { font-size: 8px; margin-top: 2px; }
-  .logo { position: absolute; top: 4mm; right: 4mm; width: 22mm; height: 22mm; object-fit: contain; background: #fff; border-radius: 2mm; padding: 1mm; }
-  .student { display: grid; grid-template-columns: 2fr 1.2fr 1fr .8fr; border: 1px solid #D7E2E8; margin: 3mm 0; min-height: 14mm; }
+  .logo { position: absolute; top: 4mm; left: 4mm; width: 22mm; height: 22mm; object-fit: contain; background: #fff; padding: 1mm; } .passport { position:absolute; top:3mm; right:4mm; width:22mm; height:25mm; object-fit:cover; } .header.no-passport { padding-left:3mm; padding-right:3mm; }
+  .student { display: grid; grid-template-columns: 2.2fr 1.15fr .85fr .75fr 1.05fr 1.05fr; border: 1px solid #D7E2E8; margin: 3mm 0; min-height: 14mm; }
   .student > div { padding: 2mm; border-right: 1px solid #D7E2E8; }
   .student > div:last-child { border-right: 0; }
   label { display: block; color: #64748B; font-size: 6px; text-transform: uppercase; margin-bottom: 1mm; }
@@ -156,16 +156,28 @@ function baseHtml(title: string, student: TermReport["student"], sessionName: st
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th { background: ${color}; color: #fff; font-size: 6.5px; }
   th, td { border: 1px solid #D6E0E6; padding: 1.15mm 1mm; font-size: 6.4px; overflow-wrap: anywhere; }
-  td:first-child, th:first-child { width: 24%; text-align: left; }
-  td:last-child, th:last-child { text-align: left; }
-  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5mm; margin: 1.5mm 0 2mm; }
+  th:nth-child(1), td:nth-child(1) { width: 5%; text-align: center; }
+  th:nth-child(2), td:nth-child(2) { width: 25%; text-align: left; }
+  th:nth-child(3), td:nth-child(3), th:nth-child(4), td:nth-child(4) { width: 7%; }
+  th:nth-child(5), td:nth-child(5) { width: 10%; }
+  th:nth-child(6), td:nth-child(6) { width: 9%; }
+  th:nth-child(7), td:nth-child(7) { width: 9%; }
+  th:nth-child(8), td:nth-child(8) { width: 8%; }
+  th:nth-child(9), td:nth-child(9) { width: 20%; text-align: left; }
+  .summary { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.5mm; margin: 1.5mm 0 2mm; }
+  .performance { border: 1px solid #D6E0E6; margin: 1.5mm 0 2mm; padding: 1.5mm 2mm; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 1mm 3mm; }
+  .performance-item { display: grid; grid-template-columns: minmax(0,24mm) minmax(0,1fr) 8mm; align-items: center; gap: 1mm; font-size: 5.8px; min-width: 0; }
+  .performance-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .performance-track { height: 2mm; background: #e2e8f0; border-radius: 2mm; overflow: hidden; }
+  .performance-fill { height: 100%; background: ${color}; }
+  .performance-score { text-align: right; font-weight: 700; }
   .metric { border: 1px solid #D6E0E6; padding: 1.5mm; text-align: center; min-height: 10mm; }
   .metric strong { display: block; color: ${color}; font-size: 10px; margin-bottom: 1mm; }
   .metric span { color: #64748B; font-size: 6px; }
   .lower { display: grid; grid-template-columns: 1fr 1.2fr; gap: 2mm; margin-top: 2mm; }
   .panel { border: 1px solid #D6E0E6; padding: 2mm; min-height: 16mm; line-height: 1.5; font-size: 6.5px; }
   .comments { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin-top: 2mm; }
-  .approval { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8mm; align-items: end; margin-top: 5mm; min-height: 20mm; }
+  .approval { display: grid; grid-template-columns: minmax(0,1fr) 22mm minmax(0,1fr); gap: 4mm; align-items: end; margin-top: 2mm; min-height: 18mm; }
   .sign-block, .stamp-block { text-align: center; position: relative; height: 19mm; }
   .signature, .stamp { max-width: 38mm; max-height: 11mm; object-fit: contain; display: block; margin: 0 auto 1mm; }
   .signature-space, .stamp-space { height: 11mm; }
@@ -190,30 +202,36 @@ async function printAndShare(html: string, title: string) {
 
 export async function shareTermReportCardPdf(report: TermReport, branding?: SchoolBranding) {
   const visibleResults = report.results.slice(0, MAX_SUBJECTS);
-  const rows = visibleResults.map((item) => `
+  const rows = visibleResults.map((item, index) => `
     <tr>
-      <td>${escapeHtml(subjectName(item.subjectName))}</td>
+      <td>${index + 1}</td><td>${escapeHtml(subjectName(item.subjectName))}</td>
       <td>${escapeHtml(item.ca1 ?? "—")}</td><td>${escapeHtml(item.ca2 ?? "—")}</td>
       <td>${escapeHtml(item.assignment ?? "—")}</td><td>${escapeHtml(item.exam ?? "—")}</td>
       <td>${escapeHtml(item.total ?? "—")}</td><td>${escapeHtml(item.grade || "—")}</td><td>${escapeHtml(item.remark || "—")}</td>
     </tr>`).join("");
+  const performanceBars = visibleResults.map((item) => {
+    const raw = item.total;
+    const numeric = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : null;
+    return `<div class="performance-item"><span class="performance-name">${escapeHtml(subjectName(item.subjectName))}</span><span class="performance-track"><span class="performance-fill" style="display:block;width:${numeric ?? 0}%"></span></span><span class="performance-score">${numeric === null ? "—" : `${numeric}%`}</span></div>`;
+  }).join("");
   const gradingScale = report.gradingScale?.length
     ? `<div class="notes"><b>Grading scale:</b> ${[...report.gradingScale].sort((a,b)=>a.minScore-b.minScore).map((band)=>`${escapeHtml(band.grade)} ${escapeHtml(band.minScore)}–${escapeHtml(band.maxScore)} (${escapeHtml(band.remark)})`).join(" · ")}</div>`
     : "";
   const traits = report.traitAssessment
-    ? `<div class="notes"><b>Development:</b> ${[...(report.traitAssessment.psychomotor ?? []), ...(report.traitAssessment.affective ?? [])].map((trait)=>`${escapeHtml(trait.traitName)}: ${escapeHtml(trait.rating)}/5`).join(" · ")} ${escapeHtml(report.traitAssessment.teacherComment || "")}</div>`
+    ? `<div class="notes"><b>Development:</b> ${report.traitAssessment.psychomotor?.length ? `<b>Psychomotor:</b> ${report.traitAssessment.psychomotor.map((trait)=>`${escapeHtml(trait.traitName || trait.traitKey)}: ${escapeHtml(trait.rating)}/5`).join(" · ")}` : ""} ${report.traitAssessment.affective?.length ? `<b>Affective:</b> ${report.traitAssessment.affective.map((trait)=>`${escapeHtml(trait.traitName || trait.traitKey)}: ${escapeHtml(trait.rating)}/5`).join(" · ")}` : ""} ${report.traitAssessment.teacherComment ? `<b>Teacher observation:</b> ${escapeHtml(report.traitAssessment.teacherComment)}` : ""}</div>`
     : "";
   const body = `
     <h2>Academic performance</h2>
     <div class="summary">
-      <div class="metric"><strong>${escapeHtml(report.summary.totalScore ?? "—")}</strong><span>Total score</span></div>
-      <div class="metric"><strong>${escapeHtml(report.summary.averageScore ?? "—")}%</strong><span>Average</span></div>
+      <div class="metric"><strong>${escapeHtml(report.summary.averageScore ?? "—")}%</strong><span>Overall average</span></div>
+      <div class="metric"><strong>${escapeHtml(report.gradingScale?.find(b => report.summary.averageScore != null && report.summary.averageScore >= b.minScore && report.summary.averageScore <= b.maxScore)?.grade || "—")}</strong><span>Overall grade</span></div>
       <div class="metric"><strong>${escapeHtml(report.summary.positionLabel || report.summary.position || "—")}</strong><span>Class position</span></div>
-      <div class="metric"><strong>${escapeHtml(report.summary.subjectsCount)} / ${escapeHtml(report.summary.subjectsOffered ?? report.summary.subjectsCount)}</strong><span>Subjects scored / offered</span></div>
+      <div class="metric"><strong>Pending</strong><span>Promotion status</span></div><div class="metric"><strong>—</strong><span>Previous term</span></div>
     </div>
-    <table><thead><tr><th>Subject</th><th>CA1</th><th>CA2</th><th>Assignment</th><th>Exam</th><th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table>
+    <table><thead><tr><th rowspan="2">S/N</th><th rowspan="2">Subject</th><th colspan="3">CA</th><th rowspan="2">Exam</th><th rowspan="2">Total</th><th rowspan="2">Grade</th><th rowspan="2">Remark</th></tr><tr><th>CA1</th><th>CA2</th><th>Assignment</th></tr></thead><tbody>${rows}</tbody></table>
+    <h2>Performance analysis</h2><div class="performance">${performanceBars}</div>
     ${report.results.length > MAX_SUBJECTS ? `<div class="omitted">${report.results.length - MAX_SUBJECTS} additional subject(s) not shown on this one-page report.</div>` : ""}
-    <div class="lower">
+    <div class="notes"><b>Term dates:</b> ${escapeHtml(formatDate(report.term.startDate) || "—")} to ${escapeHtml(formatDate(report.term.endDate) || "—")} · <b>Next term begins:</b> ${escapeHtml(formatDate(report.term.nextTermResumptionDate) || "Not yet announced")}</div><div class="lower">
       <div><h2>Performance summary</h2><div class="panel">Class average: ${escapeHtml(report.summary.classAverage ?? "—")} · Highest: ${escapeHtml(report.summary.highestInClass ?? "—")} · Lowest: ${escapeHtml(report.summary.lowestInClass ?? "—")} · Students ranked: ${escapeHtml(report.summary.rankedStudents ?? "—")}</div></div>
       <div><h2>Attendance</h2><div class="panel">Total days: ${escapeHtml(report.attendance?.total ?? "—")} · Present: ${escapeHtml(report.attendance?.present ?? 0)} · Absent: ${escapeHtml(report.attendance?.absent ?? 0)} · Late: ${escapeHtml(report.attendance?.late ?? 0)} · Attendance: ${escapeHtml(report.attendance?.percentage ?? 0)}%</div></div>
     </div>
@@ -224,7 +242,7 @@ export async function shareTermReportCardPdf(report: TermReport, branding?: Scho
     ${gradingScale}${traits}
     ${report.term.nextTermResumptionDate ? `<div class="notes"><b>Next term resumes:</b> ${escapeHtml(formatDate(report.term.nextTermResumptionDate))}</div>` : ""}
   `;
-  const html = baseHtml("Term Report Card", report.student, report.session.name, report.term.name, body, branding, report.comments?.principal);
+  const html = baseHtml("Term Report Card", report.student, report.session.name, report.term.name, body, branding);
   await printAndShare(html, "Share term report card");
 }
 

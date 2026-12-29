@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/mobile-secure-auth
+      - feat/mobile-web-report-card-and-term-billing-parity
   pull_request:
     types: [opened, synchronize, reopened, edited]
     branches:
@@ -35,10 +36,13 @@ jobs:
         run: npm run doctor
 
       - name: Unit tests
+        if: always()
         run: npm test
 
       - name: TypeScript check
+        if: always()
         run: npm run typecheck
 
       - name: ESLint
+        if: always()
         run: npm run lint
